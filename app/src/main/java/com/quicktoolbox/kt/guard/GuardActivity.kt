@@ -84,7 +84,15 @@ class GuardActivity : ComponentActivity() {
                     darkTheme = useDarkTheme,
                     amoledDark = state.themeMode == ThemeMode.AMOLED,
                     uiStyle = state.uiStyle,
-                    accent = state.accent
+                    accent = state.accent,
+                    themeMode = when (state.themeMode) {
+                        ThemeMode.SYSTEM -> "auto"
+                        ThemeMode.LIGHT -> "light"
+                        ThemeMode.DARK -> "dark"
+                        ThemeMode.AMOLED -> "amoled"
+                    },
+                    // Kiểu tối COUI theo lựa chọn chung UiPrefs dark_style.
+                    darkStyleChoice = com.quicktoolbox.kt.UiPrefs.darkStyle(applicationContext)
                 ) {
                     MainScreen(
                         viewModel = viewModel,

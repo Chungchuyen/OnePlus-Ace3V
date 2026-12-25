@@ -41,6 +41,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
@@ -52,7 +53,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quicktoolbox.kt.R
 import com.quicktoolbox.kt.guard.data.AppLanguage
 import com.quicktoolbox.kt.guard.data.ThemeMode
+import com.quicktoolbox.kt.guard.ui.components.CouiFloatingScrim
+import com.quicktoolbox.kt.guard.ui.components.CouiOverlayHost
 import com.quicktoolbox.kt.guard.ui.components.CustomizeTabContent
+import com.quicktoolbox.kt.guard.ui.components.rememberCouiBackdrop
+import io.github.suqi8.coui.kmp.basic.SnackbarHost as CouiSnackbarHost
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState as CouiSnackbarHostState
 import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
 import com.quicktoolbox.kt.guard.ui.i18n.LocalAppStrings
 import com.quicktoolbox.kt.guard.ui.i18n.stringsFor
@@ -122,24 +128,42 @@ class FluidActivity : ComponentActivity() {
                     darkTheme = useDarkTheme,
                     amoledDark = state.themeMode == ThemeMode.AMOLED,
                     uiStyle = state.uiStyle,
-                    accent = state.accent
+                    accent = state.accent,
+                    themeMode = when (state.themeMode) {
+                        ThemeMode.SYSTEM -> "auto"
+                        ThemeMode.LIGHT -> "light"
+                        ThemeMode.DARK -> "dark"
+                        ThemeMode.AMOLED -> "amoled"
+                    },
+                    // Kiểu tối COUI theo lựa chọn chung UiPrefs dark_style.
+                    darkStyleChoice = com.quicktoolbox.kt.UiPrefs.darkStyle(applicationContext)
                 ) {
                     val colors = AquamorphicTheme.colors
                     val snackbarHostState = remember { SnackbarHostState() }
-                    LaunchedEffect(state.snackbarMessage) {
+                    val couiSnackbarHostState = remember { CouiSnackbarHostState() }
+                    val backdrop = rememberCouiBackdrop()
+                    LaunchedEffect(state.snackbarMessage, colors.isCoui) {
                         val msg = state.snackbarMessage
                         if (!msg.isNullOrBlank()) {
-                            snackbarHostState.showSnackbar(msg)
+                            if (colors.isCoui) couiSnackbarHostState.showSnackbar(msg)
+                            else snackbarHostState.showSnackbar(msg)
                             viewModel.clearSnackbar()
                         }
                     }
+                    CouiOverlayHost(backdrop = backdrop) {
                     Scaffold(
                         containerColor = colors.background,
                         snackbarHost = {
-                            SnackbarHost(
-                                hostState = snackbarHostState,
-                                modifier = Modifier.navigationBarsPadding()
-                            )
+                            if (colors.isCoui) {
+                                Box(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
+                                    CouiSnackbarHost(state = couiSnackbarHostState)
+                                }
+                            } else {
+                                SnackbarHost(
+                                    hostState = snackbarHostState,
+                                    modifier = Modifier.navigationBarsPadding()
+                                )
+                            }
                         },
                         topBar = {
                             Row(
@@ -221,9 +245,12 @@ class FluidActivity : ComponentActivity() {
                                     }
                                 },
                                 onShowMessage = { msg -> viewModel.showSnackbar(msg) },
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.fillMaxSize(),
+                                backdrop = backdrop
                             )
+                            CouiFloatingScrim(Modifier.align(Alignment.BottomCenter))
                         }
+                    }
                     }
                 }
             }
