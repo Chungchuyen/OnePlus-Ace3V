@@ -1,0 +1,437 @@
+package io.github.andrealtb.coloroslyrics.provider.universal.api
+
+import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.util.Locale
+import io.github.andrealtb.coloroslyrics.provider.universal.UniversalDiagnostics
+import org.json.JSONArray
+import java.io.IOException
+import io.github.andrealtb.coloroslyrics.provider.parser.yrc.YrcParser
+
+class NetEaseSource(private val client: OkHttpClient) : LyricsSource {
+    override val name: String = "netease"
+
+    private companion object {
+        const val MATCH_THRESHOLD = 0.65
+        const val CONFIDENT_MATCH_THRESHOLD = 0.75
+        const val PROBE_SCORE_SLACK = 0.15
+        /** Probe the top candidates so one empty/instrumental upload cannot deny the track. */
+        const val PROBE_LIMIT = 3
+    }
+
+    override fun fetchLyrics(query: TrackQuery): LyricResult? {
+        var first: LyricResult? = null
+        fetchLyricsCandidates(query) { first = it; false }
+        return first
+    }
+
+    override fun fetchLyricsCandidates(query: TrackQuery, onCandidate: (LyricResult) -> Boolean) {
+        val ranked = search(query)
+        if (ranked.isEmpty()) return
+        LyricLookupBudget.beginLyricPhase()
+        var instrumental: LyricResult? = null
+        var transientFailure: Throwable? = null
+        // Probe close-duration candidates first; off-duration word-timed results are
+        // still emitted as a last-resort fallback for the aggregator to rank.
+        val candidates = if (query.preferWordTimed) {
+            ranked.sortedWith(
+                compareBy<Triple<Long, Long?, Double>> { durationTier(query.durationMs, it.second) }
+                    .thenByDescending { it.third }
+            )
+        } else {
+            ranked
+        }
+        for ((songId, duration, score) in candidates) {
+            var sourceLine: String? = null
+            val result = try {
+                fetch(songId, query) { sourceLine = it }?.copy(sourceDurationMs = duration)
+            } catch (failure: Exception) {
+                if (failure is LyricBudgetExhaustedException) throw failure
+                if (failure.isTransientLyricFailure()) transientFailure = failure
+                null
+            } ?: continue
+            if (result.lyric.isBlank()) continue
+            CandidateMatchScores.record(result, score)
+            if (SongMatchScorer.isInstrumentalOrCreditsOnly(result.lyric)) {
+                if (instrumental == null) instrumental = result
+                continue
+            }
+            if (query.preferWordTimed && WordTimedLyricConverter.hasRealWordTiming(result.rawLyric ?: result.lyric)) {
+                val line = sourceLine
+                if (!line.isNullOrBlank()) {
+                    val lineResult = result.copy(
+                        lyric = line, rawLyric = null, ttml = null,
+                        format = LyricFormats.LRC, ttmlConverted = false
+                    )
+                    CandidateMatchScores.record(lineResult, score)
+                    if (!onCandidate(lineResult)) return
+                }
+            }
+            if (!onCandidate(result)) return
+        }
+        instrumental?.let(onCandidate)
+        transientFailure?.let { throw it }
+    }
+
+    private fun durationTier(trackMs: Long?, candidateMs: Long?): Int {
+        val track = trackMs?.takeIf { it > 0L } ?: return 2
+        val candidate = candidateMs?.takeIf { it > 0L } ?: return 2
+        val gapSeconds = kotlin.math.abs(track / 1_000L - candidate / 1_000L)
+        return when {
+            gapSeconds <= 1L -> 0
+            gapSeconds <= 3L -> 1
+            else -> 3
+        }
+    }
+
+    /** Scored song ids, best first, bounded by [PROBE_LIMIT]. */
+    private fun search(query: TrackQuery): List<Triple<Long, Long?, Double>> {
+        val core = SongMatchScorer.coreTitle(query.title)
+        val title = query.title.trim()
+        val artist = query.artist.trim()
+        val attempts = buildList {
+            add("title+artist" to "$title $artist".trim())
+            if (title.isNotBlank() && artist.isNotBlank()) {
+                add("artist+title" to "$artist $title")
+            }
+            if (core.isNotBlank() && !core.equals(title, ignoreCase = true)) {
+                add("core+artist" to "$core $artist".trim())
+            }
+            add("title" to title)
+        }.distinctBy { it.second }
+        var bestScore = -1.0
+        var bestCount = 0
+        var bestMode = "title+artist"
+        var ranked: List<Pair<Pair<Long, Long?>, Double>> = emptyList()
+        var transientFailure: Throwable? = null
+        for ((mode, keyword) in attempts) {
+            if (keyword.isBlank()) continue
+            val songs = try {
+                searchSongs(query.generation, keyword, mode)
+            } catch (failure: Exception) {
+                if (failure is LyricBudgetExhaustedException) {
+                    if (ranked.isNotEmpty()) break
+                    throw failure
+                }
+                if (failure.isTransientLyricFailure()) transientFailure = failure
+                null
+            } ?: continue
+            val scored = mutableListOf<Pair<Pair<Long, Long?>, Double>>()
+            for (i in 0 until songs.length()) {
+                val song = songs.optJSONObject(i) ?: continue
+                val id = NetEaseSearchResponseParser.songId(song)
+                if (id == 0L) continue
+                val score = SongMatchScorer.calculate(
+                    query.title,
+                    query.artist,
+                    query.durationMs,
+                    NetEaseSearchResponseParser.title(song),
+                    NetEaseSearchResponseParser.artist(song),
+                    NetEaseSearchResponseParser.durationMs(song).takeIf { it > 0L },
+                    rankIndex = i,
+                    targetAlbum = query.album,
+                    candidateAlbum = NetEaseSearchResponseParser.album(song),
+                )
+                scored += (id to NetEaseSearchResponseParser.durationMs(song).takeIf { it > 0L }) to score
+            }
+            val localBest = scored.maxOfOrNull { it.second } ?: -1.0
+            if (localBest > bestScore) {
+                bestScore = localBest
+                bestCount = songs.length()
+                bestMode = mode
+                ranked = scored.sortedByDescending { it.second }
+            }
+            if (bestScore >= CONFIDENT_MATCH_THRESHOLD) break
+        }
+        UniversalDiagnostics.sourceMatch(
+            source = name,
+            generation = query.generation,
+            candidateCount = bestCount,
+            bestScore = bestScore,
+            threshold = MATCH_THRESHOLD,
+            accepted = bestScore >= MATCH_THRESHOLD,
+            keywordMode = bestMode,
+            durationPresent = query.durationMs != null && query.durationMs > 0L
+        )
+        if (bestScore < MATCH_THRESHOLD) {
+            if (ranked.isEmpty()) transientFailure?.let { throw it }
+            return emptyList()
+        }
+        val probeFloor = maxOf(MATCH_THRESHOLD, bestScore - PROBE_SCORE_SLACK)
+        return ranked.filter { it.second >= probeFloor }.take(PROBE_LIMIT)
+            .map { Triple(it.first.first, it.first.second, it.second) }
+    }
+
+    private fun searchSongs(generation: Long, keyword: String, mode: String): JSONArray? {
+        val endpoints = listOf(
+            "cloudsearch" to "https://music.163.com/api/cloudsearch/pc",
+            "search-get" to "https://music.163.com/api/search/get/web"
+        )
+        var lastError: Exception? = null
+        for ((op, url) in endpoints) {
+            val formBody = FormBody.Builder()
+                .add("s", keyword)
+                .add("type", "1")
+                .add("offset", "0")
+                .add("limit", "10")
+                .add("total", "true")
+                .build()
+            val request = Request.Builder()
+                .url(url)
+                .post(formBody)
+                .addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                .addHeader("Referer", "https://music.163.com/")
+                .addHeader("Cookie", "os=pc; appver=8.9.70")
+                .build()
+            val started = System.currentTimeMillis()
+            try {
+                client.newCall(request).execute().use { response ->
+                    val body = response.readBodyCapped()
+                    val json = if (body.isBlank()) JSONObject() else JSONObject(body)
+                    val songs = NetEaseSearchResponseParser.songs(json)
+                    UniversalDiagnostics.networkCall(
+                        source = name,
+                        op = op + "-" + mode,
+                        generation = generation,
+                        httpCode = response.code,
+                        durationMs = System.currentTimeMillis() - started,
+                        bodyChars = body.length,
+                        parseOk = response.isSuccessful && songs.length() > 0,
+                        extra = "songs=" + songs.length()
+                    )
+                    if (!response.isSuccessful) {
+                        lastError = transientHttpFailure("netease $op", response.code)
+                            ?: PermanentLyricException("netease $op http=" + response.code)
+                    } else if (songs.length() > 0) {
+                        return songs
+                    }
+                }
+            } catch (error: LyricBudgetExhaustedException) {
+                throw error
+            } catch (error: IOException) {
+                lastError = error
+                UniversalDiagnostics.sourceFailed(name, generation, error.javaClass.simpleName, System.currentTimeMillis() - started)
+            }
+        }
+        lastError?.let { throw it }
+        return JSONArray()
+    }
+
+    private fun fetch(songId: Long, query: TrackQuery, onSourceLine: (String) -> Unit = {}): LyricResult? {
+        val started = System.currentTimeMillis()
+        var eapiFailure: Throwable? = null
+        var json = try {
+            NetEaseEapi.fetchLyric(client, songId)
+        } catch (failure: Exception) {
+            if (failure is LyricBudgetExhaustedException) throw failure
+            if (failure.isTransientLyricFailure()) eapiFailure = failure
+            null
+        }
+        UniversalDiagnostics.networkCall(
+            source = name,
+            op = "lyric-eapi",
+            generation = query.generation,
+            httpCode = if (json != null) 200 else 0,
+            durationMs = System.currentTimeMillis() - started,
+            bodyChars = json?.toString()?.length ?: 0,
+            parseOk = json != null && json.optJSONObject("yrc") != null
+        )
+        val needsMainLyrics = json == null || json.optJSONObject("yrc")?.optString("lyric").isNullOrBlank()
+        val needsRomanization = json?.optJSONObject("romalrc")?.optString("lyric").isNullOrBlank() &&
+            json?.optJSONObject("yromalrc")?.optString("lyric").isNullOrBlank()
+        if (needsMainLyrics || needsRomanization) {
+        val url = "https://music.163.com/api/song/lyric/v1".toHttpUrl().newBuilder()
+            .addQueryParameter("id", songId.toString())
+            .addQueryParameter("cp", "false")
+            .addQueryParameter("lv", "-1")
+            .addQueryParameter("kv", "-1")
+            .addQueryParameter("tv", "-1")
+            .addQueryParameter("rv", "-1")
+            .addQueryParameter("yv", "-1")
+            .build()
+
+        val request = Request.Builder()
+            .url(url)
+            .addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+            .addHeader("Referer", "https://music.163.com/")
+            .addHeader("Cookie", "os=pc; appver=8.9.70")
+            .build()
+
+            val publicJson = runCatching { client.newCall(request).execute().use { response ->
+            val body = response.readBodyCapped()
+            UniversalDiagnostics.networkCall(
+                source = name,
+                op = "lyric-public",
+                generation = query.generation,
+                httpCode = response.code,
+                durationMs = System.currentTimeMillis() - started,
+                bodyChars = body.length,
+                parseOk = response.isSuccessful && body.isNotBlank()
+            )
+            if (!response.isSuccessful) throwHttpFailure("netease lyric", response.code)
+            if (body.isBlank()) return@use null
+            JSONObject(body)
+        } }.getOrElse { error ->
+            if (needsMainLyrics) throw error
+            null
+        }
+        if (needsMainLyrics) {
+            json = publicJson
+        } else if (publicJson != null) {
+            for (key in listOf("romalrc", "yromalrc")) {
+                val reading = publicJson.optJSONObject(key)
+                if (!reading?.optString("lyric").isNullOrBlank()) json?.put(key, reading)
+            }
+        }
+        }
+
+        val lyricJson = json ?: run {
+            // Both lyric paths failed transiently: that is not a confirmed miss.
+            eapiFailure?.let { throw it }
+            return null
+        }
+        val lrc = lyricJson.optJSONObject("lrc")?.optString("lyric").orEmpty()
+        val yrc = lyricJson.optJSONObject("yrc")?.optString("lyric").orEmpty()
+        if (!WordTimedLyricConverter.hasRealWordTiming(lrc) && StructuredLyrics.parseLrc(lrc).isNotEmpty()) {
+            onSourceLine(lrc)
+        }
+        val original = parseNeteaseOriginal(yrc, lrc)
+        if (original.isEmpty()) {
+            UniversalDiagnostics.sourceEmpty(name, query.generation, 0L, "structuredEmpty yrcChars=" + yrc.length + " lrcChars=" + lrc.length)
+            return null
+        }
+
+        val isChineseSystem = Locale.getDefault().language == "zh"
+        val tlyric = lyricJson.optJSONObject("tlyric")?.optString("lyric").orEmpty()
+        val transLines = StructuredLyrics.parseLrc(tlyric)
+        val pronunciation = StructuredLyrics.parseLrc(lyricJson.optJSONObject("romalrc")?.optString("lyric"))
+            .ifEmpty { StructuredLyrics.parseYrc(lyricJson.optJSONObject("yromalrc")?.optString("lyric")) }
+        val merged = if (isChineseSystem) StructuredLyrics.merge(original, transLines) else emptyList()
+        val lineLyric = StructuredLyrics.toPlainLrc(original)
+        val raw = StructuredLyrics.toEnhancedLrc(original)
+        val translation = StructuredLyrics.toTranslationLrc(merged).takeIf { it.isNotBlank() }
+        UniversalDiagnostics.lyricPayload(
+            source = name,
+            generation = query.generation,
+            lyricChars = lineLyric.length,
+            rawChars = raw.length,
+            hasWordTiming = StructuredLyrics.hasWordTiming(original),
+            hasTranslation = !translation.isNullOrBlank(),
+            converted = StructuredLyrics.hasWordTiming(original)
+        )
+
+        return LyricResult(
+            title = query.title,
+            artist = query.artist,
+            lyric = lineLyric,
+            rawLyric = raw,
+            translationLyric = translation,
+            pronunciationLyric = StructuredLyrics.toPlainLrc(pronunciation).takeIf(String::isNotBlank),
+            source = "universal/netease",
+            sourceTrackId = songId.toString(),
+            format = if (StructuredLyrics.hasWordTiming(original) && yrc.isNotBlank()) LyricFormats.YRC else LyricFormats.LRC
+        )
+    }
+
+    override fun searchCandidates(query: String): List<SearchCandidate> {
+        return runCatching {
+            val songs = searchSongs(0L, query.trim(), "manual") ?: return emptyList()
+            val list = mutableListOf<SearchCandidate>()
+            for (i in 0 until songs.length()) {
+                val song = songs.optJSONObject(i) ?: continue
+                val id = NetEaseSearchResponseParser.songId(song)
+                val name = NetEaseSearchResponseParser.title(song)
+                val artist = NetEaseSearchResponseParser.artist(song)
+                val album = NetEaseSearchResponseParser.album(song)
+                if (id != 0L) {
+                    list.add(
+                        SearchCandidate(
+                            id = id.toString(),
+                            title = name,
+                            artist = artist,
+                            album = album,
+                            source = "NetEase",
+                            coverUrl = NetEaseSearchResponseParser.coverUrl(song),
+                            durationMs = NetEaseSearchResponseParser.durationMs(song)
+                        )
+                    )
+                }
+            }
+            list
+        }.getOrDefault(emptyList())
+    }
+
+    private fun convertYrcToEnhancedLrc(value: String): String? {
+        return StructuredLyrics.toEnhancedLrc(parseNeteaseOriginal(value, "")).takeIf { it.isNotBlank() }
+    }
+
+    private fun parseNeteaseOriginal(yrc: String, lrc: String): List<TimedLine> {
+        val fromParser = YrcParser.parse(yrc).map { line ->
+            val words = line.words.orEmpty().map { TimedWord(it.begin, it.end, it.text.orEmpty()) }
+            val safeWords = words.filter { it.text.isNotEmpty() }
+            TimedLine(
+                line.begin,
+                line.end,
+                if (safeWords.isNotEmpty()) safeWords else listOf(TimedWord(line.begin, line.end, line.text.orEmpty()))
+            )
+        }
+        val fromJson = parseJsonYrc(yrc)
+        val combined = (fromParser + fromJson).sortedBy { it.startMs }
+        if (combined.isNotEmpty()) return combined
+        return StructuredLyrics.parseLrc(lrc)
+    }
+
+    private fun parseJsonYrc(yrc: String): List<TimedLine> {
+        if (yrc.isBlank()) return emptyList()
+        val lines = mutableListOf<TimedLine>()
+        yrc.lineSequence().forEach { raw ->
+            val trimmed = raw.trim()
+            if (!trimmed.startsWith("{")) return@forEach
+            val obj = runCatching { JSONObject(trimmed) }.getOrNull() ?: return@forEach
+            val start = obj.optLong("t")
+            val parts = obj.optJSONArray("c") ?: return@forEach
+            val text = buildString {
+                for (i in 0 until parts.length()) {
+                    append(parts.optJSONObject(i)?.optString("tx").orEmpty())
+                }
+            }.trim()
+            if (text.isBlank()) return@forEach
+            lines += TimedLine(start, start + 3000, listOf(TimedWord(start, start + 3000, text)))
+        }
+        return lines
+    }
+
+    private fun convertYrcToEnhancedLrcLegacy(value: String): String? {
+        if (value.isBlank()) return null
+        val lines = Regex("\\[(\\d+)\\s*,\\s*(\\d+)]").findAll(value).toList()
+        return lines.mapIndexedNotNull { index, line ->
+            val begin = line.groupValues[1].toLongOrNull() ?: return@mapIndexedNotNull null
+            val duration = line.groupValues[2].toLongOrNull() ?: return@mapIndexedNotNull null
+            val bodyStart = line.range.last + 1
+            val bodyEnd = lines.getOrNull(index + 1)?.range?.first ?: value.length
+            val body = value.substring(bodyStart, bodyEnd).trimEnd('\r', '\n')
+            val words = Regex("\\((\\d+)\\s*,\\s*(\\d+)\\s*,\\s*\\d+\\)([^()]*)").findAll(body).toList()
+            if (words.isEmpty()) return@mapIndexedNotNull null
+            buildString {
+                append('[').append(formatMs(begin)).append(']')
+                words.forEach { word ->
+                    val wordBegin = word.groupValues[1].toLongOrNull() ?: begin
+                    append('<').append(formatMs(wordBegin)).append('>').append(word.groupValues[3])
+                }
+                append('<').append(formatMs(begin + duration)).append('>')
+            }
+        }.joinToString("\n").takeIf { it.isNotBlank() }
+    }
+
+    private fun formatMs(ms: Long): String = String.format(
+        Locale.ROOT, "%02d:%02d.%03d", ms / 60_000, (ms % 60_000) / 1_000, ms % 1_000
+    )
+
+    override fun fetchLyricByCandidate(candidate: SearchCandidate): LyricResult? {
+        val id = candidate.id.toLongOrNull() ?: return null
+        return fetch(id, TrackQuery(candidate.title, candidate.artist, candidate.album))
+    }
+}
