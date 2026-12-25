@@ -55,10 +55,10 @@ jobs:
       - name: Tải HMA-OSS oss-179 chính thức
         run: |
           mkdir -p /tmp/hma app/src/main/assets
-          gh release download oss-179 -R frknkrc44/HMA-OSS -p '*.zip' -D /tmp/hma
+          gh release download oss-179 -R frknkrc44/HMA-OSS -p '*-release.zip' -D /tmp/hma
           FOUND=""
           for f in /tmp/hma/*.zip; do
-            if echo "eb5b034f6b0c743625d616f73169f703ec59f978cc43132af74cb3f927bcf775  $f" | sha256sum -c - >/dev/null 2>&1; then FOUND="$f"; fi
+            if echo "c7b99d668db58bb0acb51cbb01859b8c7736b978957d4dcad83bd177edb65e4d  $f" | sha256sum -c - >/dev/null 2>&1; then FOUND="$f"; fi
           done
           [ -n "$FOUND" ] || { echo "Không thấy file HMA-OSS oss-179 khớp SHA-256"; ls -la /tmp/hma; exit 1; }
           cp "$FOUND" app/src/main/assets/hma-oss.zip
