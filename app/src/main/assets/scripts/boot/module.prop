@@ -1,6 +1,6 @@
 id=quick_toolbox_boot
 name=OnePlus Ace3V - Boot Helper
-version=v1.3.6
-versionCode=37
+version=v1.3.7
+versionCode=38
 author=Nguyễn Chung
 description=Mô-đun nhỏ do app OnePlus Ace3V tạo: chỉ áp dụng cấu hình LSPosed đã khôi phục khi khởi động (post-fs-data). Có thể xoá nếu không dùng khôi phục LSPosed.
