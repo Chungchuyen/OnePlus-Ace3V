@@ -14,8 +14,8 @@ android {
         applicationId = "com.oneplus.ace3v"
         minSdk = 31             // OnePlus Guard cần Android 12+
         targetSdk = 34
-        versionCode = 41          // = versionCode trong assets/scripts/module.prop
-        versionName = "1.4.0"     // = version trong assets/scripts/module.prop (bỏ chữ v)
+        versionCode = 42          // = versionCode trong assets/scripts/module.prop
+        versionName = "1.4.1"     // = version trong assets/scripts/module.prop (bỏ chữ v)
         // Coogle gộp trong app: phiên bản upstream + revision module phụ trợ
         // (companionRevision trong version.properties của zopulus/coogle).
         buildConfigField("String", "COOGLE_VERSION", "\"1.6.0\"")
