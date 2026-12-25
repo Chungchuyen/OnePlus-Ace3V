@@ -516,8 +516,13 @@ private fun SheetShell(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = colors.sheetRadius, topEnd = colors.sheetRadius),
-        containerColor = colors.cardSurface
+        shape = RoundedCornerShape(
+            topStart = if (colors.isCoui) 45.dp else colors.sheetRadius,
+            topEnd = if (colors.isCoui) 45.dp else colors.sheetRadius
+        ),
+        containerColor = if (colors.isCoui) {
+            io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.cardBackground
+        } else colors.cardSurface
     ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
@@ -530,7 +535,15 @@ private fun SheetShell(onDismiss: () -> Unit, content: @Composable () -> Unit) {
 @Composable
 private fun SheetTitle(text: String) {
     val colors = AquamorphicTheme.colors
-    Text(text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+    if (colors.isCoui) {
+        io.github.suqi8.coui.kmp.basic.Text(
+            text = text,
+            style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineXS,
+            color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary
+        )
+    } else {
+        Text(text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+    }
     Spacer(Modifier.height(6.dp))
 }
 
@@ -547,6 +560,27 @@ private fun SheetButtons(
 ) {
     val colors = AquamorphicTheme.colors
     Spacer(Modifier.height(16.dp))
+    if (colors.isCoui && !(okBad && extraLabel != null)) {
+        // COUI: DialogButtonBar chuan, hanh dong nguy hiem o neutral
+        // (ve mau error), nut chinh recommended. Overlay* can root
+        // COUI Scaffold (shell chinh chua co) nen giu vo sheet hien tai.
+        io.github.suqi8.coui.kmp.layout.DialogButtonBar(
+            negative = cancelLabel?.let {
+                io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(it) { onCancel() }
+            },
+            neutral = when {
+                okBad -> io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
+                    okLabel, enabled = okEnabled
+                ) { onOk() }
+                extraLabel != null -> io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(extraLabel) { onExtra() }
+                else -> null
+            },
+            positive = if (okBad) null else io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
+                okLabel, enabled = okEnabled, recommended = true
+            ) { onOk() }
+        )
+        return
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (cancelLabel != null) {
             SheetBtn(cancelLabel, colors.secondarySurface, colors.textPrimary, Modifier.weight(1f)) { onCancel() }
@@ -773,17 +807,34 @@ private fun GroupTitle(text: String, first: Boolean = false) {
 @Composable
 private fun CardTitle(text: String) {
     val colors = AquamorphicTheme.colors
-    Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+    if (colors.isCoui) {
+        io.github.suqi8.coui.kmp.basic.Text(
+            text = text,
+            style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineXS,
+            color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary
+        )
+    } else {
+        Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+    }
     Spacer(Modifier.height(10.dp))
 }
 
 @Composable
 private fun GNote(text: String) {
     val colors = AquamorphicTheme.colors
-    Text(
-        text, fontSize = 12.sp, color = colors.textSecondary,
-        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
-    )
+    if (colors.isCoui) {
+        io.github.suqi8.coui.kmp.basic.Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+            style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.bodyS,
+            color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelSecondary
+        )
+    } else {
+        Text(
+            text, fontSize = 12.sp, color = colors.textSecondary,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+        )
+    }
     Spacer(Modifier.height(12.dp))
 }
 
@@ -827,22 +878,40 @@ private fun ItemRow(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        title, fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                        color = colors.textPrimary, modifier = Modifier.weight(1f, fill = false)
-                    )
+                    if (colors.isCoui) {
+                        io.github.suqi8.coui.kmp.basic.Text(
+                            text = title,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineXS,
+                            color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary
+                        )
+                    } else {
+                        Text(
+                            title, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                            color = colors.textPrimary, modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
                     if (pillOn != null) {
                         Spacer(Modifier.width(8.dp))
                         Pill(if (pillOn) "Bật" else "Tắt", pillOn)
                     }
                 }
                 if (sub.isNotBlank()) {
-                    Text(
-                        sub, fontSize = 12.5.sp, lineHeight = 17.sp,
-                        color = subColor ?: colors.textSecondary,
-                        fontWeight = if (subColor != null) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
+                    if (colors.isCoui && subColor == null) {
+                        io.github.suqi8.coui.kmp.basic.Text(
+                            text = sub,
+                            modifier = Modifier.padding(top = 2.dp),
+                            style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.bodyS,
+                            color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelSecondary
+                        )
+                    } else {
+                        Text(
+                            sub, fontSize = 12.5.sp, lineHeight = 17.sp,
+                            color = subColor ?: colors.textSecondary,
+                            fontWeight = if (subColor != null) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
                 }
             }
             Spacer(Modifier.width(14.dp))
@@ -978,7 +1047,10 @@ private fun SearchField(
         onValueChange = onChange,
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
-        textStyle = androidx.compose.ui.text.TextStyle(color = colors.textPrimary, fontSize = 15.sp),
+        textStyle = androidx.compose.ui.text.TextStyle(
+            color = colors.textPrimary, fontSize = 15.sp,
+            fontFamily = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.fontFamily else null
+        ),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         cursorBrush = SolidColor(colors.primary),
         decorationBox = { inner ->
@@ -991,7 +1063,7 @@ private fun SearchField(
                     .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Search, null, tint = colors.textSecondary, modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.Search, null, tint = colors.textSecondary, modifier = Modifier.size(if (colors.isCoui) 24.dp else 20.dp))
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
                     if (value.isEmpty()) {
@@ -1032,7 +1104,10 @@ private fun TextInputField(
         onValueChange = onChange,
         modifier = modifier,
         singleLine = true,
-        textStyle = androidx.compose.ui.text.TextStyle(color = colors.textPrimary, fontSize = 14.sp),
+        textStyle = androidx.compose.ui.text.TextStyle(
+            color = colors.textPrimary, fontSize = 14.sp,
+            fontFamily = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.fontFamily else null
+        ),
         keyboardOptions = KeyboardOptions(
             keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
             imeAction = ImeAction.Done
@@ -1061,7 +1136,15 @@ private fun TextInputField(
 private fun EmptyText(text: String) {
     val colors = AquamorphicTheme.colors
     Box(Modifier.fillMaxWidth().padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = 13.sp, color = colors.textSecondary)
+        if (colors.isCoui) {
+            io.github.suqi8.coui.kmp.basic.Text(
+                text = text,
+                style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.bodyS,
+                color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelSecondary
+            )
+        } else {
+            Text(text, fontSize = 13.sp, color = colors.textSecondary)
+        }
     }
 }
 
@@ -1723,7 +1806,7 @@ fun NetworkTabScreen(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = colors.cardBorder)
+                if (!colors.isCoui) HorizontalDivider(color = colors.cardBorder)
                 Spacer(Modifier.height(12.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1958,6 +2041,20 @@ private fun DnsChip(
     onDelete: () -> Unit
 ) {
     val colors = AquamorphicTheme.colors
+    if (colors.isCoui) {
+        // COUI 2.3: Chip phang COUIChip cua 2.3;
+        // ChipTab/ChipTabRow chua co chu ky kiem chung trong Skill
+        // notes nen dung Chip co tai lieu day du, giu nut xoa onClose.
+        io.github.suqi8.coui.kmp.basic.Chip(
+            selected = on,
+            onClick = onClick,
+            label = label,
+            enabled = enabled,
+            minHeight = 48.dp,
+            onClose = if (canDelete) onDelete else null
+        )
+        return
+    }
     Row(
         Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(99.dp))
             .background(

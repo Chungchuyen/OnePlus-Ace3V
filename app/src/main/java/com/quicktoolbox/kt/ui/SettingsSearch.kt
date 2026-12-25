@@ -79,6 +79,7 @@ import com.quicktoolbox.kt.ScriptInstaller
 import com.quicktoolbox.kt.UiPrefs
 import com.quicktoolbox.kt.UpdateManager
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import java.io.File
 import java.text.Collator
 import java.text.Normalizer
@@ -753,9 +754,9 @@ private fun SettingsCard(
 ) {
     val colors = AquamorphicTheme.colors
     val padH = if (compact) 12.dp else 16.dp
-    val padV = if (compact) 10.dp else 14.dp
+    val padV = if (compact) 10.dp else if (colors.isCoui) 16.dp else 14.dp
     if (colors.isCoui) {
-        io.github.suqi8.coui.kmp.basic.Card(modifier = modifier.fillMaxWidth()) {
+        io.github.suqi8.coui.kmp.basic.Card(modifier = modifier.fillMaxWidth(), cornerRadius = 24.dp) {
             Column(Modifier.padding(horizontal = padH, vertical = padV)) { content() }
         }
         return
@@ -773,6 +774,14 @@ private fun SettingsCard(
 
 @Composable
 private fun SectionTitle(text: String, compact: Boolean = false) {
+    if (AquamorphicTheme.colors.isCoui && !compact) {
+        io.github.suqi8.coui.kmp.basic.Text(
+            text = text,
+            style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineXS,
+            color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary
+        )
+        return
+    }
     Text(
         text,
         fontSize = if (compact) 14.sp else 16.sp,
@@ -1241,6 +1250,7 @@ fun SettingsScreen(
     var style by remember { mutableStateOf(UiPrefs.read(ctx)["style"]) }
     var accent by remember { mutableStateOf(UiPrefs.read(ctx)["accent"]) }
     var lang by remember { mutableStateOf(UiPrefs.read(ctx)["lang"]) }
+    var darkStyle by remember { mutableStateOf(UiPrefs.read(ctx).darkStyle) }
     var accentCustom by remember { mutableStateOf(readAccentCustom(ctx)) }
     var showPicker by remember { mutableStateOf(false) }
     var companionsOpen by remember { mutableStateOf(false) }
@@ -1287,6 +1297,7 @@ fun SettingsScreen(
     fun reloadUiState() {
         val ui = UiPrefs.read(ctx)
         theme = ui["theme"]; style = ui["style"]; accent = ui["accent"]; lang = ui["lang"]
+        darkStyle = ui.darkStyle
         accentCustom = readAccentCustom(ctx)
     }
 
@@ -1297,6 +1308,7 @@ fun SettingsScreen(
             "style" -> style = value
             "accent" -> accent = value
             "lang" -> lang = value
+            "dark_style" -> darkStyle = value
         }
         onUiPrefsChanged()
         // Ghi ngược file ui_* cho WebUI module theo (rev app mới hơn nên thắng).
@@ -1441,15 +1453,24 @@ fun SettingsScreen(
 
     Column(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp).padding(top = 12.dp, bottom = bottomPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 16.dp).padding(top = 16.dp, bottom = bottomPadding),
+        // Nhịp thẻ 16/16 theo COUI 17.
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            "Cài đặt",
-            fontSize = 22.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.textPrimary
-        )
+        if (colors.isCoui) {
+            Text(
+                "Cài đặt",
+                style = COUITheme.textStyles.displayXS,
+                color = COUITheme.colorScheme.labelPrimary
+            )
+        } else {
+            Text(
+                "Cài đặt",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textPrimary
+            )
+        }
 
         SettingsCard {
             SectionTitle("Giao diện")
@@ -1462,6 +1483,40 @@ fun SettingsScreen(
                 selected = setOf(theme),
                 modifier = Modifier.fillMaxWidth()
             ) { applyUiPref("theme", it) }
+            // colors.isCoui (shell đã bọc COUITheme) chứ không chỉ state
+            // style cục bộ, tránh đọc COUITheme trong khung chuyển kiểu.
+            if (colors.isCoui) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "Kiểu tối",
+                    style = COUITheme.textStyles.bodyS,
+                    color = COUITheme.colorScheme.labelSecondary
+                )
+                Spacer(Modifier.height(6.dp))
+                // "Theo hệ thống" chỉ chào khi hệ thống có kiểu tối để theo
+                // (COUITheme.systemDarkStyle khác null, đúng Skill); còn lại
+                // ghim Tăng cường/Trung bình/Nhẹ. Lưu khoá phụ dark_style,
+                // mặc định system. AMOLED luôn đen tuyền bất kể lựa chọn này.
+                val darkStyleOptions = buildList {
+                    if (COUITheme.systemDarkStyle != null) {
+                        add("system" to "Theo hệ thống")
+                    }
+                    add("enhanced" to "Tăng cường")
+                    add("medium" to "Trung bình")
+                    add("gentle" to "Nhẹ")
+                }
+                AppSegmentedRow(
+                    options = darkStyleOptions,
+                    selected = setOf(darkStyle),
+                    modifier = Modifier.fillMaxWidth()
+                ) { applyUiPref("dark_style", it) }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Áp dụng khi giao diện tối; AMOLED luôn đen tuyền.",
+                    style = COUITheme.textStyles.bodyXS,
+                    color = COUITheme.colorScheme.labelSecondary
+                )
+            }
             Spacer(Modifier.height(14.dp))
             Text("Kiểu giao diện", color = colors.textSecondary, fontSize = 13.sp)
             Spacer(Modifier.height(6.dp))
@@ -1876,64 +1931,106 @@ fun SettingsScreen(
             pendingImportDesc = null
             scope.launch(Dispatchers.IO) { pendingConfigFile(ctx, PENDING_IMPORT_FILE).delete() }
         }
-        AlertDialog(
-            onDismissRequest = { clearPendingImport() },
-            title = { Text("Nhập cấu hình?") },
-            text = { Text("$desc\nCấu hình hiện tại sẽ tự sao lưu trước khi ghi đè.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingImportDesc = null
-                    configBusy = true
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            val f = pendingConfigFile(ctx, PENDING_IMPORT_FILE)
-                            val text = runCatching { f.readText() }.getOrNull()
-                            f.delete()
-                            when {
-                                text == null -> ConfigBackup.Result(
-                                    false, "Không đọc được file cấu hình tạm, đã huỷ nhập"
-                                )
-                                !ConfigBackup.saveAutoBackup(ctx) -> ConfigBackup.Result(
-                                    false,
-                                    "Không sao lưu được cấu hình hiện tại, đã huỷ nhập để an toàn"
-                                )
-                                else -> ConfigBackup.import(ctx, text)
-                            }
-                        }
-                        afterConfigApplied(result.ok, result.msg)
+        val doImport: () -> Unit = {
+            pendingImportDesc = null
+            configBusy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    val f = pendingConfigFile(ctx, PENDING_IMPORT_FILE)
+                    val text = runCatching { f.readText() }.getOrNull()
+                    f.delete()
+                    when {
+                        text == null -> ConfigBackup.Result(
+                            false, "Không đọc được file cấu hình tạm, đã huỷ nhập"
+                        )
+                        !ConfigBackup.saveAutoBackup(ctx) -> ConfigBackup.Result(
+                            false,
+                            "Không sao lưu được cấu hình hiện tại, đã huỷ nhập để an toàn"
+                        )
+                        else -> ConfigBackup.import(ctx, text)
                     }
-                }) { Text("Nhập và ghi đè") }
-            },
-            dismissButton = {
-                TextButton(onClick = { clearPendingImport() }) { Text("Huỷ") }
+                }
+                afterConfigApplied(result.ok, result.msg)
             }
-        )
+        }
+        if (colors.isCoui) {
+            // WindowDialog COUI (shell chinh chua co root COUI Scaffold
+            // cho OverlayDialog); ghi de la nguy hiem -> neutral.
+            io.github.suqi8.coui.kmp.window.WindowDialog(
+                show = true,
+                title = "Nhập cấu hình?",
+                summary = "$desc\nCấu hình hiện tại sẽ tự sao lưu trước khi ghi đè.",
+                onDismissRequest = { clearPendingImport() }
+            ) {
+                io.github.suqi8.coui.kmp.layout.DialogButtonBar(
+                    negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction("Huỷ") {
+                        clearPendingImport()
+                    },
+                    neutral = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction("Nhập và ghi đè") {
+                        doImport()
+                    },
+                    positive = null
+                )
+            }
+        } else {
+            AlertDialog(
+                onDismissRequest = { clearPendingImport() },
+                title = { Text("Nhập cấu hình?") },
+                text = { Text("$desc\nCấu hình hiện tại sẽ tự sao lưu trước khi ghi đè.") },
+                confirmButton = {
+                    TextButton(onClick = doImport) { Text("Nhập và ghi đè") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { clearPendingImport() }) { Text("Huỷ") }
+                }
+            )
+        }
     }
 
     // ----- Xác nhận khôi phục sao lưu gần nhất -----
     pendingRestoreDesc?.let { desc ->
-        AlertDialog(
-            onDismissRequest = { pendingRestoreDesc = null },
-            title = { Text("Khôi phục sao lưu gần nhất?") },
-            text = {
-                Text("$desc\nCấu hình hiện tại sẽ được giữ lại để khôi phục ngược.")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingRestoreDesc = null
-                    configBusy = true
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            ConfigBackup.restoreAutoBackup(ctx)
-                        }
-                        afterConfigApplied(result.ok, result.msg)
-                    }
-                }) { Text("Khôi phục") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingRestoreDesc = null }) { Text("Huỷ") }
+        val doRestore: () -> Unit = {
+            pendingRestoreDesc = null
+            configBusy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    ConfigBackup.restoreAutoBackup(ctx)
+                }
+                afterConfigApplied(result.ok, result.msg)
             }
-        )
+        }
+        if (colors.isCoui) {
+            io.github.suqi8.coui.kmp.window.WindowDialog(
+                show = true,
+                title = "Khôi phục sao lưu gần nhất?",
+                summary = "$desc\nCấu hình hiện tại sẽ được giữ lại để khôi phục ngược.",
+                onDismissRequest = { pendingRestoreDesc = null }
+            ) {
+                io.github.suqi8.coui.kmp.layout.DialogButtonBar(
+                    negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction("Huỷ") {
+                        pendingRestoreDesc = null
+                    },
+                    neutral = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction("Khôi phục") {
+                        doRestore()
+                    },
+                    positive = null
+                )
+            }
+        } else {
+            AlertDialog(
+                onDismissRequest = { pendingRestoreDesc = null },
+                title = { Text("Khôi phục sao lưu gần nhất?") },
+                text = {
+                    Text("$desc\nCấu hình hiện tại sẽ được giữ lại để khôi phục ngược.")
+                },
+                confirmButton = {
+                    TextButton(onClick = doRestore) { Text("Khôi phục") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingRestoreDesc = null }) { Text("Huỷ") }
+                }
+            )
+        }
     }
 }
 

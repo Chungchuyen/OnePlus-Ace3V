@@ -271,7 +271,13 @@ fun OverviewHeader(
         Column(Modifier.weight(1f)) {
             Text(
                 "OnePlus Ace3V", fontSize = 26.sp, fontWeight = FontWeight.SemiBold,
-                color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis
+                color = if (colors.isCoui) {
+                    io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary
+                } else colors.textPrimary,
+                fontFamily = if (colors.isCoui) {
+                    io.github.suqi8.coui.kmp.theme.COUITheme.fontFamily
+                } else null,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -280,13 +286,13 @@ fun OverviewHeader(
             }
         }
         IconButton(onClick = onRefresh, enabled = !refreshing) {
-            Icon(Icons.Rounded.Refresh, "Làm mới", tint = colors.textPrimary, modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.Refresh, "Làm mới", tint = colors.textPrimary, modifier = Modifier.size(if (colors.isCoui) 24.dp else 22.dp))
         }
         IconButton(onClick = onOpenSettings) {
-            Icon(Icons.Rounded.Settings, "Cài đặt", tint = colors.textPrimary, modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.Settings, "Cài đặt", tint = colors.textPrimary, modifier = Modifier.size(if (colors.isCoui) 24.dp else 22.dp))
         }
         IconButton(onClick = { showPower = true }) {
-            Icon(Icons.Rounded.PowerSettingsNew, "Nguồn", tint = colors.textPrimary, modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.PowerSettingsNew, "Nguồn", tint = colors.textPrimary, modifier = Modifier.size(if (colors.isCoui) 24.dp else 22.dp))
         }
     }
     if (showPower) PowerSheet(actions) { showPower = false }
@@ -300,8 +306,13 @@ private fun OvSheetShell(onDismiss: () -> Unit, content: @Composable () -> Unit)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = colors.sheetRadius, topEnd = colors.sheetRadius),
-        containerColor = colors.cardSurface
+        shape = RoundedCornerShape(
+            topStart = if (colors.isCoui) 45.dp else colors.sheetRadius,
+            topEnd = if (colors.isCoui) 45.dp else colors.sheetRadius
+        ),
+        containerColor = if (colors.isCoui) {
+            io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.cardBackground
+        } else colors.cardSurface
     ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
@@ -314,7 +325,15 @@ private fun OvSheetShell(onDismiss: () -> Unit, content: @Composable () -> Unit)
 @Composable
 private fun OvSheetTitle(text: String) {
     val colors = AquamorphicTheme.colors
-    Text(text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+    if (colors.isCoui) {
+        io.github.suqi8.coui.kmp.basic.Text(
+            text = text,
+            style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineXS,
+            color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary
+        )
+    } else {
+        Text(text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+    }
     Spacer(Modifier.height(6.dp))
 }
 
@@ -322,6 +341,15 @@ private fun OvSheetTitle(text: String) {
 private fun OvSheetCloseButton(onClick: () -> Unit) {
     val colors = AquamorphicTheme.colors
     Spacer(Modifier.height(16.dp))
+    if (colors.isCoui) {
+        io.github.suqi8.coui.kmp.layout.DialogButtonBar(
+            negative = null,
+            positive = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
+                "Đóng", recommended = true
+            ) { onClick() }
+        )
+        return
+    }
     Box(
         Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(99.dp))
             .background(colors.primary)
@@ -389,6 +417,20 @@ private fun OvConfirmSheet(
             Text(msg, fontSize = 13.5.sp, color = colors.textSecondary)
         }
         Spacer(Modifier.height(16.dp))
+        if (colors.isCoui) {
+            io.github.suqi8.coui.kmp.layout.DialogButtonBar(
+                negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction("Huỷ") { onDismiss() },
+                neutral = if (bad) {
+                    io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(okLabel) { onOk() }
+                } else null,
+                positive = if (bad) null else {
+                    io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
+                        okLabel, recommended = true
+                    ) { onOk() }
+                }
+            )
+            return@OvSheetShell
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
                 Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(99.dp))
