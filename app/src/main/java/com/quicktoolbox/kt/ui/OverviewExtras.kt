@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -442,7 +443,7 @@ fun PremiumSheet(actions: NativeActions, onDismiss: () -> Unit) {
                 "Sửa ColorOS chặn thông báo đẩy FCM (module LSPosed)"
             ) { onDismiss(); actions.openFcmFix() }
             OvSheetRow(
-                Icons.Rounded.Shield, "Hide My Applist",
+                Icons.Rounded.VisibilityOff, "Hide My Applist",
                 "Ẩn ứng dụng đã chọn khỏi app đích"
             ) { onDismiss(); actions.openHma() }
             OvSheetRow(
