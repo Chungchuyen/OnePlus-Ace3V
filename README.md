@@ -37,14 +37,10 @@ One APK contains the main app plus these modules:
 - **ColorTweaks** — InxLocker, LuckyTool features, downloads & updates
   helpers, maintenance tools, status-bar hiding, and in-app ad blocking
   (no DNS/VPN change, so carrier zero-rating for specific apps is kept).
-- **Hide My Applist** — hides the installed-app list from target apps
-  (e.g. banking apps cannot see root/LSPosed apps) via the official
-  HMA-OSS oss-179 Zygisk module (frknkrc44, AGPL-3.0), bundled at build
-  time with SHA-256 verification. The Premium entry shows module/manager
-  status and installs, updates, removes (via root) and opens the HMA-OSS
-  manager app. Requires Zygisk (KernelSU: ZygiskNext or ReZygisk, only
-  one enabled) and a reboot after installing. Nothing is hidden by
-  default.
+- **Hide My Applist** — hides chosen apps from target apps (e.g. banking
+  apps cannot see root/LSPosed apps). Built in: pick target apps and apps
+  to hide under Premium, no extra module or manager app. Requires the
+  LSPosed `system` scope. Nothing is hidden by default.
 - **Coogle** — Google Lens / Circle to Search / Gemini gesture
   integration for ColorOS.
 - **Video Engine companion** — yt-dlp/FFmpeg-based video downloading,
@@ -151,12 +147,11 @@ Per-version notes are in [`changelog/`](changelog/) and on the
 ## Credits
 
 This project merges and adapts upstream work including ColorTweaks,
-Coogle, FCMfix, HMA-OSS (Hide My Applist), InxLocker and LuckyTool. Their license and notice files
+Coogle, FCMfix, InxLocker and LuckyTool. Their license and notice files
 are kept in the repository root (`COLORTWEAKS-LICENSE.txt`,
 `COOGLE-LICENSE.txt`, `COOGLE-NOTICE.txt`, `FCMFIX-LICENSE.txt`,
 `FCMFIX-NOTICE.txt`, `INXLOCKER-LICENSE.txt`, `LUCKYTOOL-LICENSE.txt`,
-`COLORLYRIC-LICENSE.txt`, `VIDEOENGINE-LICENSE.txt`,
-`HMA-OSS-LICENSE.txt`).
+`COLORLYRIC-LICENSE.txt`, `VIDEOENGINE-LICENSE.txt`).
 
 ## Disclaimer
 
