@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path
+        name="reports"
+        path="reports/" />
+    <!-- Tải SuperLyric cho Lời bài hát Fluid Cloud (authority .ProviderInstall). -->
+    <cache-path
+        name="provider_install"
+        path="provider-install/" />
+</paths>

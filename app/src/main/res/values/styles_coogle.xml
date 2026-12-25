@@ -1,0 +1,13 @@
+<resources>
+    <!-- Coogle: nền khởi động theo COUI, vẽ trước khi Compose nạp chủ đề đồng bộ UiPrefs. -->
+    <color name="cg_startup_surface">#F0F1F2</color>
+    <style name="Theme.Coogle" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/cg_startup_surface</item>
+        <item name="android:windowSplashScreenBackground">@color/cg_startup_surface</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#0080FF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mở Guard: trượt từ phải vào + mờ dần, 320ms (gần đường cong chuyển tab của app chính). -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:anim/decelerate_interpolator">
+    <translate
+        android:fromXDelta="18%p"
+        android:toXDelta="0%p"
+        android:duration="320" />
+    <alpha
+        android:fromAlpha="0.0"
+        android:toAlpha="1.0"
+        android:duration="320" />
+</set>

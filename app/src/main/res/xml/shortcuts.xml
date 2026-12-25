@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="qt_import"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/sc_import"
+        android:shortcutLongLabel="@string/sc_import_long">
+        <intent
+            android:action="com.quicktoolbox.kt.IMPORT"
+            android:targetPackage="com.oneplus.ace3v"
+            android:targetClass="com.quicktoolbox.kt.ComposeMainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="qt_reset"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/sc_reset"
+        android:shortcutLongLabel="@string/sc_reset_long">
+        <intent
+            android:action="com.quicktoolbox.kt.RESET"
+            android:targetPackage="com.oneplus.ace3v"
+            android:targetClass="com.quicktoolbox.kt.ComposeMainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="qt_guard"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/sc_guard"
+        android:shortcutLongLabel="@string/sc_guard_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.oneplus.ace3v"
+            android:targetClass="com.quicktoolbox.kt.guard.GuardActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="qt_fcmfix"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/sc_fcmfix"
+        android:shortcutLongLabel="@string/sc_fcmfix_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.oneplus.ace3v"
+            android:targetClass="com.kooritea.fcmfix.MainActivity" />
+    </shortcut>
+</shortcuts>

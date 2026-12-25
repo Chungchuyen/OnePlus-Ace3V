@@ -1,0 +1,144 @@
+package com.quicktoolbox.kt
+
+import android.content.SharedPreferences
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ConfigBackupTest {
+
+    @Test
+    fun `sensitive keys and nested tokens are filtered`() {
+        assertTrue(ConfigBackup.isSensitive("apple_music_auth", "{}"))
+        assertTrue(ConfigBackup.isSensitive("qq_token", "abc"))
+        assertTrue(ConfigBackup.isSensitive("social_cookie", "abc"))
+        assertTrue(ConfigBackup.isSensitive("user_password", "abc"))
+        assertTrue(
+            ConfigBackup.isSensitive(
+                "apple",
+                """{"mediaUserToken":"secret-value"}""",
+            ),
+        )
+        assertTrue(
+            ConfigBackup.isSensitive(
+                "auth",
+                """{"token":"secret-value"}""",
+            ),
+        )
+        assertFalse(ConfigBackup.isSensitive("enabled", "true"))
+        assertFalse(ConfigBackup.isSensitive("title_size", 18))
+        assertFalse(ConfigBackup.isSensitive("token_count", 3))
+    }
+
+    @Test
+    fun `empty group does not clear existing prefs`() {
+        val prefs = FakePrefs(mutableMapOf<String, Any>("enabled" to true, "name" to "cu"))
+        assertTrue(ConfigBackup.applyPrefs(prefs, JSONObject()))
+        assertEquals(true, prefs.all["enabled"])
+        assertEquals("cu", prefs.all["name"])
+    }
+
+    @Test
+    fun `group with no valid item does not commit`() {
+        val prefs = FakePrefs(mutableMapOf<String, Any>("enabled" to true))
+        val group = JSONObject().put(
+            "enabled",
+            JSONObject().put("t", "b").put("v", "khong-phai-boolean"),
+        )
+        assertFalse(ConfigBackup.applyPrefs(prefs, group))
+        assertEquals(true, prefs.all["enabled"])
+    }
+
+    @Test
+    fun `valid import keeps sensitive value already on device`() {
+        val prefs = FakePrefs(
+            mutableMapOf<String, Any>(
+                "enabled" to false,
+                "apple_music_auth" to """{"mediaUserToken":"giu-lai"}""",
+            ),
+        )
+        val group = JSONObject().put(
+            "enabled",
+            JSONObject().put("t", "b").put("v", true),
+        )
+        assertTrue(ConfigBackup.applyPrefs(prefs, group))
+        assertEquals(true, prefs.all["enabled"])
+        assertEquals("""{"mediaUserToken":"giu-lai"}""", prefs.all["apple_music_auth"])
+    }
+
+    @Test
+    fun `sensitive string in import file is not applied`() {
+        val prefs = FakePrefs(mutableMapOf<String, Any>("enabled" to true))
+        val group = JSONObject()
+            .put("enabled", JSONObject().put("t", "b").put("v", false))
+            .put("qq_token", JSONObject().put("t", "s").put("v", "lo-token"))
+        assertTrue(ConfigBackup.applyPrefs(prefs, group))
+        assertEquals(false, prefs.all["enabled"])
+        assertFalse(prefs.all.containsKey("qq_token"))
+    }
+
+    /** SharedPreferences giả lập tối thiểu cho applyPrefs trên JVM. */
+    private class FakePrefs(
+        private val data: MutableMap<String, Any>,
+    ) : SharedPreferences {
+        override fun getAll(): MutableMap<String, *> = HashMap(data)
+        override fun getString(key: String?, defValue: String?): String? =
+            data[key] as? String ?: defValue
+        override fun getStringSet(
+            key: String?,
+            defValues: MutableSet<String>?,
+        ): MutableSet<String>? =
+            (data[key] as? Set<*>)?.map { it.toString() }?.toMutableSet() ?: defValues
+        override fun getInt(key: String?, defValue: Int): Int =
+            data[key] as? Int ?: defValue
+        override fun getLong(key: String?, defValue: Long): Long =
+            data[key] as? Long ?: defValue
+        override fun getFloat(key: String?, defValue: Float): Float =
+            data[key] as? Float ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean =
+            data[key] as? Boolean ?: defValue
+        override fun contains(key: String?): Boolean = data.containsKey(key)
+        override fun edit(): SharedPreferences.Editor = FakeEditor()
+        override fun registerOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+        ) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+        ) = Unit
+
+        private inner class FakeEditor : SharedPreferences.Editor {
+            private val staged = HashMap<String, Any?>(data)
+            override fun putString(
+                key: String?,
+                value: String?,
+            ): SharedPreferences.Editor = apply { if (key != null) staged[key] = value }
+            override fun putStringSet(
+                key: String?,
+                values: MutableSet<String>?,
+            ): SharedPreferences.Editor = apply { if (key != null) staged[key] = values }
+            override fun putInt(key: String?, value: Int): SharedPreferences.Editor =
+                apply { if (key != null) staged[key] = value }
+            override fun putLong(key: String?, value: Long): SharedPreferences.Editor =
+                apply { if (key != null) staged[key] = value }
+            override fun putFloat(key: String?, value: Float): SharedPreferences.Editor =
+                apply { if (key != null) staged[key] = value }
+            override fun putBoolean(
+                key: String?,
+                value: Boolean,
+            ): SharedPreferences.Editor = apply { if (key != null) staged[key] = value }
+            override fun remove(key: String?): SharedPreferences.Editor =
+                apply { staged.remove(key) }
+            override fun clear(): SharedPreferences.Editor = apply { staged.clear() }
+            override fun commit(): Boolean {
+                data.clear()
+                for ((key, value) in staged) if (value != null) data[key] = value
+                return true
+            }
+            override fun apply() {
+                commit()
+            }
+        }
+    }
+}

@@ -1,0 +1,5 @@
+com.kooritea.fcmfix.XposedMain
+net.rainview.colortweaks.xposed.ModuleMain
+io.github.zopulus.coogle.CoogleModule
+shop.terramoor.github.io.ColorLyricModule
+tw.fatminmin.xposed.minminguard.next.SystemFrameworkModule

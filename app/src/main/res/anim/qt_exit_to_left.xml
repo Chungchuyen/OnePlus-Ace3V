@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App chính khi mở Guard: trượt nhẹ sang trái + mờ đi một phần (vẫn thấy nền phía sau). -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:anim/decelerate_interpolator">
+    <translate
+        android:fromXDelta="0%p"
+        android:toXDelta="-6%p"
+        android:duration="320" />
+    <alpha
+        android:fromAlpha="1.0"
+        android:toAlpha="0.6"
+        android:duration="320" />
+</set>
