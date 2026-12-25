@@ -41,27 +41,11 @@ data class StatusSnapshot(
     val gmsDoze: Int = SelfCheck.UNKNOWN,
     val settings: List<String>? = null,
     val ignoreGmsUserSet: Boolean? = null,
-    val fcmState: Int = SelfCheck.UNKNOWN,
-    val fcmRemote: String? = null,
-    val fcmStall: String? = null,
-    val fcmSince: Long = 0,
-    val fcmReconnects: Int = 0,
-    val fcmOutages: Int = 0,
-    val fcmLongestOutage: Long = 0,
-    val fcmLastSeen: Long = 0,
-    val fcmMonitorStart: Long = 0,
     /** Packages system_server lets through, in its order; null when it did not answer. */
     val apps: List<String>? = null,
     val appChecks: Map<String, AppCheck> = emptyMap(),
-    val events: List<String>? = null,
-    val pushEvents: List<String>? = null,
 ) {
     fun hooks(process: String): HookGroups = hooks[process] ?: HookGroups(null, null, null)
-
-    fun fcmVerdict(now: Long, language: ReportLanguage = ReportLanguage(java.util.Locale.ENGLISH)): SelfCheck.Verdict = SelfCheck.forLanguage(language.locale.language).fcmConnection(
-        fcmState, language.wire(fcmRemote), language.wire(fcmStall), fcmSince, fcmReconnects, fcmOutages, fcmLongestOutage,
-        fcmLastSeen, fcmMonitorStart, now,
-    )
 
     companion object {
         val PROCESSES = listOf("android" to "System Framework", "com.oplus.battery" to "Battery")
@@ -104,19 +88,8 @@ data class StatusSnapshot(
                 } else {
                     null
                 },
-                fcmState = status.getInt(SelfCheck.KEY_FCM_STATE, SelfCheck.UNKNOWN),
-                fcmRemote = status.getString(SelfCheck.KEY_FCM_REMOTE),
-                fcmStall = status.getString(SelfCheck.KEY_FCM_STALL),
-                fcmSince = status.getLong(SelfCheck.KEY_FCM_SINCE),
-                fcmReconnects = status.getInt(SelfCheck.KEY_FCM_RECONNECTS),
-                fcmOutages = status.getInt(SelfCheck.KEY_FCM_OUTAGES),
-                fcmLongestOutage = status.getLong(SelfCheck.KEY_FCM_LONGEST_OUTAGE),
-                fcmLastSeen = status.getLong(SelfCheck.KEY_FCM_LAST_SEEN),
-                fcmMonitorStart = status.getLong(SelfCheck.KEY_FCM_MONITOR_START),
                 apps = apps,
                 appChecks = checks,
-                events = status.getStringArrayList(SelfCheck.KEY_EVENTS),
-                pushEvents = status.getStringArrayList(SelfCheck.KEY_PUSH_EVENTS),
             )
         }
     }

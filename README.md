@@ -29,11 +29,12 @@ One APK contains the main app plus these modules:
 - **Fluid Cloud lyrics** — synced lyrics (preferring word-by-word,
   duration-matched sources) shown in the ColorOS Fluid Cloud / live
   activity area, with a bounded local cache.
-- **FCMfix** — keeps Firebase Cloud Messaging delivery reliable when
-  ColorOS freezes Google Play services: it unfreezes the push pipeline
-  when a push arrives and reconnects automatically with backoff and
-  Doze maintenance-window retries. No manual button, no polling while
-  healthy.
+- **FCMfix** — original FCMfix mechanism only: lets Firebase Cloud
+  Messaging wake fully stopped apps, removes ColorOS auto-start and
+  Google-services restrictions, and keeps notifications from being
+  removed when an app is stopped. It does not monitor the FCM
+  connection on a timer and does not force reconnects; if GMS loses
+  its connection, GMS reconnects on its own schedule.
 - **ColorTweaks** — InxLocker, LuckyTool features, downloads & updates
   helpers, maintenance tools, status-bar hiding, and in-app ad blocking
   (no DNS/VPN change, so carrier zero-rating for specific apps is kept).
@@ -107,8 +108,9 @@ RULES.md        Maintainer rules for this project
 ## Troubleshooting
 
 - **Notifications delayed after reboot or deep sleep** — open the app
-  once after updating so FCMfix reloads its configuration; it reconnects
-  automatically, including from Doze maintenance windows.
+  once after updating so FCMfix reloads its configuration. FCMfix does
+  not monitor or force the GMS connection; check FCM Diagnostics in
+  the FCMfix status tab if GMS itself stays disconnected.
 - **Live Caption tile missing after reboot** — run "Install / update via
   root" in the Companion section.
 - **Circle to Search slow to open** — the Google search process is killed

@@ -239,44 +239,11 @@ public class OplusGoogleServiceFix extends XposedModule {
                     printLog("Oplus night network whitelist: added GMS uid=" + uid, true);
                 }
 
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    if (!fcmEnabled()) return;
-                    if ((Integer) param.args[1] != 1 || !(param.getResult() instanceof Integer)
-                            || (Integer) param.getResult() != 0 || context == null) {
-                        return;
-                    }
-                    // Give netd a moment to drop the whitelist chain before GMS reconnects.
-                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                            OplusGoogleServiceFix::requestGmsReconnect, 3000);
-                }
             });
             hooks++;
             printLog("Oplus night network whitelist hook active: " + describeMethod(method));
         }
         if (hooks == 0) throw new NoSuchMethodError("OAppNetControlService#networkDisableWhiteList");
-    }
-
-    /**
-     * Same broadcast as FCM Diagnostics' RECONNECT; GMS reconnects if its MCS link is down.
-     * Runs in system_server: lint reads the module manifest, so the host permission is
-     * checked at runtime here instead of being requested by the module APK.
-     */
-    @android.annotation.SuppressLint("MissingPermission")
-    private static void requestGmsReconnect() {
-        try {
-            if (context.checkSelfPermission("android.permission.INTERACT_ACROSS_USERS")
-                    != PackageManager.PERMISSION_GRANTED) {
-                printLog("GCM_RECONNECT skipped: host cannot send a user-qualified broadcast");
-                return;
-            }
-            Intent reconnect = new Intent("com.google.android.intent.action.GCM_RECONNECT");
-            reconnect.setPackage(GOOGLE_GMS_PACKAGE);
-            context.sendBroadcastAsUser(reconnect, android.os.Process.myUserHandle());
-            printLog("Oplus night network restored: GCM_RECONNECT sent", true);
-        } catch (Throwable e) {
-            printLog("GCM_RECONNECT after night network restore failed: " + e);
-        }
     }
 
     /**
