@@ -18,6 +18,7 @@
     <string name="refresh">Làm mới</string>
     <string name="tab_status">Trạng thái</string>
     <string name="tab_apps">Ứng dụng</string>
+    <string name="tab_timeline">Dòng thời gian</string>
     <string name="config_error">Không lưu được cấu hình</string>
     <string name="apps_unreadable">Không đọc được ứng dụng đã cài</string>
     <string name="apps_permission_hint">Hãy cho phép FCMFix đọc ứng dụng đã cài trong cài đặt hệ thống, rồi mở lại.</string>
@@ -88,6 +89,7 @@
     <string name="event_fcm">Kết nối FCM</string>
     <string name="event_network">Mạng</string>
     <string name="event_device">Màn hình &amp; Doze</string>
+    <string name="timeline_unavailable">Khung hệ thống không phản hồi. Hãy kiểm tra vấn đề của module ở mục Trạng thái: chọn đúng phạm vi trong LSPosed rồi khởi động lại máy.</string>
     <string name="config_inactive">Không lưu được: hãy bật FCMFix trong LSPosed trước.</string>
     <string name="config_loading">Cấu hình LSPosed đang tải. Vui lòng thử lại sau ít phút.</string>
     <string name="config_saved_reboot">Đã lưu cấu hình. Android dưới 14 cần khởi động lại máy.</string>
@@ -109,6 +111,7 @@
     <string name="system_details_hint">Phiên bản và cài đặt · có trong báo cáo</string>
     <string name="expand">Mở rộng</string>
     <string name="collapse">Thu gọn</string>
+    <string name="timeline_empty_filter">Không có sự kiện nào khớp bộ lọc hiện tại</string>
     <string name="filter_reset">Hiện mọi sự kiện</string>
     <string name="apps_count">Ứng dụng đang hiện: %1$d / %2$d</string>
     <string name="app_name">FCMFix ColorOS</string>
