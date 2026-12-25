@@ -250,7 +250,11 @@ private fun HmaScreen() {
             app.pkg != editingPkg &&
                 (showSystem || !app.system || app.pkg in configs || (cfg != null && app.pkg in cfg.apps)) &&
                 (query.isBlank() || app.label.contains(query, true) || app.pkg.contains(query, true))
-        }
+        }.sortedWith(
+            compareByDescending<HmaApp> { app ->
+                if (editingPkg == null) app.pkg in configs else cfg != null && app.pkg in cfg.apps
+            }.thenBy { it.label.lowercase() }
+        )
         LazyColumn(Modifier.weight(1f)) {
             items(visible, key = { it.pkg }) { app ->
                 if (editingPkg == null) {
