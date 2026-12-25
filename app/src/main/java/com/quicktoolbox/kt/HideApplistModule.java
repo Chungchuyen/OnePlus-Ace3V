@@ -44,6 +44,7 @@ public class HideApplistModule extends io.github.libxposed.api.XposedModule {
     private static volatile boolean enabled;
     private static volatile Set<String> targets = Collections.emptySet();
     private static volatile Set<String> hidden = Collections.emptySet();
+    private static volatile boolean whitelist;
     private static volatile long lastReadMs;
     private static final ThreadLocal<Boolean> IN_CALLER_LOOKUP = new ThreadLocal<>();
 
@@ -97,6 +98,7 @@ public class HideApplistModule extends io.github.libxposed.api.XposedModule {
             Set<String> h = prefs.getStringSet("hidden", null);
             targets = t == null ? Collections.emptySet() : new HashSet<>(t);
             hidden = h == null ? Collections.emptySet() : new HashSet<>(h);
+            whitelist = "white".equals(prefs.getString("mode", "black"));
         } catch (Throwable e) {
             XposedBridge.log("[hide-applist] config read failed: " + e);
         }
@@ -130,13 +132,13 @@ public class HideApplistModule extends io.github.libxposed.api.XposedModule {
         try {
             if (p.getResult() == null) return;
             refreshConfig();
-            if (!enabled || targets.isEmpty() || hidden.isEmpty()) return;
+            if (!enabled || targets.isEmpty() || (!whitelist && hidden.isEmpty())) return;
             String caller = callerTarget();
             if (caller == null) return;
 
             if (!listMethod) {
                 String queried = (String) p.args[0];
-                if (hidden.contains(queried) && !queried.equals(caller)) {
+                if (shouldHide(queried, caller, isSystemPackage(p.getResult()))) {
                     // Trả null: phía app nhận NameNotFoundException như gói không tồn tại.
                     p.setResult(null);
                 }
@@ -150,7 +152,7 @@ public class HideApplistModule extends io.github.libxposed.api.XposedModule {
             boolean changed = false;
             for (Object item : list) {
                 String pkg = packageOf(item);
-                if (pkg != null && hidden.contains(pkg) && !pkg.equals(caller)) {
+                if (pkg != null && shouldHide(pkg, caller, isSystemPackage(item))) {
                     changed = true;
                 } else {
                     kept.add(item);
@@ -162,6 +164,26 @@ public class HideApplistModule extends io.github.libxposed.api.XposedModule {
         } catch (Throwable e) {
             XposedBridge.log("[hide-applist] filter failed: " + e);
         }
+    }
+
+    /** Đen: ẩn app đã chọn. Trắng: chỉ cho thấy app được phép, chính app đích và app hệ thống thiết yếu. */
+    private static boolean shouldHide(String pkg, String caller, boolean system) {
+        if (pkg == null || pkg.equals(caller) || NEVER_FILTER.contains(pkg)) return false;
+        if (whitelist) return !hidden.contains(pkg) && !system;
+        return hidden.contains(pkg);
+    }
+
+    private static boolean isSystemPackage(Object item) {
+        ApplicationInfo ai = null;
+        if (item instanceof ApplicationInfo) ai = (ApplicationInfo) item;
+        else if (item instanceof PackageInfo) ai = ((PackageInfo) item).applicationInfo;
+        else if (item instanceof ResolveInfo) {
+            ResolveInfo r = (ResolveInfo) item;
+            if (r.activityInfo != null) ai = r.activityInfo.applicationInfo;
+            else if (r.serviceInfo != null) ai = r.serviceInfo.applicationInfo;
+            else if (r.providerInfo != null) ai = r.providerInfo.applicationInfo;
+        }
+        return ai != null && (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
     }
 
     private static String packageOf(Object item) {
