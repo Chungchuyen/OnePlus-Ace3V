@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- FCMfix ColorOS (gộp từ ByteJuno/fcmfix-coloros v13.3, MIT) -->
+    <!-- FCMfix ColorOS (gộp từ ByteJuno/fcmfix-coloros v13.3, cập nhật chọn lọc v13.4, MIT) -->
     <string name="ok">OK</string>
     <string name="cancel">Huỷ</string>
     <string name="close">Đóng</string>
