@@ -77,6 +77,13 @@ final class FcmConnectionMonitor {
     /** Backoff between auto-reconnect requests: 1, 2, 4, 8, then capped at 15 minutes. */
     private static final long RECONNECT_BASE_MS = 60_000;
     private static final long RECONNECT_MAX_MS = 15 * 60_000;
+    /** After the default network moves mobile -> Wi-Fi, watch this long for a socket left behind. */
+    private static final long MISMATCH_WINDOW_MS = 3 * 60_000;
+    /** Give GMS this long to migrate by itself before the first mismatch nudge. */
+    private static final long MISMATCH_GRACE_MS = 10_000;
+    /** Mismatch nudges per episode, spaced so GMS can act between them. */
+    private static final int MISMATCH_MAX_ATTEMPTS = 3;
+    private static final long MISMATCH_RETRY_MS = 20_000;
     /** Action of the one-shot retry alarm; its receiver just takes a fresh sample. */
     private static final String RETRY_ACTION = "com.kooritea.fcmfix.FCM_RETRY";
 
@@ -103,6 +110,14 @@ final class FcmConnectionMonitor {
     /** netId -> "Wi-Fi" / "Mobile data" ..., to say which network GMS's socket is on. */
     private static final Map<Integer, String> networkNames = new ConcurrentHashMap<>();
     private static volatile int defaultNetId = -1;
+    private static volatile String defaultNetworkName;
+    /** Mobile -> Wi-Fi default change: episode window and nudges sent inside it. */
+    private static long mismatchWindowUntil;
+    private static long mismatchChangedAt;
+    private static int mismatchAttempts;
+    private static long mismatchNextNudgeAt;
+    private static String mismatchSocketKey;
+    private static boolean mismatchLogged;
     private static volatile boolean networkCallbackOk;
     /** Auto-reconnect bookkeeping; reset whenever a healthy socket is seen. */
     private static long downSince;
@@ -169,7 +184,27 @@ final class FcmConnectionMonitor {
                 @Override
                 public void onCapabilitiesChanged(Network network, NetworkCapabilities capabilities) {
                     String name = networkName(capabilities);
-                    defaultNetId = netId(network);
+                    int newNetId = netId(network);
+                    String previousName = defaultNetworkName;
+                    int previousNetId = defaultNetId;
+                    defaultNetId = newNetId;
+                    defaultNetworkName = name;
+                    if (previousNetId > 0 && previousNetId != newNetId
+                            && "Mobile data".equals(previousName) && "Wi\u2011Fi".equals(name)) {
+                        // Boot race: GMS may have opened its FCM socket on mobile data before
+                        // Wi-Fi validated, then missed this default change and kept the old
+                        // path until it died minutes later. Open a short watch window; the
+                        // sampler nudges GMS only if the socket is really left behind.
+                        synchronized (FcmConnectionMonitor.class) {
+                            mismatchChangedAt = System.currentTimeMillis();
+                            mismatchWindowUntil = mismatchChangedAt + MISMATCH_WINDOW_MS;
+                            mismatchAttempts = 0;
+                            mismatchNextNudgeAt = mismatchChangedAt + MISMATCH_GRACE_MS;
+                            mismatchSocketKey = null;
+                            mismatchLogged = false;
+                        }
+                        sampleSoon();
+                    }
                     if (!name.equals(last)) {
                         last = name;
                         event(SelfCheck.EVENT_NETWORK + "：" + name);
@@ -181,6 +216,7 @@ final class FcmConnectionMonitor {
                 public void onLost(Network network) {
                     last = null;
                     defaultNetId = -1;
+                    defaultNetworkName = null;
                     event(SelfCheck.EVENT_NETWORK + " disconnected");
                 }
             }, handler);
@@ -222,6 +258,8 @@ final class FcmConnectionMonitor {
                 downSamples = 0;
                 reconnectAttempts = 0;
                 nextReconnectAt = 0;
+                mismatchWindowUntil = 0;
+                mismatchAttempts = 0;
                 cancelIdleRetry();
             }
         } else if (!was) {
@@ -286,7 +324,9 @@ final class FcmConnectionMonitor {
 
     private static void sampleAndReschedule() {
         sample();
-        long interval = state == SelfCheck.FCM_CONNECTED ? SAMPLE_INTERVAL_MS : DOWN_SAMPLE_INTERVAL_MS;
+        boolean watchingMismatch = System.currentTimeMillis() < mismatchWindowUntil;
+        long interval = state == SelfCheck.FCM_CONNECTED && !watchingMismatch
+                ? SAMPLE_INTERVAL_MS : DOWN_SAMPLE_INTERVAL_MS;
         handler.postDelayed(FcmConnectionMonitor::sampleAndReschedule, interval);
     }
 
@@ -352,7 +392,7 @@ final class FcmConnectionMonitor {
             remote = connecting == null ? null
                     : connecting.remote.getHostAddress() + ":" + connecting.remotePort;
         }
-        maybeAutoReconnect(now, established != null, connecting != null, pick.unknownFallback);
+        maybeAutoReconnect(now, established, connecting != null, pick.unknownFallback);
     }
 
     /**
@@ -363,8 +403,10 @@ final class FcmConnectionMonitor {
      * fires inside a Doze maintenance window (CPU only, never the screen). Only nudges while
      * a default network exists.
      */
-    private static void maybeAutoReconnect(long now, boolean established, boolean connecting,
+    private static void maybeAutoReconnect(long now, InetDiag.Socket establishedSocket, boolean connecting,
                                            boolean unknownFallback) {
+        boolean established = establishedSocket != null;
+        if (handleNetworkMismatch(now, establishedSocket)) return;
         boolean healthy = established && stall == null;
         if (healthy) {
             downSince = 0;
@@ -416,6 +458,61 @@ final class FcmConnectionMonitor {
         requestGmsReconnect(reconnectAttempts, now - (lastSeen > 0 ? lastSeen : startedAt));
         // Arm for the next retry too, so entering Doze before it is due is covered.
         scheduleIdleRetry(nextReconnectAt);
+    }
+
+    /**
+     * Mobile -> Wi-Fi mismatch watch. Returns true when this sample is handled here, so the
+     * normal down/stall logic does not also nudge. A socket on the new default network ends
+     * the episode at once; a socket still on the old network (or gone right after the change)
+     * gets a bounded number of reconnect requests, then the normal backoff takes over.
+     */
+    private static boolean handleNetworkMismatch(long now, InetDiag.Socket establishedSocket) {
+        if (mismatchWindowUntil == 0) return false;
+        if (now >= mismatchWindowUntil) {
+            mismatchWindowUntil = 0;
+            mismatchAttempts = 0;
+            return false;
+        }
+        int socketNetId = establishedSocket != null && establishedSocket.mark >= 0
+                ? establishedSocket.mark & 0xffff : -1;
+        boolean onDefault = establishedSocket != null && socketNetId > 0 && socketNetId == defaultNetId;
+        if (onDefault) {
+            if (mismatchLogged) {
+                event(SelfCheck.EVENT_FCM_RECONNECT + " " + describe(establishedSocket)
+                        + " (moved to the default network)");
+            }
+            mismatchWindowUntil = 0;
+            mismatchAttempts = 0;
+            downSince = 0;
+            downSamples = 0;
+            reconnectAttempts = 0;
+            nextReconnectAt = 0;
+            cancelIdleRetry();
+            return true;
+        }
+        boolean leftBehind = establishedSocket != null && socketNetId > 0
+                && defaultNetId > 0 && socketNetId != defaultNetId;
+        boolean vanished = establishedSocket == null && lastSeen >= mismatchChangedAt - SAMPLE_INTERVAL_MS;
+        if (!leftBehind && !vanished) return false;
+        if (leftBehind && !establishedSocket.key().equals(mismatchSocketKey)) {
+            mismatchSocketKey = establishedSocket.key();
+            if (!mismatchLogged) {
+                mismatchLogged = true;
+                event(SelfCheck.EVENT_FCM_DOWN + " socket left on the old network: "
+                        + describe(establishedSocket) + " (default network changed to Wi\u2011Fi)");
+            }
+        }
+        if (mismatchAttempts >= MISMATCH_MAX_ATTEMPTS) return false;
+        if (now < mismatchNextNudgeAt) {
+            scheduleIdleRetry(mismatchNextNudgeAt);
+            return true;
+        }
+        if (!canSendReconnect()) return true;
+        mismatchAttempts++;
+        mismatchNextNudgeAt = now + MISMATCH_RETRY_MS;
+        requestGmsReconnect(mismatchAttempts, now - mismatchChangedAt);
+        scheduleIdleRetry(mismatchNextNudgeAt);
+        return true;
     }
 
     /**
