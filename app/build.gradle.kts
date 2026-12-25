@@ -14,8 +14,8 @@ android {
         applicationId = "com.oneplus.ace3v"
         minSdk = 31             // OnePlus Guard cần Android 12+
         targetSdk = 34
-        versionCode = 39          // = versionCode trong assets/scripts/module.prop
-        versionName = "1.3.8"     // = version trong assets/scripts/module.prop (bỏ chữ v)
+        versionCode = 40          // = versionCode trong assets/scripts/module.prop
+        versionName = "1.3.9"     // = version trong assets/scripts/module.prop (bỏ chữ v)
         // Coogle gộp trong app: phiên bản upstream + revision module phụ trợ
         // (companionRevision trong version.properties của zopulus/coogle).
         buildConfigField("String", "COOGLE_VERSION", "\"1.6.0\"")
@@ -143,14 +143,15 @@ dependencies {
     implementation("io.github.libxposed:service:102.0.0")
 
     // ColorTweaks + Coogle: COUI Compose + DexKit (tìm class/method trong ROM lúc chạy).
-    // Coogle cần COUI 2.0.0 (blur/effect/overlay) nên nâng cả bộ từ 1.1.0 của
-    // ColorTweaks lên 2.0.0 bản -android; DexKit nâng 2.0.7 -> 2.3.0 theo Coogle.
+    // v1.3.9 nâng COUI 2.0.0 -> 2.3.0 (kiểu tối/vật liệu ColorOS 17, icon vẽ lại,
+    // hiệu ứng nén); Kotlin 2.4.10 của project khớp badge thư viện, coui-blur
+    // minSdk 33 đã có tools:overrideLibrary trong Manifest. DexKit giữ 2.3.0.
     implementation("org.luckypray:dexkit:2.3.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("io.github.suqi8.coui.kmp:coui-ui-android:2.0.0")
-    implementation("io.github.suqi8.coui.kmp:coui-preference-android:2.0.0")
-    implementation("io.github.suqi8.coui.kmp:coui-blur-android:2.0.0")
-    implementation("io.github.suqi8.coui.kmp:coui-icons-android:2.0.0")
+    implementation("io.github.suqi8.coui.kmp:coui-ui-android:2.3.0")
+    implementation("io.github.suqi8.coui.kmp:coui-preference-android:2.3.0")
+    implementation("io.github.suqi8.coui.kmp:coui-blur-android:2.3.0")
+    implementation("io.github.suqi8.coui.kmp:coui-icons-android:2.3.0")
 
     // Lời bài hát Fluid Cloud (port từ Oneplus Guard v1.3.0, đúng version mẫu):
     // lõi Color-lyric + Lyricon + SuperLyric. DexKit giữ 2.3.0 của Coogle
