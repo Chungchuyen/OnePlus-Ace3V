@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OnePlus Ace3V Video Engine</string>
+    <string name="notification_channel">Video downloads</string>
+    <string name="notification_downloading">Downloading video</string>
+    <string name="notification_merging">Merging video and audio</string>
+    <string name="notification_extracting_audio">Extracting audio</string>
+    <string name="notification_updating">Updating video downloader</string>
+    <string name="notification_queued">Waiting in queue</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="notification_preparing">Preparing video download</string>
+</resources>

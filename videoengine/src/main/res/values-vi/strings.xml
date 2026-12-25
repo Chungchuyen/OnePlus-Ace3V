@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OnePlus Ace3V Video Engine</string>
+    <string name="notification_channel">Tải video</string>
+    <string name="notification_downloading">Đang tải video</string>
+    <string name="notification_merging">Đang ghép hình và tiếng</string>
+    <string name="notification_extracting_audio">Đang tách tiếng</string>
+    <string name="notification_updating">Đang cập nhật bộ tải video</string>
+    <string name="notification_queued">Đang chờ trong hàng đợi</string>
+    <string name="action_pause">Tạm dừng</string>
+    <string name="action_cancel">Huỷ</string>
+    <string name="notification_preparing">Đang chuẩn bị tải video</string>
+</resources>
