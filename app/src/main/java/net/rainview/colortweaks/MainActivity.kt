@@ -230,9 +230,17 @@ class MainActivity : ComponentActivity() {
 
         val uiSettings = UiSettingsState(this).also { uiSettingsState = it }
         setContent {
+            // Kiểu tối COUI theo lựa chọn chung UiPrefs dark_style (lát A);
+            // embedded trong Cài đặt hệ thống không có lựa chọn chung nên
+            // darkStyle=null theo hệ thống. AMOLED ép Enhanced (đen tuyền).
+            val darkStyleChoice = if (uiSettings.isSharedUi) {
+                com.quicktoolbox.kt.UiPrefs.darkStyle(this@MainActivity)
+            } else {
+                "system"
+            }
             val controller = remember(
                 uiSettings.colorSchemeMode, uiSettings.sharedTheme,
-                uiSettings.sharedStyle, uiSettings.sharedAccent,
+                uiSettings.sharedStyle, uiSettings.sharedAccent, darkStyleChoice,
             ) {
                 if (uiSettings.isSharedUi) {
                     // Đồng bộ app chính: bảng màu Aquamorphic (accent/AMOLED/style)
@@ -245,9 +253,15 @@ class MainActivity : ComponentActivity() {
                         colorSchemeMode = uiSettings.colorSchemeMode,
                         lightColors = couiColors(light, dark = false),
                         darkColors = couiColors(dark, dark = true),
+                        darkStyle = com.quicktoolbox.kt.guard.ui.theme.couiDarkStyle(
+                            darkStyleChoice, uiSettings.isAmoled
+                        ),
                     )
                 } else {
-                    ThemeController(uiSettings.colorSchemeMode)
+                    ThemeController(
+                        uiSettings.colorSchemeMode,
+                        darkStyle = null,
+                    )
                 }
             }
             // Không tự tạo NavigationEventDispatcherOwner: dispatcher rời không
