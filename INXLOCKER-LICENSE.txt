@@ -1,0 +1,11 @@
+InxLocker feature in ColorTweaks
+=================================
+
+The "InxLocker" section inside ColorTweaks implements install/uninstall
+redirection based on the feature description of Chimioo/InxLocker
+(https://github.com/Chimioo/InxLocker), which is licensed under the
+GNU General Public License v3.0 (GPL-3.0).
+
+This project is distributed under the terms of the GNU General Public
+License v3.0. The full license text is included in COLORTWEAKS-LICENSE.txt
+in this repository and is available at https://www.gnu.org/licenses/gpl-3.0.txt

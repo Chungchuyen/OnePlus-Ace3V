@@ -1,0 +1,12 @@
+LuckyTool feature in ColorTweaks
+=================================
+
+The "LuckyTool" section inside ColorTweaks implements, in compact rewritten
+form, the features the user had enabled in LuckyTool-Reborn
+(https://github.com/Zechariah0825/LuckyTool-Reborn), which is licensed under
+the GNU General Public License v3.0 (GPL-3.0). The upstream project is itself
+based on LuckyTool by luckyzyx.
+
+This project is distributed under the terms of the GNU General Public
+License v3.0. The full license text is included in COLORTWEAKS-LICENSE.txt
+in this repository and is available at https://www.gnu.org/licenses/gpl-3.0.txt

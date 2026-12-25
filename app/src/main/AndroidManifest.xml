@@ -1,0 +1,324 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- FCMfix ColorOS (module LSPosed gộp vào app) -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Tải xuống trong ColorTweaks: dịch vụ tiền cảnh chỉ chạy khi đang tải -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Companion tải video: chỉ app cùng chữ ký mới gọi được service của nhau. -->
+    <permission
+        android:name="com.oneplus.ace3v.permission.VIDEO_ENGINE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.oneplus.ace3v.permission.VIDEO_ENGINE" />
+    <!-- Lời bài hát Fluid Cloud (Color-lyric): broadcast cài đặt capsule chỉ app cùng chữ ký. -->
+    <permission
+        android:name="${applicationId}.permission.CAPSULE_SETTINGS"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.CAPSULE_SETTINGS" />
+    <uses-permission android:name="com.catchingnow.icebox.SDK" />
+    <uses-permission android:name="web1n.stopapp.permission.disable_api" />
+
+    <!-- COUI blur (Coogle) khai minSdk 33; app giữ minSdk 31 cho Guard,
+         Coogle vốn chỉ chạy ColorOS 17 nên cho phép gộp thư viện này. -->
+    <uses-sdk tools:overrideLibrary="io.github.suqi8.coui.kmp.blur" />
+
+    <!-- ColorTweaks + Coogle: các app trong phạm vi hook / cần truy vấn -->
+    <queries>
+        <intent><action android:name="android.intent.action.ASSIST" /></intent>
+        <intent><action android:name="android.service.voice.VoiceInteractionService" /></intent>
+        <!-- Coogle 1.6.0 Live Caption: cần đọc gói Android System Intelligence + Private Compute Services. -->
+        <package android:name="com.google.android.as" />
+        <package android:name="com.google.android.as.oss" />
+        <package android:name="com.google.android.googlequicksearchbox" />
+        <package android:name="com.google.android.apps.walletnfcrel" />
+        <package android:name="com.google.android.gms" />
+        <package android:name="com.android.settings" />
+        <package android:name="com.android.launcher" />
+        <package android:name="com.android.systemui" />
+        <package android:name="com.android.packageinstaller" />
+        <package android:name="com.oneplus.ace3v.videoengine" />
+        <!-- Lời bài hát Fluid Cloud: plugin SystemUI, Lyricon, provider HLE. -->
+        <package android:name="io.github.proify.lyricon" />
+        <package android:name="com.oplus.systemui.plugins" />
+        <package android:name="com.astraflow.tool" />
+        <package android:name="io.github.andrealtb.coloroslyrics.provider.universal" />
+    </queries>
+
+    <application
+        android:name=".QuickToolboxApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="OnePlus Ace3V"
+        android:description="@string/module_description"
+        android:localeConfig="@xml/locales_config"
+        android:theme="@style/AppTheme">
+
+        <!-- Đánh dấu module Lyricon cho Lời bài hát Fluid Cloud (như Oneplus Guard mẫu). -->
+        <meta-data
+            android:name="lyricon_module"
+            android:value="true" />
+
+        <!-- App chính Compose 100%: không WebView/Bridge/webroot. -->
+        <activity
+            android:name=".ComposeMainActivity"
+            android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/GuardTheme"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- LSPosed mở module qua category này: vào app chính. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
+
+
+        <!-- OnePlus Guard (gộp từ app OnePlus Guard 1.2.0): OTA, trích xuất/sao lưu/flash phân vùng -->
+        <activity
+            android:name=".guard.GuardActivity"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="true"
+            android:label="OnePlus Guard"
+            android:theme="@style/GuardTheme"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Lời bài hát Fluid Cloud: màn riêng cạnh Guard trong Premium (tách giao diện
+             khỏi tab Tùy biến của Guard; lõi hook/prefs/phạm vi giữ nguyên). -->
+        <activity
+            android:name=".guard.FluidActivity"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="true"
+            android:label="Lời bài hát Fluid Cloud"
+            android:theme="@style/GuardTheme"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- FCMfix ColorOS (gộp từ ByteJuno/fcmfix-coloros v13.3, MIT): sửa ColorOS chặn FCM.
+             App đồng thời là module LSPosed: xem resources/META-INF/xposed (scope system + com.oplus.battery). -->
+        <activity
+            android:name="com.kooritea.fcmfix.MainActivity"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="true"
+            android:label="FCMFix ColorOS"
+            android:theme="@style/FcmFixTheme"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- ColorTweaks (gộp từ RainView-ovo/colortweaks 26.12.14, GPL-3.0): tối ưu ColorOS.
+             Entry hook thứ hai trong META-INF/xposed/java_init.list. -->
+        <activity
+            android:name="net.rainview.colortweaks.MainActivity"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="true"
+            android:label="ColorTweaks"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.ColorTweaks"
+            android:windowSoftInputMode="adjustResize">
+            <!-- Chia sẻ link tải/GitHub vào mục Tải xuống & Cập nhật -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name="net.rainview.colortweaks.download.DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+
+        <!-- Chặn quảng cáo trong app (cơ chế ReMinMinGuard, GPL-3.0): provider
+             thống kê + provider cấu hình cho app đích đọc, receiver khôi phục
+             quyền URI sau khởi động. Companion Zygisk app tự cài qua root. -->
+        <provider
+            android:name="tw.fatminmin.xposed.minminguard.next.MinMinProvider"
+            android:authorities="com.oneplus.ace3v"
+            android:enabled="true"
+            android:exported="true" />
+        <provider
+            android:name="tw.fatminmin.xposed.minminguard.next.MinMinSettingsProvider"
+            android:authorities="com.oneplus.ace3v.settings"
+            android:enabled="true"
+            android:exported="false">
+            <grant-uri-permission android:pathPrefix="/prefs/" />
+        </provider>
+        <receiver
+            android:name="tw.fatminmin.xposed.minminguard.next.SettingsGrantBootReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name="net.rainview.colortweaks.config.ModulePrefsProvider"
+            android:authorities="com.oneplus.ace3v.colortweaks.prefs"
+            android:exported="true" />
+
+        <!-- Coogle (gộp từ zopulus/coogle v1.5.3, GPL-3.0): bổ sung tính năng Google
+             cho ColorOS bản Trung Quốc (Hey Google, Circle to Search, Wallet,
+             Android Auto...), chỉ ColorOS 17. Entry hook thứ ba trong
+             META-INF/xposed/java_init.list; module phụ trợ KernelSU nằm trong
+             assets/coogle-companion.zip. -->
+        <activity
+            android:name="io.github.zopulus.coogle.MainActivity"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="true"
+            android:label="Coogle"
+            android:theme="@style/Theme.Coogle"
+            android:windowSoftInputMode="adjustResize">
+        </activity>
+
+        <!-- Lời bài hát Fluid Cloud (Color-lyric, Apache-2.0; port từ Oneplus Guard v1.3.0):
+             giao diện ở màn Fluid riêng, entry hook thứ tư
+             shop.terramoor.github.io.ColorLyricModule trong java_init.list.
+             Provider/service/receiver IPC như mẫu, authority theo applicationId. -->
+        <provider
+            android:name="shop.terramoor.github.io.diagnostics.DiagnosticProvider"
+            android:authorities="${applicationId}.TerraMoorDiagnostics"
+            android:directBootAware="true"
+            android:exported="true" />
+        <provider
+            android:name="shop.terramoor.github.io.settings.CustomLyricFontProvider"
+            android:authorities="${applicationId}.CustomLyricFont"
+            android:directBootAware="true"
+            android:exported="true" />
+        <provider
+            android:name="shop.terramoor.github.io.settings.QQMusicSessionProvider"
+            android:authorities="${applicationId}.QQMusicSession"
+            android:permission="android.permission.MANAGE_USERS"
+            android:exported="true" />
+        <service
+            android:name="shop.terramoor.github.io.lyrics.provider.SuperLyricReceiverService"
+            android:exported="true"
+            android:permission="android.permission.MANAGE_USERS"
+            android:process=":superlyric" />
+        <receiver
+            android:name="io.github.andrealtb.coloroslyrics.provider.universal.SnapshotReceiver"
+            android:exported="true"
+            android:permission="android.permission.MANAGE_USERS">
+            <intent-filter>
+                <action android:name="shop.terramoor.github.io.builtinlyrics.ACTION_SNAPSHOT_UPDATE" />
+                <action android:name="shop.terramoor.github.io.builtinlyrics.ACTION_REQUEST_PLAYER_BINDINGS_SYNC" />
+                <action android:name="shop.terramoor.github.io.builtinlyrics.ACTION_CACHE_RESPONSE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Icon Coogle riêng trên màn hình chính: mặc định tắt (mở từ icon khiên
+             trong app chính), bật/tắt trong Cài đặt của Coogle. Tên alias phải là
+             <applicationId>.Launcher vì code Coogle tìm đúng tên đó. -->
+        <activity-alias
+            android:name=".Launcher"
+            android:targetActivity="io.github.zopulus.coogle.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/coogle_launcher"
+            android:label="Coogle">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Provider nhận binder LSPosed: dùng bản của Coogle (kiểm tra UID gọi +
+             RemotePreferences.shouldNotifyCleared) thay provider mặc định của
+             libxposed service; authority phải là <applicationId>.XposedService. -->
+        <provider
+            android:name="io.github.libxposed.service.XposedProvider"
+            tools:node="remove" />
+        <provider
+            android:name="io.github.libxposed.service.CoogleXposedProvider"
+            android:authorities="${applicationId}.XposedService"
+            android:exported="true" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.reports;${applicationId}.fileprovider;${applicationId}.ProviderInstall"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/report_paths" />
+        </provider>
+
+        <activity
+            android:name=".SoftResetConfirmActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.Alert" />
+
+        <activity
+            android:name=".TilePrefsActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity>
+
+        <!-- Chạy MỘT lần sau khi khởi động, chỉ khi người dùng đã bật "Giữ quy tắc chặn mạng" hoặc "Tự backup sau khởi động". -->
+        <receiver android:name=".BootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <service android:name=".KeepOnTile" android:exported="true" android:icon="@drawable/ic_tile_keepon" android:label="Giữ sáng" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service android:name=".TouchesTile" android:exported="true" android:icon="@drawable/ic_tile_touches" android:label="Hiển thị chạm" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service android:name=".PointerTile" android:exported="true" android:icon="@drawable/ic_tile_pointer" android:label="Vị trí con trỏ" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service android:name=".AdbTile" android:exported="true" android:icon="@drawable/ic_tile_adb" android:label="Gỡ lỗi USB" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service android:name=".WadbTile" android:exported="true" android:icon="@drawable/ic_tile_wadb" android:label="Gỡ lỗi không dây" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service android:name=".DevTile" android:exported="true" android:icon="@drawable/ic_tile_dev" android:label="Chế độ nhà phát triển" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service android:name=".NetBlockTile" android:exported="true" android:icon="@drawable/ic_tile_netblock" android:label="Chặn mạng app" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service android:name=".DnsTile" android:exported="true" android:icon="@drawable/ic_tile_dns" android:label="DNS riêng tư" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service android:name=".SystemUiTile" android:exported="true" android:icon="@drawable/ic_tile_systemui" android:label="Reset SystemUI" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <service android:name=".LauncherTile" android:exported="true" android:icon="@drawable/ic_tile_launcher" android:label="Reset Launcher" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <service android:name=".SoftResetTile" android:exported="true" android:icon="@drawable/ic_tile_softreset" android:label="Khởi động lại mềm" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+    </application>
+</manifest>

@@ -1,0 +1,22 @@
+Color lyric
+Copyright Luckyumimi
+https://github.com/Luckyumimi/Color-lyric
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+Note: Since v2.5.8 ColorOS Plus ports the Fluid Cloud lyric engine
+(packages shop.terramoor.github.io, io.github.andrealtb.coloroslyrics,
+io.github.proify.lyricon.central, com.juren233.hyperlyricsenhanced)
+from Oneplus Guard v1.3.0, which adapted it from Color-lyric
+(Apache-2.0, see the Oneplus Guard README credits). The UI lives in
+the Guard "Customize" tab. Lyric translation (AI/Google) is removed.

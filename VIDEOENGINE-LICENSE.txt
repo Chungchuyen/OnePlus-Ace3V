@@ -1,0 +1,41 @@
+ColorOS Plus Video Engine
+=========================
+
+This companion is distributed as part of ColorOS Plus and is intended to be
+used only by the main ColorOS Plus application.
+
+Third-party components
+----------------------
+
+1. youtubedl-android
+   - Project: https://github.com/yausername/youtubedl-android
+   - Maven artifacts used:
+     io.github.junkfood02.youtubedl-android:library:0.18.1
+     io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1
+   - License: GNU General Public License v3.0 (GPL-3.0)
+   - The related Seal application/ecosystem is also GPL-3.0:
+     https://github.com/JunkFood02/Seal
+
+2. yt-dlp
+   - Project: https://github.com/yt-dlp/yt-dlp
+   - License: The Unlicense / public domain dedication, except where
+     individual files state otherwise. See the upstream LICENSE file.
+
+3. FFmpeg
+   - Project: https://ffmpeg.org/
+   - Source: https://git.ffmpeg.org/ffmpeg.git
+   - License: GNU Lesser General Public License (LGPL) version 2.1 or
+     later for the core FFmpeg libraries; optional components and particular
+     builds may be covered by the GNU General Public License (GPL). The
+     exact licensing of the bundled Android build follows the FFmpeg build
+     distributed by youtubedl-android and the upstream FFmpeg legal notices:
+     https://ffmpeg.org/legal.html
+
+4. Python runtime bundled by youtubedl-android
+   - Project: https://www.python.org/
+   - License: Python Software Foundation License and other licenses listed
+     in the Python distribution.
+
+Source code for this companion is included in the ColorOS Plus project under
+the videoengine/ directory. Corresponding source for third-party components
+is available from the upstream project links above.

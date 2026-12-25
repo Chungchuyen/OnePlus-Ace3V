@@ -1,0 +1,32 @@
+# Quy tắc OnePlus Ace3V — đọc trước khi sửa
+
+## Trả file
+- App chính Compose 100% (không WebView/Bridge/webroot; ngoại lệ duy nhất WebView đăng nhập Facebook). Chỉ sửa scripts: zip cập nhật (`scripts/`, luôn kèm `scripts/module.prop`) + project zip đầy đủ.
+- Đụng Kotlin/Manifest/res/Gradle: project zip đầy đủ, đẩy GitHub build APK cài đè. Nguyễn đã chốt Muse tự đẩy, tự build, tự sửa lỗi tới xanh, không hỏi lại (thẻ phê duyệt hệ thống thì chờ Nguyễn bấm).
+- Zip không chứa `build/`, `.gradle/`, `__pycache__`, `.git`; giữ `gradlew` +x, wrapper jar, `app/keystore/qt.p12`, `.github/`, ngày giờ sửa thật của file.
+
+## Version
+- X.Y.Z một chữ số mỗi phần (tràn tăng trái, phải về 0), versionCode +1. Mỗi lần sửa/gửi lại đều tăng version, trừ khi build lỗi và bản đó chưa ra Release thì sửa lại giữ nguyên version; chỉ tăng khi đã có Release của bản đó (Nguyễn chốt 2026-12-19).
+- Đồng bộ có mục tiêu: `assets/scripts/module.prop`, `app/build.gradle.kts`, `videoengine/build.gradle.kts`. Không thay chuỗi hàng loạt (tránh đụng version dependency).
+- Mỗi bản có `changelog/vX.Y.Z.md` ghi chi tiết thay đổi tiếng Việt; workflow đọc làm nội dung Release. Cập nhật cùng lúc tăng version.
+
+## Build OnePlus Ace3V
+- Nguyễn chốt 2026-12-19: v1.0.4 tạm ổn nên từ v1.0.5 build cả companion Video Engine đi kèm (`:app:assembleRelease :videoengine:assembleRelease`), Release hai APK.
+
+## Kiểm tra trước khi đẩy
+- `python3 tools/check-kotlin.py`, `sh -n` scripts, XML hợp lệ. Không bịa tên hàm/API; wrapper phải mang đủ tham số chỗ gọi dùng.
+- `grep -rn registerListener app/src/main/java` chỉ còn trong `XposedServiceHub.kt` (libxposed chỉ giữ một listener; mọi module đăng ký qua hub).
+- Môi trường Muse không build APK thật; GitHub Actions là nơi build, theo tới xanh/đỏ thì sửa tăng version đẩy lại.
+
+## Không chạy nền
+- Không daemon/cron/Service thường trú. Ngoại lệ: BootReceiver một lần khi người dùng bật giữ chặn mạng/tự backup; DownloadService và companion Video Engine chỉ foreground khi người dùng bấm tải/cập nhật rồi tự dừng. Không kiểm tra cập nhật nền.
+
+## Hiện trạng cần giữ
+- Tên OnePlus Ace3V, applicationId `com.oneplus.ace3v` (namespace/package class `com.quicktoolbox.kt` giữ nguyên để không mất cấu hình), chỉ Material 3/COUI (Apple đã bỏ), AMOLED đen tuyền, tiếng Việt ưu tiên, không tiếng Trung.
+- Một APK gộp app chính + Guard + Lời bài hát Fluid Cloud (mục riêng cạnh Guard trong Premium, bỏ dịch, chỉ tiếng Việt) + FCMfix + ColorTweaks (InxLocker, LuckyTool, Tải xuống & Cập nhật, Bảo trì, Ẩn thanh trạng thái, Chặn quảng cáo trong app) + Coogle. Phạm vi LSPosed tổng 14 (bỏ com.coloros.gallery3d chết ở v1.3.4, toggle Gallery Lens đổi nhãn Camera Lens); Fluid Cloud chỉ system + SystemUI.
+- Companion Video Engine applicationId `com.oneplus.ace3v.videoengine` (namespace `com.quicktoolbox.kt.videoengine` giữ nguyên) APK riêng build đi kèm Release, cài từ file APK người dùng chọn (repo private, chứa keystore, không public). Companion đi kèm (Video Engine + lõi chặn quảng cáo) quản lý trong Cài đặt. Đăng nhập chỉ Facebook; YouTube/TikTok tải thẳng. HLS/DASH qua companion.
+- Tìm kiếm tính năng ở đầu tab Tổng quan, phạm vi toàn app; tính năng mới phải thêm chỉ mục tìm kiếm.
+- Đã bỏ hẳn, không thêm lại: tab Hệ thống ở thanh tab chính (Nguyễn chốt 24/12/2026 sau khi cài v1.3.4; nhà phát triển/ADB/SystemUI/Launcher/hiển thị chạm/vị trí con trỏ chỉ giữ ở ô Cài đặt nhanh, mục Bảo trì vẫn ở ColorTweaks), Free, chủ đề Apple, OTA Guard, dịch lời bài hát, Thông tin pin LuckyTool, ba mục ColorTweaks cũ (SystemUI/Launcher/SecurityPermission, Sogou/CodeBook).
+- ColorTweaks giữ thẻ/nút COUI gốc, chỉ đồng bộ accent/nền/chủ đề/ngôn ngữ. Đổi icon/giao diện gửi demo duyệt trước, không tự vẽ icon.
+- Xuất/nhập cấu hình toàn app trong Cài đặt, không xuất cookie/khoá/mật khẩu/token.
+- Log/ghi chú lịch sử trong mã nguồn giữ gọn: chỉ quy tắc hiện hành + changelog bản gần nhất; giấy phép/ghi nguồn bên thứ ba giữ nguyên.
