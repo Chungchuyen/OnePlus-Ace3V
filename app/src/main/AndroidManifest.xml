@@ -107,7 +107,7 @@
             android:theme="@style/GuardTheme"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- FCMfix ColorOS (gộp từ ByteJuno/fcmfix-coloros v13.3, MIT): sửa ColorOS chặn FCM.
+        <!-- FCMfix ColorOS (gộp từ ByteJuno/fcmfix-coloros v13.3, cập nhật chọn lọc v13.4, MIT): sửa ColorOS chặn FCM.
              App đồng thời là module LSPosed: xem resources/META-INF/xposed (scope system + com.oplus.battery). -->
         <activity
             android:name="com.kooritea.fcmfix.MainActivity"
