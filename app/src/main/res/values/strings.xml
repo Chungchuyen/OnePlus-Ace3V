@@ -8,7 +8,7 @@
     <string name="sc_guard_long">Mở OnePlus Guard: OTA, phân vùng, flash sau OTA</string>
     <string name="sc_fcmfix">FCMfix ColorOS</string>
     <string name="sc_fcmfix_long">Mở FCMfix ColorOS: sửa ColorOS chặn thông báo đẩy FCM</string>
-    <!-- FCMfix ColorOS (gộp từ ByteJuno/fcmfix-coloros v13.3, MIT) -->
+    <!-- FCMfix ColorOS (gộp từ ByteJuno/fcmfix-coloros v13.3, cập nhật chọn lọc v13.4, MIT) -->
 
         <string name="ok">OK</string>
     <string name="cancel">Huỷ</string>
