@@ -42,19 +42,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kooritea.fcmfix.ui.data.ModuleConnection
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import com.quicktoolbox.kt.guard.ui.theme.OneplusGuardTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Hide My Applist: chỉ ẩn danh sách ứng dụng. Cấu hình lưu RemotePreferences
- * nhóm "hide_applist" (cùng cơ chế FCMfix), system_server đọc lại sau tối đa
- * 2 giây, không cần khởi động lại; app đích đang chạy nên buộc dừng/mở lại.
+ * Hide My Applist đầy đủ qua module Zygisk HMA-OSS oss-179 đóng gói kèm
+ * (xem HmaManager). Màn này giữ cấu hình đen/trắng từng app đích ngay trong
+ * app: lưu RemotePreferences nhóm "hide_applist" để hiển thị và đồng bộ
+ * sang config.json của HMA-OSS qua root (service tự đọc lại khi file đổi,
+ * không cần khởi động lại; app đích đang chạy nên buộc dừng/mở lại).
+ * Preset/settings template nâng cao cấu hình trong app quản lý HMA-OSS.
  */
 class HmaActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,6 +94,34 @@ private data class HmaApp(val label: String, val pkg: String, val system: Boolea
 /** Cấu hình riêng của một app đích: trắng = chỉ thấy app được phép. */
 private data class TargetConfig(val white: Boolean, val apps: Set<String>)
 
+/** Nút nhỏ gọn một hàng, chữ không xuống dòng (Nguyễn chốt 2026-12-25). */
+@Composable
+private fun SmallChip(
+    text: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceVariant,
+        modifier = modifier.clickable(enabled = enabled) { onClick() },
+    ) {
+        Text(
+            text,
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
+            textAlign = TextAlign.Center,
+            fontSize = 12.5.sp,
+            maxLines = 1,
+            softWrap = false,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+        )
+    }
+}
+
 @Composable
 private fun HmaScreen() {
     val ctx = LocalContext.current
@@ -99,55 +133,124 @@ private fun HmaScreen() {
     var query by remember { mutableStateOf("") }
     var showSystem by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<HmaManager.Status?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var syncMsg by remember { mutableStateOf<String?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var syncJob by remember { mutableStateOf<Job?>(null) }
 
-    fun save(newEnabled: Boolean = enabled, newConfigs: Map<String, TargetConfig> = configs) {
-        val service = (conn as? ModuleConnection.State.Bound)?.service ?: return
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-                val prefs = service.getRemotePreferences("hide_applist")
-                val editor = prefs.edit()
-                // Xoá khóa cấu hình cũ không còn dùng, ghi cấu hình từng app đích.
-                prefs.all.keys.filter { it.startsWith("cfg:") }.forEach { editor.remove(it) }
-                editor.putBoolean("enabled", newEnabled)
-                    .putStringSet("targets", HashSet(newConfigs.keys))
-                newConfigs.forEach { (pkg, cfg) ->
-                    editor.putString("cfg:$pkg:mode", if (cfg.white) "white" else "black")
-                        .putStringSet("cfg:$pkg:apps", HashSet(cfg.apps))
-                }
-                editor.commit()
-            }.onFailure {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(ctx, "Không lưu được cấu hình: ${it.message}", Toast.LENGTH_LONG).show()
+    fun refreshStatus() {
+        scope.launch { status = withContext(Dispatchers.IO) { HmaManager.status(ctx) } }
+    }
+
+    fun save(
+        newEnabled: Boolean = enabled,
+        newConfigs: Map<String, TargetConfig> = configs,
+        removed: Set<String> = emptySet(),
+    ) {
+        val service = (conn as? ModuleConnection.State.Bound)?.service
+        if (service != null) {
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    val prefs = service.getRemotePreferences("hide_applist")
+                    val editor = prefs.edit()
+                    // Xoá khóa cấu hình cũ không còn dùng, ghi cấu hình từng app đích.
+                    prefs.all.keys.filter { it.startsWith("cfg:") }.forEach { editor.remove(it) }
+                    removed.forEach { editor.remove("stash:$it") }
+                    editor.putBoolean("enabled", newEnabled)
+                        .putStringSet("targets", HashSet(newConfigs.keys))
+                    newConfigs.forEach { (pkg, cfg) ->
+                        editor.putString("cfg:$pkg:mode", if (cfg.white) "white" else "black")
+                            .putStringSet("cfg:$pkg:apps", HashSet(cfg.apps))
+                    }
+                    editor.commit()
+                }.onFailure {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(ctx, "Không lưu được cấu hình: ${it.message}", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
+        }
+        // Đồng bộ sang HMA-OSS, gộp các lần bấm liên tiếp thành một lần ghi.
+        syncJob?.cancel()
+        syncJob = scope.launch {
+            delay(600)
+            val result = withContext(Dispatchers.IO) {
+                val prefs = service?.let {
+                    runCatching { it.getRemotePreferences("hide_applist") }.getOrNull()
+                }
+                if (!newEnabled && prefs != null) {
+                    // Giữ field nâng cao (preset/template) để bật lại không mất.
+                    val stash = HmaManager.readScopeJson()
+                    val editor = prefs.edit()
+                    newConfigs.keys.forEach { pkg ->
+                        stash[pkg]?.let { editor.putString("stash:$pkg", it) }
+                    }
+                    editor.commit()
+                }
+                val stash = newConfigs.keys.mapNotNull { pkg ->
+                    prefs?.getString("stash:$pkg", null)?.let { pkg to it }
+                }.toMap()
+                HmaManager.syncRules(
+                    rules = newConfigs.mapValues { (_, cfg) ->
+                        HmaManager.AppRule(white = cfg.white, apps = cfg.apps)
+                    },
+                    enabled = newEnabled,
+                    removed = removed,
+                    stash = stash,
+                )
+            }
+            syncMsg = result.message
         }
     }
 
     LaunchedEffect(conn) {
-        val service = (conn as? ModuleConnection.State.Bound)?.service ?: return@LaunchedEffect
+        if (loaded) return@LaunchedEffect
+        val service = (conn as? ModuleConnection.State.Bound)?.service
+        if (service == null && conn !is ModuleConnection.State.Missing) return@LaunchedEffect
+        loaded = true
         withContext(Dispatchers.IO) {
-            runCatching {
-                val prefs = service.getRemotePreferences("hide_applist")
-                enabled = prefs.getBoolean("enabled", false)
-                val targets = prefs.getStringSet("targets", null).orEmpty()
-                val loaded = targets.mapNotNull { pkg ->
-                    val mode = prefs.getString("cfg:$pkg:mode", null) ?: return@mapNotNull null
-                    pkg to TargetConfig(
-                        white = mode == "white",
-                        apps = prefs.getStringSet("cfg:$pkg:apps", null).orEmpty().toSet(),
-                    )
-                }.toMap()
-                configs = if (loaded.isNotEmpty() || targets.isEmpty()) loaded else {
-                    // Di trú cấu hình chung v1.4.0 sang từng app đích đã chọn.
-                    val white = prefs.getString("mode", "black") == "white"
-                    val hidden = prefs.getStringSet("hidden", null).orEmpty().toSet()
-                    targets.associateWith { TargetConfig(white, hidden) }
-                        .also { save(enabled, it) }
+            var localEnabled = false
+            var local = emptyMap<String, TargetConfig>()
+            if (service != null) {
+                runCatching {
+                    val prefs = service.getRemotePreferences("hide_applist")
+                    localEnabled = prefs.getBoolean("enabled", false)
+                    val targets = prefs.getStringSet("targets", null).orEmpty()
+                    val loadedConfigs = targets.mapNotNull { pkg ->
+                        val mode = prefs.getString("cfg:$pkg:mode", null) ?: return@mapNotNull null
+                        pkg to TargetConfig(
+                            white = mode == "white",
+                            apps = prefs.getStringSet("cfg:$pkg:apps", null).orEmpty().toSet(),
+                        )
+                    }.toMap()
+                    local = if (loadedConfigs.isNotEmpty() || targets.isEmpty()) loadedConfigs else {
+                        // Di trú cấu hình chung v1.4.0 sang từng app đích đã chọn.
+                        val white = prefs.getString("mode", "black") == "white"
+                        val hidden = prefs.getStringSet("hidden", null).orEmpty().toSet()
+                        targets.associateWith { TargetConfig(white, hidden) }
+                    }
                 }
+            }
+            // Cấu hình đang chạy trong HMA-OSS thắng bản hiển thị trong app
+            // (kể cả app đích đã cấu hình bằng app quản lý HMA-OSS).
+            val hmaRules = HmaManager.readRules()
+            if (hmaRules != null && (localEnabled || service == null)) {
+                if (service == null && hmaRules.isNotEmpty()) localEnabled = true
+                local = local + hmaRules.mapValues { (_, rule) ->
+                    TargetConfig(white = rule.white, apps = rule.apps)
+                }
+            }
+            enabled = localEnabled
+            configs = local
+            // Tự đồng bộ cấu hình cũ (bản gọn) sang HMA-OSS khi mở màn này.
+            if (localEnabled && local.isNotEmpty()) {
+                withContext(Dispatchers.Main) { save(localEnabled, local) }
             }
         }
     }
     LaunchedEffect(Unit) {
+        refreshStatus()
         apps = withContext(Dispatchers.IO) {
             val pm = ctx.packageManager
             pm.getInstalledApplications(0)
@@ -182,15 +285,79 @@ private fun HmaScreen() {
                 fontSize = 22.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary,
             )
         }
-        if (conn is ModuleConnection.State.Missing) {
-            Text(
-                "Module chưa hoạt động: bật OnePlus Ace3V trong LSPosed, tick phạm vi system rồi khởi động lại máy.",
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
         if (editingPkg == null) {
+            Surface(
+                Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+            ) {
+                Column(
+                    Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "Module HMA-OSS ${HmaManager.BUNDLED_VERSION}: ${status?.summary ?: "đang kiểm tra…"}",
+                        fontSize = 12.5.sp, color = colors.textSecondary,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        SmallChip(
+                            if (busy) "Đang xử lý…" else if (status?.moduleInstalled == true) "Cập nhật module" else "Cài module",
+                            selected = false, enabled = !busy, modifier = Modifier.weight(1f),
+                        ) {
+                            busy = true
+                            scope.launch {
+                                val (ok, msg) = withContext(Dispatchers.IO) { HmaManager.install(ctx) }
+                                busy = false
+                                Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                                if (ok) refreshStatus()
+                            }
+                        }
+                        SmallChip(
+                            "App quản lý", selected = false, modifier = Modifier.weight(1f),
+                        ) {
+                            if (!HmaManager.openManager(ctx)) {
+                                Toast.makeText(
+                                    ctx,
+                                    "Chưa có app quản lý HMA-OSS, hãy cài module trước rồi khởi động lại máy",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
+                        SmallChip(
+                            "Xoá module", selected = false,
+                            enabled = !busy && status?.moduleInstalled == true,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            busy = true
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) { HmaManager.remove() }
+                                busy = false
+                                Toast.makeText(
+                                    ctx,
+                                    if (ok) "Đã đánh dấu xoá, khởi động lại máy để gỡ hẳn"
+                                    else "Xoá thất bại",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                                refreshStatus()
+                            }
+                        }
+                    }
+                }
+            }
             Text(
-                "Bấm một app đích để chọn riêng danh sách đen/trắng cho app đó. Đổi cấu hình áp dụng sau vài giây; app đích đang chạy thì buộc dừng rồi mở lại.",
+                "Cần Zygisk: KernelSU cài ZygiskNext hoặc ReZygisk, chỉ một bản. " +
+                    "Cài module xong khởi động lại máy, cấu hình xong buộc dừng app đích rồi mở lại. " +
+                    "Preset và cài đặt nâng cao nằm trong app quản lý HMA-OSS.",
+                fontSize = 12.5.sp, color = colors.textSecondary,
+            )
+            syncMsg?.let {
+                Text(it, fontSize = 12.5.sp, color = colors.textSecondary)
+            }
+            Text(
+                "Bấm một app đích để chọn riêng danh sách đen/trắng cho app đó.",
                 fontSize = 12.5.sp, color = colors.textSecondary,
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -200,34 +367,34 @@ private fun HmaScreen() {
         } else {
             val cfg = configs[editingPkg] ?: TargetConfig(white = false, apps = emptySet())
             Text(
-                if (cfg.white) "Danh sách trắng: app này chỉ thấy app được phép, chính nó và app hệ thống thiết yếu."
+                if (cfg.white) "Danh sách trắng: app này chỉ thấy app được phép, chính nó và app hệ thống."
                 else "Danh sách đen: app này thấy mọi app trừ app cần ẩn đã chọn.",
                 fontSize = 12.5.sp, color = colors.textSecondary,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(false to "Danh sách đen", true to "Danh sách trắng").forEach { (white, label) ->
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = if (cfg.white == white) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.clickable {
-                            val updated = configs + (editingPkg to cfg.copy(white = white))
-                            configs = updated; save(newConfigs = updated)
-                        },
-                    ) {
-                        Text(label, Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                    }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                SmallChip(
+                    "Danh sách đen", selected = !cfg.white, modifier = Modifier.weight(1f),
+                ) {
+                    val updated = configs + (editingPkg to cfg.copy(white = false))
+                    configs = updated; save(newConfigs = updated)
+                }
+                SmallChip(
+                    "Danh sách trắng", selected = cfg.white, modifier = Modifier.weight(1f),
+                ) {
+                    val updated = configs + (editingPkg to cfg.copy(white = true))
+                    configs = updated; save(newConfigs = updated)
                 }
                 if (editingPkg in configs) {
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.clickable {
-                            val updated = configs - editingPkg
-                            configs = updated; save(newConfigs = updated); editing = null
-                        },
+                    SmallChip(
+                        "Xoá cấu hình", selected = false, modifier = Modifier.weight(1f),
                     ) {
-                        Text("Xoá cấu hình", Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                        val updated = configs - editingPkg
+                        configs = updated
+                        save(newConfigs = updated, removed = setOf(editingPkg))
+                        editing = null
                     }
                 }
             }

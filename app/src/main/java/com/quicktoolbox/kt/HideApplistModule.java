@@ -1,5 +1,9 @@
 package com.quicktoolbox.kt;
 
+// v1.4.2: KHÔNG còn đăng ký trong java_init.list. Ẩn danh sách ứng dụng
+// chuyển sang module Zygisk HMA-OSS đầy đủ (xem HmaManager.kt); file này
+// giữ lại làm tham khảo, không chạy, tránh cấu hình hai nơi.
+
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
