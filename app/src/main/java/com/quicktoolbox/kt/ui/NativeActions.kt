@@ -169,19 +169,6 @@ class NativeActions(
     /** Tên cũ (webroot bản trước): vẫn mở màn Fluid riêng. */
     fun openGuardCustomize() = openFluid()
 
-    /** Mở màn Hide My Applist (cấu hình ẩn danh sách ứng dụng). */
-    fun openHma() {
-        act.runOnUiThread {
-            try {
-                act.startActivity(Intent().setClassName(act.packageName, "com.quicktoolbox.kt.HmaActivity"))
-                GuardActivity.applyQtOpenTransition(act)
-            } catch (e: Exception) {
-                ActivityLog.record(act, ActivityLog.SRC_APP, "Không mở được Hide My Applist: ${e.message}", true)
-                Toast.makeText(act, "Không mở được Hide My Applist: ${e.message}", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
     /** Mở màn Coogle (module LSPosed gộp trong app) bằng cùng hiệu ứng như Guard. */
     fun openCoogle() {
         act.runOnUiThread {

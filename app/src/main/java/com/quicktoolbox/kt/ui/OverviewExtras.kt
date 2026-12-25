@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -418,7 +417,7 @@ private fun OvConfirmSheet(
 
 /**
  * Sheet Premium đúng thứ tự app.js: ColorTweaks → Lời bài hát Fluid Cloud →
- * OnePlus Guard → FCMfix ColorOS → Hide My Applist → Coogle. Bấm hàng nào đóng sheet rồi mở
+ * OnePlus Guard → FCMfix ColorOS → Coogle. Bấm hàng nào đóng sheet rồi mở
  * đúng module qua [NativeActions] (cùng intent/hiệu ứng như Bridge.open*).
  */
 @Composable
@@ -442,10 +441,6 @@ fun PremiumSheet(actions: NativeActions, onDismiss: () -> Unit) {
                 Icons.Rounded.Bolt, "FCMfix ColorOS",
                 "Sửa ColorOS chặn thông báo đẩy FCM (module LSPosed)"
             ) { onDismiss(); actions.openFcmFix() }
-            OvSheetRow(
-                Icons.Filled.Lock, "Hide My Applist",
-                "Ẩn ứng dụng đã chọn khỏi app đích"
-            ) { onDismiss(); actions.openHma() }
             OvSheetRow(
                 Icons.Filled.Search, "Coogle",
                 "Tính năng Google cho ColorOS: Hey Google, Khoanh để tìm kiếm, Wallet, Android Auto… (chỉ ColorOS 17)"
