@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
@@ -36,6 +40,21 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.quicktoolbox.kt.R
+import com.quicktoolbox.kt.guard.ui.components.CouiConfirmDialog
+import com.quicktoolbox.kt.guard.ui.components.couiRecord
+import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
+import io.github.suqi8.coui.kmp.basic.Icon as CouiIcon
+import io.github.suqi8.coui.kmp.basic.IconButton as CouiIconButton
+import io.github.suqi8.coui.kmp.basic.Scaffold as CouiScaffold
+import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
+import io.github.suqi8.coui.kmp.basic.SnackbarHost as CouiSnackbarHost
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState as CouiSnackbarHostState
+import io.github.suqi8.coui.kmp.blur.LayerBackdrop
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Back
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,28 +64,56 @@ fun SettingsScreen(
     nav: Navigation,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
+    couiSnackbar: CouiSnackbarHostState? = null,
+    backdrop: LayerBackdrop? = null,
 ) {
     val config = state.config
     val editable = config != null
     var confirmAllowAll by rememberSaveable { mutableStateOf(false) }
     val fcmApps = state.apps?.filter { it.includeFcm }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back)) }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            )
-        },
-    ) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    val isCoui = AquamorphicTheme.colors.isCoui
+    val content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit = { padding ->
+        LazyColumn(
+            Modifier.padding(padding).fillMaxSize().couiRecord(backdrop),
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
             item { SectionHeader(stringResource(R.string.push)) }
             item {
-                GroupCard {
+                if (isCoui) {
+                    CouiRowCard {
+                        item {
+                            SwitchRow(
+                                R.drawable.ic_notifications, "Bật FCMfix",
+                                "Công tắc tổng: tắt thì dừng bảo vệ GMS, tự nối lại và cho phép " +
+                                    "push qua app đã chọn. Áp dụng ngay, không cần khởi động lại máy.",
+                                config?.enabled != false, editable, actions::setMasterEnabled,
+                            )
+                        }
+                        item {
+                            SwitchRow(
+                                R.drawable.ic_notifications, stringResource(R.string.keep_notifications),
+                                stringResource(R.string.keep_notifications_hint),
+                                config?.keepNotifications == true, editable, actions::setKeepNotifications,
+                            )
+                        }
+                        item {
+                            SwitchRow(
+                                R.drawable.ic_icebox, stringResource(R.string.icebox),
+                                stringResource(R.string.icebox_hint),
+                                config?.iceBox == true, editable, actions::setIceBox,
+                            )
+                        }
+                        item {
+                            SwitchRow(
+                                R.drawable.ic_refresh, "Nhịp tim Wi-Fi thích ứng",
+                                "Chỉ bật khi FCM hay rớt âm thầm trên Wi-Fi này: app tự rút ngắn " +
+                                    "nhịp giữ kết nối GMS khi phát hiện rớt lặp lại. Có thể tốn thêm pin.",
+                                config?.adaptiveWifiHeartbeat == true, editable,
+                                actions::setAdaptiveWifiHeartbeat,
+                            )
+                        }
+                    }
+                } else GroupCard {
                     SwitchRow(
                         R.drawable.ic_notifications, "Bật FCMfix",
                         "Công tắc tổng: tắt thì dừng bảo vệ GMS, tự nối lại và cho phép " +
@@ -97,7 +144,22 @@ fun SettingsScreen(
             }
             item { SectionHeader(stringResource(R.string.tab_apps)) }
             item {
-                GroupCard {
+                if (isCoui) {
+                    CouiRowCard {
+                        item {
+                            val auto = config?.autoAllowFcm == true
+                            ActionRow(
+                                R.drawable.ic_select_all, stringResource(R.string.allow_all),
+                                when {
+                                    auto -> stringResource(R.string.allow_all_auto)
+                                    fcmApps == null -> stringResource(R.string.loading_apps)
+                                    else -> stringResource(R.string.allow_all_count, fcmApps.size)
+                                },
+                                enabled = editable && !auto && fcmApps != null,
+                            ) { confirmAllowAll = true }
+                        }
+                    }
+                } else GroupCard {
                     val auto = config?.autoAllowFcm == true
                     ActionRow(
                         R.drawable.ic_select_all, stringResource(R.string.allow_all),
@@ -112,8 +174,61 @@ fun SettingsScreen(
             }
         }
     }
+    if (isCoui) {
+        CouiScaffold(
+            containerColor = COUITheme.colorScheme.backgroundWithCard,
+            contentWindowInsets = WindowInsets(0),
+            snackbarHost = {
+                if (couiSnackbar != null) CouiSnackbarHost(state = couiSnackbar)
+            },
+            topBar = {
+                SmallTopAppBar(
+                    title = stringResource(R.string.settings),
+                    color = COUITheme.colorScheme.backgroundWithCard,
+                    navigationIcon = {
+                        CouiIconButton(onClick = onBack) {
+                            CouiIcon(
+                                imageVector = COUIIcons.Back,
+                                contentDescription = stringResource(R.string.back),
+                                tint = COUITheme.colorScheme.labelPrimary,
+                            )
+                        }
+                    },
+                )
+            },
+            content = content,
+        )
+    } else {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.settings)) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back)) }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                )
+            },
+            content = content,
+        )
+    }
     if (confirmAllowAll && fcmApps != null) {
-        AlertDialog(
+        if (isCoui) {
+            CouiConfirmDialog(
+                title = stringResource(R.string.allow_all_confirm),
+                summary = stringResource(R.string.allow_all_confirm_hint, fcmApps.size),
+                onDismiss = { confirmAllowAll = false },
+                negativeText = stringResource(R.string.cancel),
+                onNegative = { confirmAllowAll = false },
+                positiveText = stringResource(R.string.allow),
+                onPositive = {
+                    confirmAllowAll = false
+                    actions.allowAllFcm()
+                },
+            )
+        } else AlertDialog(
             onDismissRequest = { confirmAllowAll = false },
             title = { Text(stringResource(R.string.allow_all_confirm)) },
             text = { Text(stringResource(R.string.allow_all_confirm_hint, fcmApps.size)) },
@@ -135,6 +250,24 @@ private fun SettingIcon(icon: Int) {
 
 @Composable
 private fun SwitchRow(icon: Int, title: String, summary: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    if (AquamorphicTheme.colors.isCoui) {
+        SwitchPreference(
+            checked = checked,
+            onCheckedChange = onChange,
+            title = title,
+            summary = summary,
+            startAction = {
+                Icon(
+                    painterResource(icon),
+                    contentDescription = null,
+                    tint = COUITheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            },
+            enabled = enabled,
+        )
+        return
+    }
     ListItem(
         modifier = Modifier.clickable(enabled = enabled) { onChange(!checked) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -154,6 +287,24 @@ private fun ActionRow(
     trailing: Int? = null,
     onClick: () -> Unit,
 ) {
+    if (AquamorphicTheme.colors.isCoui) {
+        ArrowPreference(
+            title = title,
+            summary = summary,
+            startAction = {
+                Icon(
+                    painterResource(icon),
+                    contentDescription = null,
+                    tint = if (enabled) COUITheme.colorScheme.primary
+                    else COUITheme.colorScheme.disabledNeutral,
+                    modifier = Modifier.size(24.dp),
+                )
+            },
+            enabled = enabled,
+            onClick = onClick,
+        )
+        return
+    }
     val alpha = if (enabled) 1f else 0.38f
     ListItem(
         modifier = Modifier.clickable(enabled = enabled, onClick = onClick),

@@ -53,6 +53,12 @@ import com.kooritea.fcmfix.ui.model.Row
 import com.kooritea.fcmfix.ui.model.RowKind
 import com.kooritea.fcmfix.ui.model.Summary
 import com.kooritea.fcmfix.ui.theme.levelColor
+import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.Card as CouiCard
+import io.github.suqi8.coui.kmp.basic.TextButton as CouiTextButton
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import com.kooritea.fcmfix.util.SelfCheck.Level
 
 /** A page's rows as cards: each section's checks share one card; notes stand alone. */
@@ -93,18 +99,19 @@ fun StatusTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier:
     var systemExpanded by rememberSaveable { mutableStateOf(false) }
     TabScaffold(
         title = { Text("FCMFix") },
+        titleText = "FCMFix",
         modifier = modifier,
         actions = {
             IconButton(onClick = actions::refreshStatus) { Icon(painterResource(R.drawable.ic_refresh), contentDescription = stringResource(R.string.refresh)) }
             IconButton(onClick = nav.openSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings)) }
         },
-    ) { padding ->
+    ) { padding, _ ->
         PullToRefreshBox(
             isRefreshing = state.refreshing && !state.loading,
             onRefresh = actions::refreshStatus,
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (AquamorphicTheme.colors.isCoui) 104.dp else 24.dp)) {
                 item { SummaryCard(if (state.loading) null else report?.summary()) }
                 if (report == null || state.loading) return@LazyColumn
                 item { StatusMetrics(state) }
@@ -113,14 +120,28 @@ fun StatusTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier:
                         is Block.Header -> item { SectionHeader(block.title) }
                         is Block.Note -> item { NoteText(block.text) }
                         is Block.Checks -> item {
-                            GroupCard {
-                                block.rows.forEachIndexed { index, row ->
-                                    if (index > 0) RowDivider()
-                                    val action = row.action
-                                    CheckRowItem(
-                                        row,
-                                        if (action != null) Modifier.clickable { nav.run(action) } else Modifier,
-                                    )
+                            if (AquamorphicTheme.colors.isCoui) {
+                                CouiRowCard {
+                                    block.rows.forEach { row ->
+                                        item {
+                                            val action = row.action
+                                            CheckRowItem(
+                                                row,
+                                                onClick = action?.let { { nav.run(it) } },
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                GroupCard {
+                                    block.rows.forEachIndexed { index, row ->
+                                        if (index > 0) RowDivider()
+                                        val action = row.action
+                                        CheckRowItem(
+                                            row,
+                                            if (action != null) Modifier.clickable { nav.run(action) } else Modifier,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -129,19 +150,41 @@ fun StatusTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier:
                 if (report.rows.any { it.technical }) {
                     item { SectionHeader(stringResource(R.string.system_details)) }
                     item {
-                        GroupCard {
-                            ListItem(
-                                modifier = Modifier.clickable { systemExpanded = !systemExpanded },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                headlineContent = { Text(stringResource(R.string.system_details_hint)) },
-                                trailingContent = {
-                                    TextButton(onClick = { systemExpanded = !systemExpanded }) {
-                                        Text(stringResource(if (systemExpanded) R.string.collapse else R.string.expand))
-                                    }
-                                },
-                            )
-                            if (systemExpanded) {
-                                report.rows.filter { it.technical && it.kind == RowKind.CHECK }.forEach { CheckRowItem(it) }
+                        if (AquamorphicTheme.colors.isCoui) {
+                            CouiRowCard {
+                                item {
+                                    BasicComponent(
+                                        title = stringResource(R.string.system_details_hint),
+                                        endActions = {
+                                            Text(
+                                                stringResource(if (systemExpanded) R.string.collapse else R.string.expand),
+                                                style = COUITheme.textStyles.bodyS,
+                                                color = COUITheme.colorScheme.primary,
+                                            )
+                                        },
+                                        onClick = { systemExpanded = !systemExpanded },
+                                    )
+                                }
+                                if (systemExpanded) {
+                                    report.rows.filter { it.technical && it.kind == RowKind.CHECK }
+                                        .forEach { row -> item { CheckRowItem(row) } }
+                                }
+                            }
+                        } else {
+                            GroupCard {
+                                ListItem(
+                                    modifier = Modifier.clickable { systemExpanded = !systemExpanded },
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                    headlineContent = { Text(stringResource(R.string.system_details_hint)) },
+                                    trailingContent = {
+                                        TextButton(onClick = { systemExpanded = !systemExpanded }) {
+                                            Text(stringResource(if (systemExpanded) R.string.collapse else R.string.expand))
+                                        }
+                                    },
+                                )
+                                if (systemExpanded) {
+                                    report.rows.filter { it.technical && it.kind == RowKind.CHECK }.forEach { CheckRowItem(it) }
+                                }
                             }
                         }
                     }
@@ -157,6 +200,51 @@ fun StatusTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier:
 @Composable
 fun SummaryCard(summary: Summary?, modifier: Modifier = Modifier) {
     val level = summary?.level ?: Level.UNKNOWN
+    if (AquamorphicTheme.colors.isCoui) {
+        CouiCard(
+            modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .padding(top = 16.dp, bottom = 16.dp),
+        ) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
+                if (summary == null) {
+                    CircularProgressIndicator(Modifier.size(48.dp).padding(6.dp), strokeWidth = 3.dp)
+                } else {
+                    LevelIcon(level, size = 48.dp)
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.status_overview),
+                        style = COUITheme.textStyles.bodyS,
+                        color = COUITheme.colorScheme.labelSecondary,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        summary?.title ?: stringResource(R.string.checking),
+                        style = COUITheme.textStyles.headlineM,
+                        color = COUITheme.colorScheme.labelPrimary,
+                    )
+                    summary?.detail?.let {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            it.substringBefore('\n'),
+                            style = COUITheme.textStyles.bodyM,
+                            color = COUITheme.colorScheme.labelSecondary,
+                        )
+                    }
+                    summary?.footer?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            it,
+                            style = COUITheme.textStyles.bodyS,
+                            color = COUITheme.colorScheme.labelSecondary,
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     val tint = levelColor(level).copy(alpha = if (summary == null) 0f else 0.12f)
     Card(
         modifier.fillMaxWidth().padding(16.dp),
@@ -204,6 +292,32 @@ private fun StatusMetrics(state: AppUiState) {
         R.string.metric_hooks to if (status?.answered == true) hooks else null,
         R.string.metric_attention to state.report?.problems?.size,
     )
+    if (AquamorphicTheme.colors.isCoui) {
+        CouiCard(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                metrics.forEach { (label, value) ->
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            value?.toString() ?: "—",
+                            style = COUITheme.textStyles.headlineM,
+                            color = COUITheme.colorScheme.labelPrimary,
+                        )
+                        Text(
+                            stringResource(label),
+                            style = COUITheme.textStyles.bodyS,
+                            color = COUITheme.colorScheme.labelSecondary,
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         if (maxWidth / LocalDensity.current.fontScale < 300.dp) {
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceBright, CardShape).padding(16.dp)) {
@@ -233,6 +347,32 @@ private fun StatusMetrics(state: AppUiState) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FeedbackCard(onCopy: () -> Unit, onExport: () -> Unit) {
+    if (AquamorphicTheme.colors.isCoui) {
+        GroupCard {
+            Text(
+                stringResource(R.string.feedback_hint),
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                style = COUITheme.textStyles.bodyM,
+                color = COUITheme.colorScheme.labelSecondary,
+            )
+            FlowRow(
+                Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CouiTextButton(
+                    text = stringResource(R.string.copy_results),
+                    onClick = onCopy,
+                )
+                CouiTextButton(
+                    text = stringResource(R.string.export_full),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = onExport,
+                )
+            }
+        }
+        return
+    }
     GroupCard {
         Text(
             stringResource(R.string.feedback_hint),

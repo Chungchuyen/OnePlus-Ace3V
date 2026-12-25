@@ -2,7 +2,6 @@ package com.kooritea.fcmfix.ui
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +35,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.quicktoolbox.kt.R
+import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card as CouiCard
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.CardListGroupScope
+import io.github.suqi8.coui.kmp.basic.TagView
+import io.github.suqi8.coui.kmp.basic.TagViewDefaults
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import com.kooritea.fcmfix.ui.data.IconSource
 import com.kooritea.fcmfix.ui.model.Row
 import com.kooritea.fcmfix.ui.theme.levelColor
@@ -74,6 +84,16 @@ fun LevelIcon(level: Level, modifier: Modifier = Modifier, size: Dp = 40.dp) {
 
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier) {
+    if (AquamorphicTheme.colors.isCoui) {
+        // Tiêu đề nhóm COUI gốc; nhịp 24dp trên / 8dp dưới do Card phía trên
+        // (padding bottom 16dp) + PreferenceCategory tự lo, không spacer tay.
+        PreferenceCategory(
+            title = text,
+            modifier = modifier,
+            marginStartType = PreferenceCategoryMarginStartType.Small,
+        )
+        return
+    }
     Text(
         text,
         modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 8.dp),
@@ -82,28 +102,64 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Grouped rows, as in the system settings. */
+/**
+ * Grouped rows, as in the system settings. Kiểu COUI dùng Card gốc COUI
+ * (lề trang 16dp, khoảng dưới thẻ 16dp theo Skill); hàng preference thật
+ * sự đi qua [CouiRowCard] để CardListGroup tự vẽ divider/bo góc.
+ */
 @Composable
 fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val aqua = com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme.colors
+    val aqua = AquamorphicTheme.colors
+    if (aqua.isCoui) {
+        CouiCard(
+            modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+        ) {
+            Column(content = content)
+        }
+        return
+    }
     Card(
         modifier.fillMaxWidth().padding(horizontal = 16.dp),
         shape = CardShape,
         colors = CardDefaults.cardColors(containerColor = aqua.cardSurface),
-        border = if (aqua.isCoui) BorderStroke(1.dp, aqua.cardBorder) else null,
+        border = null,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(content = content)
     }
 }
 
+/** Thẻ hàng COUI chuẩn: Card 16/16 + CardListGroup (divider gốc, không kẻ tay). */
+@Composable
+fun CouiRowCard(
+    modifier: Modifier = Modifier,
+    content: CardListGroupScope.() -> Unit,
+) {
+    CouiCard(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+    ) {
+        CardListGroup(content = content)
+    }
+}
+
 @Composable
 fun RowDivider(startIndent: Dp = 72.dp) {
+    // COUI: CardListGroup tự vẽ divider đúng vị trí, không kẻ thêm.
+    if (AquamorphicTheme.colors.isCoui) return
     HorizontalDivider(Modifier.padding(start = startIndent), color = MaterialTheme.colorScheme.surfaceContainer)
 }
 
 @Composable
 fun NoteText(text: String, modifier: Modifier = Modifier) {
+    if (AquamorphicTheme.colors.isCoui) {
+        Text(
+            text = text,
+            modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 8.dp),
+            style = COUITheme.textStyles.bodyS,
+            color = COUITheme.colorScheme.labelSecondary,
+        )
+        return
+    }
     Text(
         text,
         modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 8.dp),
@@ -112,9 +168,44 @@ fun NoteText(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** A check: result icon, name, details, and what to do about it in the result's colour. */
+/**
+ * A check: result icon, name, details, and what to do about it in the
+ * result's colour. Kiểu COUI là hàng preference gốc (có hành động thì
+ * ArrowPreference, không thì BasicComponent; gợi ý giữ màu mức độ ở
+ * bottomAction), kiểu M3 giữ ListItem cũ. [onClick] là hành động của hàng
+ * ở nhánh COUI; nhánh M3 vẫn nhận clickable qua [modifier] như trước.
+ */
 @Composable
-fun CheckRowItem(row: Row, modifier: Modifier = Modifier) {
+fun CheckRowItem(row: Row, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    if (AquamorphicTheme.colors.isCoui) {
+        val summary = row.detail.ifEmpty { null }
+        val hint: (@Composable () -> Unit)? = row.hint?.let { hintText ->
+            {
+                Text(
+                    text = hintText,
+                    style = COUITheme.textStyles.bodyS,
+                    color = levelColor(row.level),
+                )
+            }
+        }
+        if (onClick != null) {
+            ArrowPreference(
+                title = row.title,
+                summary = summary,
+                startAction = { LevelIcon(row.level, size = 24.dp) },
+                bottomAction = hint,
+                onClick = onClick,
+            )
+        } else {
+            BasicComponent(
+                title = row.title,
+                summary = summary,
+                startAction = { LevelIcon(row.level, size = 24.dp) },
+                bottomAction = hint,
+            )
+        }
+        return
+    }
     ListItem(
         modifier = modifier,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -149,13 +240,17 @@ fun AppIcon(packageName: String, label: String, modifier: Modifier = Modifier, s
         Image(bitmap, contentDescription = null, modifier = modifier.size(size))
     } else {
         Box(
-            modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+            modifier.size(size).clip(CircleShape).background(
+                if (AquamorphicTheme.colors.isCoui) COUITheme.colorScheme.secondary
+                else MaterialTheme.colorScheme.secondaryContainer
+            ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 label.trim().take(1).uppercase(),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = if (AquamorphicTheme.colors.isCoui) COUITheme.colorScheme.labelPrimary
+                else MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
     }
@@ -163,6 +258,16 @@ fun AppIcon(packageName: String, label: String, modifier: Modifier = Modifier, s
 
 @Composable
 fun Pill(text: String, container: Color, content: Color, modifier: Modifier = Modifier) {
+    if (AquamorphicTheme.colors.isCoui) {
+        TagView(
+            text = text,
+            colors = TagViewDefaults.tagViewColors(
+                containerColor = container,
+                contentColor = content,
+            ),
+        )
+        return
+    }
     Text(
         text,
         modifier.clip(RoundedCornerShape(50)).background(container).padding(horizontal = 6.dp, vertical = 1.dp),
@@ -175,10 +280,14 @@ fun Pill(text: String, container: Color, content: Color, modifier: Modifier = Mo
  * One row of a card that a lazy list draws item by item: the first item rounds the top
  * corners, the last the bottom ones.
  */
+@Composable
 fun Modifier.groupItem(index: Int, count: Int, color: Color): Modifier {
-    val top = if (index == 0) 20.dp else 0.dp
-    val bottom = if (index == count - 1) 20.dp else 0.dp
+    val coui = AquamorphicTheme.colors.isCoui
+    val radius = if (coui) 24.dp else 20.dp
+    val top = if (index == 0) radius else 0.dp
+    val bottom = if (index == count - 1) radius else 0.dp
+    val bg = if (coui) COUITheme.colorScheme.cardBackground else color
     return padding(horizontal = 16.dp)
         .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
-        .background(color)
+        .background(bg)
 }

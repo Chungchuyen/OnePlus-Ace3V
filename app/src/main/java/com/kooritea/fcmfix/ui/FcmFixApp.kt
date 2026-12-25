@@ -1,9 +1,31 @@
 package com.kooritea.fcmfix.ui
 
 import com.quicktoolbox.kt.ui.swipeTabs
-import com.quicktoolbox.kt.guard.ui.components.CouiFloatingTabBar
-import com.quicktoolbox.kt.guard.ui.components.CouiTabItem
+import com.quicktoolbox.kt.guard.ui.components.CouiConfirmDialog
+import com.quicktoolbox.kt.guard.ui.components.CouiFloatingScrim
+import com.quicktoolbox.kt.guard.ui.components.CouiOverlayHost
 import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
+import com.quicktoolbox.kt.guard.ui.components.couiRecord
+import com.quicktoolbox.kt.guard.ui.components.rememberCouiBackdrop
+import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarDefaults
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
+import io.github.suqi8.coui.kmp.basic.Scaffold as CouiScaffold
+import io.github.suqi8.coui.kmp.basic.SnackbarHost as CouiSnackbarHost
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState as CouiSnackbarHostState
+import io.github.suqi8.coui.kmp.basic.TopAppBar as CouiTopAppBar
+import io.github.suqi8.coui.kmp.basic.TopAppBarSearchBar
+import io.github.suqi8.coui.kmp.basic.TopAppBarSearchState
+import io.github.suqi8.coui.kmp.basic.rememberTopAppBarSearchState
+import io.github.suqi8.coui.kmp.blur.LayerBackdrop
+import io.github.suqi8.coui.kmp.blur.ViewBlurStyle
+import io.github.suqi8.coui.kmp.blur.couiViewBlur
+import io.github.suqi8.coui.kmp.effect.MaterialBackdropSpec
+import io.github.suqi8.coui.kmp.overlay.OverlayLoadingDialog
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.GridView
 import io.github.suqi8.coui.kmp.icon.extended.Info
@@ -25,11 +47,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -145,6 +169,7 @@ interface AppActions {
     }
 }
 
+
 @Composable
 fun FcmFixApp(viewModel: MainViewModel) {
     val locale = LocalConfiguration.current.locales[0]
@@ -160,48 +185,134 @@ fun FcmFixApp(viewModel: MainViewModel) {
     val export by viewModel.export.collectAsStateWithLifecycle()
     val appListUnreadable by viewModel.appListUnreadable.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val couiSnackbar = remember { CouiSnackbarHostState() }
+    val isCoui = AquamorphicTheme.colors.isCoui
+    val backdrop = rememberCouiBackdrop()
 
     // Re-check on return: pushes may have arrived, or notifications were turned on in settings.
     LifecycleResumeEffect(viewModel) {
         viewModel.refreshStatus()
         onPauseOrDispose { }
     }
-    LaunchedEffect(viewModel) {
-        viewModel.messages.collect { snackbar.showSnackbar(it) }
+    LaunchedEffect(viewModel, isCoui) {
+        viewModel.messages.collect {
+            if (isCoui) couiSnackbar.showSnackbar(it) else snackbar.showSnackbar(it)
+        }
     }
 
     val state = AppUiState(connection, config, apps, report, refreshing, scanning, viewModel.versionName)
-    CompositionLocalProvider(
-        LocalIconSource provides viewModel.icons,
-        LocalRelativeTime provides { language.relativeTime(it) },
-    ) {
-        FcmFixScreen(state, viewModel, snackbar)
-    }
+    // Khung COUI (Scaffold + blur vật liệu) bao cả màn lẫn dialog xuất báo
+    // cáo; nhánh M3 CouiOverlayHost không bọc gì thêm.
+    CouiOverlayHost(backdrop = backdrop) {
+        CompositionLocalProvider(
+            LocalIconSource provides viewModel.icons,
+            LocalRelativeTime provides { language.relativeTime(it) },
+        ) {
+            FcmFixScreen(state, viewModel, snackbar, couiSnackbar = couiSnackbar, backdrop = backdrop)
+        }
 
-    configError?.let { error ->
-        AlertDialog(
-            onDismissRequest = viewModel::dismissConfigError,
-            title = { Text(stringResource(R.string.config_error)) },
-            text = { Text(error) },
-            confirmButton = { TextButton(onClick = viewModel::dismissConfigError) { Text(stringResource(R.string.ok)) } },
-        )
+        configError?.let { error ->
+            if (isCoui) {
+                CouiConfirmDialog(
+                    title = stringResource(R.string.config_error),
+                    summary = error,
+                    onDismiss = viewModel::dismissConfigError,
+                    positiveText = stringResource(R.string.ok),
+                    onPositive = viewModel::dismissConfigError,
+                )
+            } else {
+                AlertDialog(
+                    onDismissRequest = viewModel::dismissConfigError,
+                    title = { Text(stringResource(R.string.config_error)) },
+                    text = { Text(error) },
+                    confirmButton = { TextButton(onClick = viewModel::dismissConfigError) { Text(stringResource(R.string.ok)) } },
+                )
+            }
+        }
+        if (appListUnreadable) {
+            if (isCoui) {
+                CouiConfirmDialog(
+                    title = stringResource(R.string.apps_unreadable),
+                    summary = stringResource(R.string.apps_permission_hint),
+                    onDismiss = viewModel::dismissAppListUnreadable,
+                    positiveText = stringResource(R.string.ok),
+                    onPositive = viewModel::dismissAppListUnreadable,
+                )
+            } else {
+                AlertDialog(
+                    onDismissRequest = viewModel::dismissAppListUnreadable,
+                    title = { Text(stringResource(R.string.apps_unreadable)) },
+                    text = { Text(stringResource(R.string.apps_permission_hint)) },
+                    confirmButton = { TextButton(onClick = viewModel::dismissAppListUnreadable) { Text(stringResource(R.string.ok)) } },
+                )
+            }
+        }
+        ExportDialogs(export, viewModel, isCoui)
     }
-    if (appListUnreadable) {
-        AlertDialog(
-            onDismissRequest = viewModel::dismissAppListUnreadable,
-            title = { Text(stringResource(R.string.apps_unreadable)) },
-            text = { Text(stringResource(R.string.apps_permission_hint)) },
-            confirmButton = { TextButton(onClick = viewModel::dismissAppListUnreadable) { Text(stringResource(R.string.ok)) } },
-        )
-    }
-    ExportDialogs(export, viewModel)
 }
 
 @Composable
-private fun ExportDialogs(export: ExportState, viewModel: MainViewModel) {
+private fun ExportDialogs(export: ExportState, viewModel: MainViewModel, isCoui: Boolean) {
     val context = LocalContext.current
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) {
         viewModel.saveReport(it)
+    }
+    if (isCoui) {
+        when (export) {
+            ExportState.Idle -> Unit
+            is ExportState.ChooseApp -> CouiConfirmDialog(
+                title = stringResource(R.string.export_choose_app),
+                onDismiss = viewModel::dismissExport,
+                negativeText = stringResource(R.string.cancel),
+                onNegative = viewModel::dismissExport,
+            ) {
+                LazyColumn(
+                    Modifier.fillMaxWidth().heightIn(max = 360.dp)
+                        .padding(horizontal = 8.dp),
+                ) {
+                    item {
+                        BasicComponent(
+                            title = stringResource(R.string.export_no_app),
+                            onClick = { viewModel.export(null) },
+                        )
+                    }
+                    items(export.apps) { (packageName, label) ->
+                        BasicComponent(title = label, onClick = { viewModel.export(packageName) })
+                    }
+                }
+            }
+            ExportState.Running -> OverlayLoadingDialog(
+                show = true,
+                text = stringResource(R.string.export_running),
+            )
+            is ExportState.Failed -> CouiConfirmDialog(
+                title = stringResource(R.string.export_failed),
+                summary = export.message + "\n\n" + stringResource(R.string.export_root_hint),
+                onDismiss = viewModel::dismissExport,
+                positiveText = stringResource(R.string.ok),
+                onPositive = viewModel::dismissExport,
+            )
+            is ExportState.Done -> CouiConfirmDialog(
+                title = stringResource(R.string.export_done),
+                summary = stringResource(R.string.export_size, maxOf(1, export.file.length() / 1024)),
+                onDismiss = viewModel::dismissExport,
+                negativeText = stringResource(R.string.close),
+                onNegative = viewModel::dismissExport,
+                positiveText = stringResource(R.string.share),
+                onPositive = {
+                    viewModel.dismissExport()
+                    shareReport(context, export.file)
+                },
+            ) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                    TextButton(onClick = {
+                        viewModel.dismissExport()
+                        save.launch(export.file.name)
+                    }) { Text(stringResource(R.string.save_file)) }
+                }
+            }
+        }
+        return
     }
     when (export) {
         ExportState.Idle -> Unit
@@ -283,6 +394,8 @@ fun FcmFixScreen(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     startTab: Tab = Tab.STATUS,
     startInSettings: Boolean = false,
+    couiSnackbar: CouiSnackbarHostState = remember { CouiSnackbarHostState() },
+    backdrop: LayerBackdrop? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
     var settings by rememberSaveable { mutableStateOf(startInSettings) }
@@ -291,7 +404,8 @@ fun FcmFixScreen(
     val scope = rememberCoroutineScope()
     val copyLabel = stringResource(R.string.self_check)
     val copiedMessage = stringResource(R.string.copied)
-    val nav = remember(actions, context, copyLabel, copiedMessage) {
+    val isCoui = AquamorphicTheme.colors.isCoui
+    val nav = remember(actions, context, copyLabel, copiedMessage, isCoui) {
         Navigation(
             context = context,
             actions = actions,
@@ -302,7 +416,10 @@ fun FcmFixScreen(
                 if (text != null) {
                     val clipboard = context.getSystemService(ClipboardManager::class.java)
                     clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, text))
-                    scope.launch { snackbar.showSnackbar(copiedMessage) }
+                    scope.launch {
+                        if (isCoui) couiSnackbar.showSnackbar(copiedMessage)
+                        else snackbar.showSnackbar(copiedMessage)
+                    }
                 }
             },
         )
@@ -310,88 +427,142 @@ fun FcmFixScreen(
 
     if (settings) {
         BackHandler { settings = false }
-        SettingsScreen(state, actions, nav, snackbar, onBack = { settings = false })
+        SettingsScreen(
+            state, actions, nav, snackbar,
+            onBack = { settings = false },
+            couiSnackbar = couiSnackbar,
+            backdrop = backdrop,
+        )
         return
     }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        // Each tab's top bar takes the status bar; the navigation bar takes the bottom.
-        contentWindowInsets = WindowInsets(0),
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
+    if (isCoui) {
+        // COUI: nội dung tràn dưới thanh tab nổi kính + fade đáy (Scrim),
+        // backdrop ghi riêng vùng tab để thanh tab/dialog blur đúng trang.
+        Box(Modifier.fillMaxSize()) {
+            val modifier = Modifier.fillMaxSize()
+                .couiRecord(backdrop)
+                .swipeTabs { dir ->
+                    tab = Tab.entries[(tab.ordinal + dir).coerceIn(0, Tab.entries.lastIndex)]
+                }
+            when (tab) {
+                Tab.STATUS -> StatusTab(state, actions, nav, modifier)
+                Tab.APPS -> AppsTab(state, actions, nav, modifier)
+                Tab.TIMELINE -> TimelineTab(state, actions, nav, modifier)
+            }
+            CouiFloatingScrim(Modifier.align(Alignment.BottomCenter))
             val attention = remember(state) { appItems(state).count { it.attention } }
-            // Thanh nav theo kiểu dùng chung như app chính/Guard: M3 thanh đầy chiều
-            // rộng nền navSurface; COUI viên kính nổi bo tròn, viền mảnh.
-            val aqua = com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme.colors
-            val itemColors = NavigationBarItemDefaults.colors(
-                selectedIconColor = if (aqua.isCoui) aqua.primary else aqua.onPrimaryContainer,
-                selectedTextColor = aqua.primary,
-                indicatorColor = if (aqua.isCoui) aqua.primary.copy(alpha = 0.16f) else aqua.primaryContainer,
-                unselectedIconColor = aqua.textSecondary,
-                unselectedTextColor = aqua.textSecondary
-            )
-            val navBar: @Composable () -> Unit = {
-            NavigationBar(
-                containerColor = if (aqua.isCoui) Color.Transparent else aqua.navSurface,
-                tonalElevation = 0.dp,
-                windowInsets = if (aqua.isCoui) WindowInsets(0) else NavigationBarDefaults.windowInsets
-            ) {
-                NavigationBarItem(
-                    selected = tab == Tab.STATUS,
-                    onClick = { tab = Tab.STATUS },
-                    icon = {
-                        Icon(
-                            painterResource(if (tab == Tab.STATUS) R.drawable.ic_nav_status_filled else R.drawable.ic_nav_status),
-                            contentDescription = null,
-                        )
-                    },
-                    label = { Text(stringResource(R.string.tab_status)) },
-                    colors = itemColors,
-                )
-                NavigationBarItem(
-                    selected = tab == Tab.APPS,
-                    onClick = { tab = Tab.APPS },
-                    icon = {
-                        BadgedBox(badge = { if (attention > 0) Badge { Text("$attention") } }) {
-                            Icon(painterResource(R.drawable.ic_nav_apps), contentDescription = null)
-                        }
-                    },
-                    label = { Text(stringResource(R.string.tab_apps)) },
-                    colors = itemColors,
-                )
-                NavigationBarItem(
-                    selected = tab == Tab.TIMELINE,
-                    onClick = { tab = Tab.TIMELINE },
-                    icon = { Icon(painterResource(R.drawable.ic_nav_timeline), contentDescription = null) },
-                    label = { Text(stringResource(R.string.tab_timeline)) },
-                    colors = itemColors,
-                )
-            }
-            }
-            if (aqua.isCoui) {
-                // Thanh tab COUI chuẩn Coogle (FloatingNavigationBar gốc).
-                CouiFloatingTabBar(
-                    items = listOf(
-                        CouiTabItem(stringResource(R.string.tab_status), COUIIcons.Info),
-                        CouiTabItem(stringResource(R.string.tab_apps), COUIIcons.GridView),
-                        CouiTabItem(stringResource(R.string.tab_timeline), COUIIcons.Refresh)
+            val aqua = AquamorphicTheme.colors
+            val backgroundModifier = if (backdrop != null) {
+                Modifier.couiViewBlur(
+                    backdrop = backdrop,
+                    style = FloatingNavigationBarDefaults
+                        .backdropSpec(COUITheme.colorScheme.isDark)
+                        .toFcmViewBlurStyle(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                        FloatingNavigationBarDefaults.CornerRadius
                     ),
-                    selectedIndex = tab.ordinal,
-                    onSelect = { tab = Tab.entries[it] }
                 )
             } else {
-                Box(Modifier.background(aqua.navSurface)) { navBar() }
+                Modifier
             }
-        },
-    ) { padding ->
-        val modifier = Modifier.padding(padding)
-            .swipeTabs { dir ->
-                tab = Tab.entries[(tab.ordinal + dir).coerceIn(0, Tab.entries.lastIndex)]
+            FloatingNavigationBar(
+                modifier = Modifier.align(Alignment.BottomCenter),
+                backgroundModifier = backgroundModifier,
+                color = if (backdrop != null) Color.Transparent
+                else FloatingNavigationBarDefaults.color(),
+            ) {
+                FloatingNavigationBarItem(
+                    selected = tab == Tab.STATUS,
+                    onClick = { tab = Tab.STATUS },
+                    icon = COUIIcons.Info,
+                    label = stringResource(R.string.tab_status),
+                    colors = FloatingNavigationBarDefaults.itemColors(selectedColor = aqua.primary),
+                )
+                FloatingNavigationBarItem(
+                    selected = tab == Tab.APPS,
+                    onClick = { tab = Tab.APPS },
+                    icon = COUIIcons.GridView,
+                    label = stringResource(R.string.tab_apps),
+                    badge = if (attention > 0) attention else null,
+                    colors = FloatingNavigationBarDefaults.itemColors(selectedColor = aqua.primary),
+                )
+                FloatingNavigationBarItem(
+                    selected = tab == Tab.TIMELINE,
+                    onClick = { tab = Tab.TIMELINE },
+                    icon = COUIIcons.Refresh,
+                    label = stringResource(R.string.tab_timeline),
+                    colors = FloatingNavigationBarDefaults.itemColors(selectedColor = aqua.primary),
+                )
             }
-        when (tab) {
-            Tab.STATUS -> StatusTab(state, actions, nav, modifier)
-            Tab.APPS -> AppsTab(state, actions, nav, modifier)
-            Tab.TIMELINE -> TimelineTab(state, actions, nav, modifier)
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp)) {
+                CouiSnackbarHost(state = couiSnackbar)
+            }
+        }
+    } else {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            // Each tab's top bar takes the status bar; the navigation bar takes the bottom.
+            contentWindowInsets = WindowInsets(0),
+            snackbarHost = { SnackbarHost(snackbar) },
+            bottomBar = {
+                val attention = remember(state) { appItems(state).count { it.attention } }
+                val aqua = AquamorphicTheme.colors
+                val itemColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = aqua.onPrimaryContainer,
+                    selectedTextColor = aqua.primary,
+                    indicatorColor = aqua.primaryContainer,
+                    unselectedIconColor = aqua.textSecondary,
+                    unselectedTextColor = aqua.textSecondary
+                )
+                Box(Modifier.background(aqua.navSurface)) {
+                    NavigationBar(
+                        containerColor = aqua.navSurface,
+                        tonalElevation = 0.dp,
+                        windowInsets = NavigationBarDefaults.windowInsets
+                    ) {
+                        NavigationBarItem(
+                            selected = tab == Tab.STATUS,
+                            onClick = { tab = Tab.STATUS },
+                            icon = {
+                                Icon(
+                                    painterResource(if (tab == Tab.STATUS) R.drawable.ic_nav_status_filled else R.drawable.ic_nav_status),
+                                    contentDescription = null,
+                                )
+                            },
+                            label = { Text(stringResource(R.string.tab_status)) },
+                            colors = itemColors,
+                        )
+                        NavigationBarItem(
+                            selected = tab == Tab.APPS,
+                            onClick = { tab = Tab.APPS },
+                            icon = {
+                                BadgedBox(badge = { if (attention > 0) Badge { Text("$attention") } }) {
+                                    Icon(painterResource(R.drawable.ic_nav_apps), contentDescription = null)
+                                }
+                            },
+                            label = { Text(stringResource(R.string.tab_apps)) },
+                            colors = itemColors,
+                        )
+                        NavigationBarItem(
+                            selected = tab == Tab.TIMELINE,
+                            onClick = { tab = Tab.TIMELINE },
+                            icon = { Icon(painterResource(R.drawable.ic_nav_timeline), contentDescription = null) },
+                            label = { Text(stringResource(R.string.tab_timeline)) },
+                            colors = itemColors,
+                        )
+                    }
+                }
+            },
+        ) { padding ->
+            val modifier = Modifier.padding(padding)
+                .swipeTabs { dir ->
+                    tab = Tab.entries[(tab.ordinal + dir).coerceIn(0, Tab.entries.lastIndex)]
+                }
+            when (tab) {
+                Tab.STATUS -> StatusTab(state, actions, nav, modifier)
+                Tab.APPS -> AppsTab(state, actions, nav, modifier)
+                Tab.TIMELINE -> TimelineTab(state, actions, nav, modifier)
+            }
         }
     }
 
@@ -401,6 +572,15 @@ fun FcmFixScreen(
         if (item != null) AppDetailSheet(item, state, actions, nav, onDismiss = { detail = null })
     }
 }
+
+/** Đổi spec backdrop của thư viện sang style blur coui-blur (như CouiTabBar). */
+private fun MaterialBackdropSpec.toFcmViewBlurStyle(): ViewBlurStyle = ViewBlurStyle(
+    blurRadiusPx = blurRadiusPx,
+    layer1 = layer1,
+    mode1 = mode1,
+    layer2 = layer2,
+    mode2 = mode2,
+)
 
 /** Things that leave the app or open another page. */
 class Navigation(
@@ -441,7 +621,14 @@ class Navigation(
     }
 }
 
-/** A tab's own top bar; the outer scaffold only adds the navigation bar. */
+
+/**
+ * A tab's own top bar; the outer scaffold only adds the navigation bar.
+ * Kiểu COUI dùng Scaffold + TopAppBar gốc COUI (tiêu đề lớn thu gọn);
+ * tab Ứng dụng có tìm kiếm liên kết thanh trên (TopAppBarSearchBar +
+ * rememberTopAppBarSearchState theo Skill, không ô tìm kiếm rời).
+ * Kiểu M3 giữ TopAppBar Material cũ, kể cả ô tìm kiếm thay tiêu đề.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TabScaffold(
@@ -450,8 +637,69 @@ fun TabScaffold(
     scrollBehavior: TopAppBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(),
     navigationIcon: @Composable () -> Unit = { HomeToMainButton() },
     actions: @Composable RowScope.() -> Unit = {},
-    content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit,
+    titleText: String = "",
+    searchQuery: String? = null,
+    onSearchQueryChange: (String) -> Unit = {},
+    searching: Boolean = false,
+    onSearchingChange: (Boolean) -> Unit = {},
+    content: @Composable (androidx.compose.foundation.layout.PaddingValues, TopAppBarSearchState?) -> Unit,
 ) {
+    if (AquamorphicTheme.colors.isCoui) {
+        val couiScrollBehavior = COUIScrollBehavior()
+        val searchState = if (searchQuery != null) {
+            rememberTopAppBarSearchState(active = searching)
+        } else {
+            null
+        }
+        val colors = COUITheme.colorScheme
+        CouiScaffold(
+            modifier = modifier,
+            containerColor = colors.backgroundWithCard,
+            contentWindowInsets = WindowInsets(0),
+            topBar = {
+                CouiTopAppBar(
+                    title = titleText,
+                    color = colors.backgroundWithCard,
+                    scrollBehavior = couiScrollBehavior,
+                    fadeLargeTitleOnCollapse = searchQuery != null,
+                    searchState = searchState,
+                    navigationIcon = {
+                        CompositionLocalProvider(LocalContentColor provides colors.labelPrimary) {
+                            navigationIcon()
+                        }
+                    },
+                    actions = {
+                        CompositionLocalProvider(LocalContentColor provides colors.labelPrimary) {
+                            actions()
+                        }
+                    },
+                    bottomContent = {
+                        if (searchQuery != null) {
+                            TopAppBarSearchBar(
+                                query = searchQuery,
+                                onQueryChange = onSearchQueryChange,
+                                expanded = searching,
+                                onExpandedChange = { expanded ->
+                                    onSearchingChange(expanded)
+                                    if (!expanded) onSearchQueryChange("")
+                                },
+                                cancelText = stringResource(R.string.cancel),
+                                label = stringResource(R.string.search_hint),
+                            )
+                        }
+                    },
+                )
+            },
+        ) { padding ->
+            Box(
+                Modifier.fillMaxSize()
+                    .nestedScroll(couiScrollBehavior.nestedScrollConnection)
+            ) {
+                content(padding, searchState)
+            }
+        }
+        return
+    }
     Scaffold(
         modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = Color.Transparent,
@@ -472,6 +720,6 @@ fun TabScaffold(
                 ),
             )
         },
-        content = content,
+        content = { padding -> content(padding, null) },
     )
 }
