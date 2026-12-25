@@ -1,0 +1,549 @@
+package net.rainview.colortweaks
+
+import com.quicktoolbox.kt.ui.swipeTabs
+
+import com.quicktoolbox.kt.BuildConfig
+import com.quicktoolbox.kt.R
+
+import android.content.res.AssetManager
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.graphics.Color
+import android.content.Intent
+import android.graphics.drawable.ColorDrawable
+import android.os.Bundle
+import android.view.Window
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.zIndex
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.graphics.Color as ComposeColor
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.theme.Colors
+import io.github.suqi8.coui.kmp.theme.ThemeController
+import io.github.suqi8.coui.kmp.theme.darkColorScheme
+import io.github.suqi8.coui.kmp.theme.lightColorScheme
+import net.rainview.colortweaks.config.UiSettingsState
+import net.rainview.colortweaks.download.DownloadEngine
+import net.rainview.colortweaks.download.DownloadStore
+import net.rainview.colortweaks.config.XposedBridgeState
+import net.rainview.colortweaks.ui.ColorOSMotion
+import net.rainview.colortweaks.ui.Route
+import net.rainview.colortweaks.ui.screens.DownloadsScreen
+import net.rainview.colortweaks.ui.screens.LuckyToolScreen
+import net.rainview.colortweaks.ui.screens.MaintenanceScreen
+import net.rainview.colortweaks.ui.screens.StatusBarHiderScreen
+import net.rainview.colortweaks.ui.screens.AdBlockScreen
+import net.rainview.colortweaks.ui.screens.CompanionManagerScreen
+import net.rainview.colortweaks.ui.screens.InxLockerScreen
+import net.rainview.colortweaks.ui.screens.HomeScreen
+import net.rainview.colortweaks.ui.screens.ModuleSettingsScreen
+import net.rainview.colortweaks.ui.screens.OpenSourceCreditsScreen
+import net.rainview.colortweaks.ui.screens.SettingsScopeScreen
+import net.rainview.colortweaks.ui.screens.SystemFrameworkScreen
+import net.rainview.colortweaks.xposed.hooks.EmbeddedActivityHost
+import kotlin.math.roundToInt
+
+// Uses ColorOSMotion constants extracted from oplus-framework-res.apk
+
+class MainActivity : ComponentActivity() {
+    private var uiSettingsState: UiSettingsState? = null
+    private var requestedDownloadsNonce by mutableStateOf(0)
+    private var sharedDownloadText by mutableStateOf("")
+    private var sharedDownloadNonce by mutableStateOf(0)
+    private var requestedRoute by mutableStateOf<Route?>(null)
+    private var requestedRouteNonce by mutableStateOf(0)
+    private var requestedDownloadsTab by mutableStateOf("")
+    private var requestedDownloadsSettings by mutableStateOf(false)
+    private var embeddedResources: Resources? = null
+    private var embeddedTheme: Resources.Theme? = null
+
+    private fun resolveEmbeddedResources(): Resources? {
+        embeddedResources?.let { return it }
+        val base = baseContext ?: return null
+        if (base.packageName == BuildConfig.APPLICATION_ID) return null
+        val res = EmbeddedActivityHost.getOrLoadModuleResources(base) ?: return null
+        @Suppress("DEPRECATION")
+        res.updateConfiguration(super.getResources().configuration, super.getResources().displayMetrics)
+        embeddedResources = res
+        return res
+    }
+
+    override fun getResources(): Resources {
+        return resolveEmbeddedResources() ?: super.getResources()
+    }
+
+    override fun getAssets(): AssetManager {
+        return resolveEmbeddedResources()?.assets ?: super.getAssets()
+    }
+
+    override fun getTheme(): Resources.Theme {
+        val res = resolveEmbeddedResources() ?: return super.getTheme()
+        return embeddedTheme ?: res.newTheme().also { theme ->
+            theme.applyStyle(R.style.Theme_ColorTweaks, true)
+            embeddedTheme = theme
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        uiSettingsState?.let { state ->
+            state.refreshFromShared()
+            if (state.isSharedUi) {
+                val locales = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales()
+                if (locales.toLanguageTags() != state.sharedLang) {
+                    androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                        androidx.core.os.LocaleListCompat.forLanguageTags(state.sharedLang))
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDownloadIntent(intent)
+    }
+
+    private fun handleDownloadIntent(intent: Intent?) {
+        if (intent == null) return
+        val routeExtra = intent.getStringExtra(EXTRA_ROUTE).orEmpty().trim().lowercase()
+        if (routeExtra.isNotBlank()) {
+            requestedRoute = when (routeExtra) {
+                "downloads" -> Route.Downloads
+                "inxlocker" -> Route.InxLocker
+                "luckytool" -> Route.LuckyTool
+                "system" -> Route.SystemFrameworkSettings
+                "settings" -> Route.SettingsScope
+                "modulesettings" -> Route.ModuleSettings
+                "maintenance" -> Route.Maintenance
+                "statusbarhider" -> Route.StatusBarHider
+                "adblock" -> Route.AdBlock
+                "companions" -> Route.Companions
+                "credits" -> Route.OpenSourceCredits
+                else -> Route.Home
+            }
+            val tabExtra = intent.getStringExtra(EXTRA_TAB).orEmpty().trim().lowercase()
+            requestedDownloadsSettings = tabExtra == "settings"
+            requestedDownloadsTab = tabExtra.takeIf {
+                it in setOf("downloads", "updates", "done")
+            }.orEmpty()
+            requestedRouteNonce++
+            if (requestedRoute == Route.Downloads) requestedDownloadsNonce++
+            intent.removeExtra(EXTRA_ROUTE)
+            intent.removeExtra(EXTRA_TAB)
+        }
+        val shared = if (intent.action == Intent.ACTION_SEND) {
+            buildList {
+                add(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
+                add(intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty())
+                @Suppress("DEPRECATION")
+                add(intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+                    ?.toString().orEmpty())
+                intent.clipData?.let { clip ->
+                    for (i in 0 until clip.itemCount) {
+                        val item = clip.getItemAt(i)
+                        add(item.text?.toString().orEmpty())
+                        add(item.uri?.toString().orEmpty())
+                    }
+                }
+            }.firstOrNull { it.isNotBlank() }.orEmpty()
+        } else {
+            ""
+        }
+        if (shared.isNotBlank()) {
+            sharedDownloadText = shared
+            sharedDownloadNonce++
+            requestedDownloadsNonce++
+            // Tiêu thụ intent để recreate activity không mở lại hộp thoại chia sẻ.
+            intent.action = Intent.ACTION_MAIN
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            intent.removeExtra(Intent.EXTRA_SUBJECT)
+            intent.removeExtra(Intent.EXTRA_STREAM)
+            intent.clipData = null
+        } else if (intent.getBooleanExtra(DownloadEngine.EXTRA_OPEN_DOWNLOADS, false)) {
+            requestedDownloadsNonce++
+            intent.removeExtra(DownloadEngine.EXTRA_OPEN_DOWNLOADS)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        handleDownloadIntent(intent)
+        val isEmbedded = applicationContext.packageName != BuildConfig.APPLICATION_ID ||
+            intent?.hasExtra(EmbeddedActivityHost.EXTRA_EMBEDDED_ACTIVITY) == true
+        if (isEmbedded) {
+            // Preserve the host SubSettings windowAnimationStyle while ensuring no ActionBar is shown.
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            val isNightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            window.setBackgroundDrawable(
+                ColorDrawable(if (isNightMode) Color.BLACK else Color.WHITE),
+            )
+        }
+        super.onCreate(savedInstanceState)
+        if (!isEmbedded) {
+            // OnePlus Ace3V: hiệu ứng trượt/mờ cùng app chính khi mở/đóng màn ColorTweaks.
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                overrideActivityTransition(
+                    android.app.Activity.OVERRIDE_TRANSITION_OPEN,
+                    com.quicktoolbox.kt.R.anim.qt_enter_from_right,
+                    com.quicktoolbox.kt.R.anim.qt_exit_to_left
+                )
+                overrideActivityTransition(
+                    android.app.Activity.OVERRIDE_TRANSITION_CLOSE,
+                    com.quicktoolbox.kt.R.anim.qt_enter_from_left,
+                    com.quicktoolbox.kt.R.anim.qt_exit_to_right
+                )
+            }
+            window.setBackgroundDrawable(
+                ColorDrawable(com.quicktoolbox.kt.UiPrefs.windowBackgroundColor(this))
+            )
+        }
+        enableEdgeToEdge()
+        DownloadStore.init(this)
+        XposedBridgeState.init(this)
+
+        val uiSettings = UiSettingsState(this).also { uiSettingsState = it }
+        setContent {
+            val controller = remember(
+                uiSettings.colorSchemeMode, uiSettings.sharedTheme,
+                uiSettings.sharedStyle, uiSettings.sharedAccent,
+            ) {
+                if (uiSettings.isSharedUi) {
+                    // Đồng bộ app chính: bảng màu Aquamorphic (accent/AMOLED/style)
+                    // map sang COUI Colors, hình dáng component giữ kiểu COUI.
+                    val light = com.quicktoolbox.kt.guard.ui.theme.buildColors(
+                        false, false, uiSettings.sharedStyle, uiSettings.sharedAccent)
+                    val dark = com.quicktoolbox.kt.guard.ui.theme.buildColors(
+                        true, uiSettings.isAmoled, uiSettings.sharedStyle, uiSettings.sharedAccent)
+                    ThemeController(
+                        colorSchemeMode = uiSettings.colorSchemeMode,
+                        lightColors = couiColors(light, dark = false),
+                        darkColors = couiColors(dark, dark = true),
+                    )
+                } else {
+                    ThemeController(uiSettings.colorSchemeMode)
+                }
+            }
+            // Không tự tạo NavigationEventDispatcherOwner: dispatcher rời không
+            // nối với activity làm BackHandler trang con không nhận cử chỉ hệ thống.
+            run {
+                COUITheme(controller = controller) {
+                    val view = LocalView.current
+                    val isLightTheme = COUITheme.colorScheme.background.luminance() > 0.5f
+                    if (!view.isInEditMode) {
+                        SideEffect {
+                            WindowCompat.getInsetsController(window, view).apply {
+                                isAppearanceLightStatusBars = isLightTheme
+                                isAppearanceLightNavigationBars = isLightTheme
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(COUITheme.colorScheme.background),
+                    ) {
+                        // Route giữ qua xoay máy/process death, không đá về Home.
+                        var currentRoute by rememberSaveable {
+                            mutableStateOf(
+                                requestedRoute
+                                    ?: if (requestedDownloadsNonce > 0) Route.Downloads else Route.Home,
+                            )
+                        }
+                        // Nonce đã xử lý cũng lưu bền: recreate mà intent cũ
+                        // được phát lại thì không nhảy route lần nữa.
+                        var handledDownloadsNonce by rememberSaveable { mutableStateOf(0) }
+                        var handledRouteNonce by rememberSaveable { mutableStateOf(0) }
+                        LaunchedEffect(requestedDownloadsNonce) {
+                            if (requestedDownloadsNonce > 0 &&
+                                requestedDownloadsNonce != handledDownloadsNonce
+                            ) {
+                                handledDownloadsNonce = requestedDownloadsNonce
+                                currentRoute = Route.Downloads
+                            }
+                        }
+                        LaunchedEffect(requestedRouteNonce) {
+                            if (requestedRouteNonce > 0 &&
+                                requestedRouteNonce != handledRouteNonce
+                            ) {
+                                handledRouteNonce = requestedRouteNonce
+                                requestedRoute?.let { currentRoute = it }
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .swipeTabs { dir ->
+                                    // Vuốt ngang chuyển trang chính ColorTweaks như tab app chính.
+                                    // Downloads có vuốt tab con riêng nên không giành cử chỉ ở đó;
+                                    // OpenSourceCredits là trang con của ModuleSettings, giữ Back.
+                                    if (currentRoute != Route.Downloads && currentRoute != Route.OpenSourceCredits) {
+                                        val routes = buildList {
+                                            add(Route.Home)
+                                            if (!isEmbedded) add(Route.Downloads)
+                                            add(Route.LuckyTool)
+                                            add(Route.SettingsScope)
+                                            add(Route.InxLocker)
+                                            add(Route.SystemFrameworkSettings)
+                                            add(Route.ModuleSettings)
+                                            add(Route.Maintenance)
+                                            add(Route.StatusBarHider)
+                                            add(Route.AdBlock)
+                                            if (!isEmbedded) add(Route.Companions)
+                                        }
+                                        val idx = routes.indexOf(currentRoute)
+                                        if (idx >= 0) {
+                                            currentRoute = routes[(idx + dir).coerceIn(0, routes.lastIndex)]
+                                        }
+                                    }
+                                },
+                        ) {
+                        ColorOSPageHost(
+                            targetRoute = currentRoute,
+                            onBackCompleted = { currentRoute = parentRouteOf(currentRoute) },
+                        ) { route ->
+                            when (route) {
+                                Route.Home -> HomeScreen(
+                                    onNavigate = { currentRoute = it },
+                                    onBack = if (isEmbedded) ({ finish() }) else null,
+                                    showDownloads = !isEmbedded,
+                                )
+                                Route.SettingsScope -> SettingsScopeScreen(
+                                    onBack = { currentRoute = Route.Home },
+                                )
+                                Route.SystemFrameworkSettings -> SystemFrameworkScreen(
+                                    onBack = { currentRoute = Route.Home },
+                                )
+                                Route.InxLocker -> InxLockerScreen(
+                                    onBack = { currentRoute = Route.Home },
+                                )
+                                Route.Downloads -> if (isEmbedded) {
+                                    HomeScreen(
+                                        onNavigate = { currentRoute = it },
+                                        onBack = { finish() },
+                                        showDownloads = false,
+                                    )
+                                } else {
+                                    DownloadsScreen(
+                                        onBack = { currentRoute = Route.Home },
+                                        sharedText = sharedDownloadText,
+                                        sharedNonce = sharedDownloadNonce,
+                                        initialTab = requestedDownloadsTab,
+                                        initialSettings = requestedDownloadsSettings,
+                                        initialNonce = requestedRouteNonce,
+                                    )
+                                }
+                                Route.LuckyTool -> LuckyToolScreen(
+                                    onBack = { currentRoute = Route.Home },
+                                )
+                                Route.ModuleSettings -> ModuleSettingsScreen(
+                                    uiSettings = uiSettings,
+                                    onOpenCredits = { currentRoute = Route.OpenSourceCredits },
+                                    onBack = { currentRoute = Route.Home },
+                                )
+                                Route.StatusBarHider -> StatusBarHiderScreen(
+                                    onBack = { currentRoute = Route.Home },
+                                )
+                                Route.AdBlock -> AdBlockScreen(
+                                    onBack = { currentRoute = Route.Home },
+                                )
+                                Route.Companions -> CompanionManagerScreen(
+                                    onBack = { currentRoute = Route.Home },
+                                )
+                                Route.Maintenance -> MaintenanceScreen(
+                                    uiSettings = uiSettings,
+                                    onBack = { currentRoute = Route.Home },
+                                )
+                                Route.OpenSourceCredits -> OpenSourceCreditsScreen(
+                                    onBack = { currentRoute = Route.ModuleSettings },
+                                )
+                            }
+                        }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val EXTRA_ROUTE = "qt_colortweaks_route"
+private const val EXTRA_TAB = "qt_colortweaks_tab"
+
+private fun parentRouteOf(route: Route): Route = when (route) {
+    Route.OpenSourceCredits -> Route.ModuleSettings
+    else -> Route.Home
+}
+
+private data class PageMotion(
+    val from: Route,
+    val to: Route,
+    val back: Boolean,
+)
+
+@Composable
+private fun ColorOSPageHost(
+    targetRoute: Route,
+    onBackCompleted: () -> Unit,
+    content: @Composable (Route) -> Unit,
+) {
+    var displayedRoute by remember { mutableStateOf(targetRoute) }
+    var motion by remember { mutableStateOf<PageMotion?>(null) }
+    var width by remember { mutableIntStateOf(1) }
+    val progress = remember { Animatable(0f) }
+
+    LaunchedEffect(targetRoute) {
+        val current = motion?.to ?: displayedRoute
+        if (current != targetRoute) {
+            displayedRoute = current
+            progress.snapTo(0f)
+            motion = PageMotion(current, targetRoute, back = targetRoute == parentRouteOf(current))
+            progress.animateTo(1f, tween(ColorOSMotion.SLIDE_DURATION_MS, easing = LinearEasing))
+            displayedRoute = targetRoute
+            motion = null
+        }
+    }
+
+    BackHandler(enabled = targetRoute != Route.Home) {
+        onBackCompleted()
+    }
+
+    val activeMotion = motion
+    val pageSurface = COUITheme.colorScheme.surface
+    val visibleRoutes = remember(activeMotion, displayedRoute) {
+        if (activeMotion == null) {
+            listOf(displayedRoute)
+        } else {
+            val backgroundRoute = if (activeMotion.back) activeMotion.to else activeMotion.from
+            val foregroundRoute = if (activeMotion.back) activeMotion.from else activeMotion.to
+            if (backgroundRoute == foregroundRoute) {
+                listOf(foregroundRoute)
+            } else {
+                listOf(backgroundRoute, foregroundRoute)
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(if (activeMotion != null) androidx.compose.ui.graphics.Color.Black else pageSurface)
+            .clipToBounds()
+            .onSizeChanged { size -> if (size.width > 0) width = size.width },
+    ) {
+        for (route in visibleRoutes) {
+            key(route) {
+                val isForeground = activeMotion == null ||
+                    route == (if (activeMotion.back) activeMotion.from else activeMotion.to)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(if (isForeground) 1f else 0f)
+                        .graphicsLayer {
+                            val currentMotion = activeMotion
+                            if (currentMotion == null) {
+                                translationX = 0f
+                                alpha = 1f
+                                return@graphicsLayer
+                            }
+                            val raw = progress.value.coerceIn(0f, 1f)
+                            if (isForeground) {
+                                val fgFraction = if (currentMotion.back) {
+                                    ColorOSMotion.CloseExitTranslateEasing.transform(raw)
+                                } else {
+                                    ColorOSMotion.OpenEnterTranslateEasing.transform(raw)
+                                }
+                                val shift = if (currentMotion.back) {
+                                    width.toFloat() * fgFraction
+                                } else {
+                                    width.toFloat() * (1f - fgFraction)
+                                }
+                                translationX = shift.roundToInt().toFloat()
+                                alpha = 1f
+                            } else {
+                                val bgFraction = if (currentMotion.back) {
+                                    ColorOSMotion.CloseEnterTranslateEasing.transform(raw)
+                                } else {
+                                    ColorOSMotion.OpenExitTranslateEasing.transform(raw)
+                                }
+                                val alphaFraction = ColorOSMotion.AlphaEasing.transform(raw)
+                                val shift = if (currentMotion.back) {
+                                    -width.toFloat() * ColorOSMotion.PARALLAX_RATIO * (1f - bgFraction)
+                                } else {
+                                    -width.toFloat() * ColorOSMotion.PARALLAX_RATIO * bgFraction
+                                }
+                                translationX = shift.roundToInt().toFloat()
+                                alpha = if (currentMotion.back) {
+                                    ColorOSMotion.BACK_MIN_ALPHA +
+                                        (1f - ColorOSMotion.BACK_MIN_ALPHA) * alphaFraction
+                                } else {
+                                    1f - (1f - ColorOSMotion.BACK_MIN_ALPHA) * alphaFraction
+                                }
+                            }
+                        }
+                        .background(pageSurface),
+                ) {
+                    content(route)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Đồng bộ với app chính nhưng GIỮ giao diện COUI gốc cho thẻ/nút (theo yêu cầu
+ * 2026-12-17): chỉ lấy accent (primary), nền (background — AMOLED đen tuyền) và
+ * màu lỗi từ bảng màu app chính; thẻ (card/cardBackground), ô tìm kiếm
+ * (secondaryContainer) và chữ giữ mặc định COUI để nền nút nổi rõ, dễ nhìn.
+ * Bản v1.8.2 map cả thẻ theo cardSurface của app chính làm thẻ chìm vào nền.
+ * Chủ đề sáng/tối/AMOLED và ngôn ngữ vẫn đồng bộ qua UiPrefs như trước.
+ *
+ * COUI 2.0.0 (nâng khi gộp Coogle, v1.8.5) đổi tên trường màu so với 1.1.0:
+ * không còn primaryVariant/tertiaryContainer/surfaceContainer/errorContainer;
+ * thẻ là card/cardBackground, chữ là labelPrimary/labelSecondary.
+ */
+private fun couiColors(
+    c: com.quicktoolbox.kt.guard.ui.theme.AquamorphicColors,
+    dark: Boolean,
+): Colors {
+    // AMOLED: nền đen tuyền nên nâng nhẹ độ nổi của thẻ/ô tìm kiếm so với mặc định.
+    val amoled = dark && c.background == ComposeColor.Black
+    return if (dark) darkColorScheme(
+        primary = c.primary, onPrimary = c.onPrimary,
+        background = c.background,
+        error = c.danger, onError = ComposeColor.White,
+        card = if (amoled) ComposeColor(0x24FFFFFF) else ComposeColor(0x1AFFFFFF),
+        cardBackground = if (amoled) ComposeColor(0x24FFFFFF) else ComposeColor(0x1AFFFFFF),
+        secondaryContainer = if (amoled) ComposeColor(0x2EFFFFFF) else ComposeColor(0x26FFFFFF),
+    ) else lightColorScheme(
+        primary = c.primary, onPrimary = c.onPrimary,
+        background = c.background,
+        error = c.danger, onError = ComposeColor.White,
+    )
+}

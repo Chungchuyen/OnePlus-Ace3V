@@ -1,0 +1,105 @@
+package io.github.zopulus.coogle.ui
+
+import androidx.annotation.StringRes
+import io.github.zopulus.coogle.AppUpdateInfo
+import io.github.zopulus.coogle.FeaturePolicy
+import io.github.zopulus.coogle.FeatureScopes
+import com.quicktoolbox.kt.R
+
+enum class CompanionState(@StringRes val summaryRes: Int) {
+    UNKNOWN(R.string.cg_companion_unknown),
+    MISSING(R.string.cg_companion_missing),
+    DISABLED(R.string.cg_companion_disabled),
+    UPDATE_REQUIRED(R.string.cg_companion_update_required),
+    UPDATE_AVAILABLE(R.string.cg_companion_update_available),
+    READY(R.string.cg_companion_ready),
+    MISMATCH(R.string.cg_companion_mismatch),
+    PENDING(R.string.cg_companion_pending)
+}
+
+enum class DialogKind { NONE, COMPANION, COMPANION_INFO, HEY_GOOGLE_INFO, LIVE_CAPTION_INFO, INSTALLED, RESTART, HIDE_ICON, ERROR, ROOT_REQUIRED }
+
+data class CoogleState(
+    val connected: Boolean? = null,
+    val readFailed: Boolean = false,
+    val features: Map<String, Boolean> = emptyMap(),
+    // Display in-flight values without publishing them to the persisted feature cache.
+    val pendingChanges: Map<String, Boolean> = emptyMap(),
+    val grantedScopes: Set<String>? = null,
+    val busy: Boolean = false,
+    val restarting: Boolean = false,
+    val scopePending: Boolean = false,
+    val assistant: String? = null,
+    val companion: CompanionState = CompanionState.UNKNOWN,
+    val companionChecking: Boolean = false,
+    val companionError: String = "",
+    @get:StringRes val detectorSummary: Int? = null,
+    val restartTargets: List<String> = emptyList(),
+    val iconHidden: Boolean = false,
+    val checkingUpdate: Boolean = false,
+    val availableUpdate: AppUpdateInfo? = null,
+    val dialog: DialogKind = DialogKind.NONE,
+    val dialogText: String = "",
+) {
+    private val companionReadyForFeatures: Boolean get() = companion == CompanionState.READY ||
+        companion == CompanionState.PENDING || companion == CompanionState.MISMATCH || companion == CompanionState.UPDATE_AVAILABLE
+    val controlsEnabled: Boolean get() = connected == true && !busy && !restarting
+    val canInteract: Boolean get() = controlsEnabled && !scopePending
+    fun canChangeFeature(key: String, enabled: Boolean): Boolean =
+        controlsEnabled &&
+            (!FeaturePolicy.requiresCompanion(key) || !enabled || companionReadyForFeatures)
+
+    @get:StringRes val heySummaryRes: Int get() = if (companion == CompanionState.UNKNOWN || companion == CompanionState.MISSING)
+        R.string.cg_pref_hey_google_summary_need_companion else R.string.cg_pref_hey_google_summary
+
+    @get:StringRes val autoSummaryRes: Int get() = if (companion == CompanionState.UNKNOWN || companion == CompanionState.MISSING)
+        R.string.cg_pref_android_auto_summary_need_companion else R.string.cg_pref_android_auto_summary
+
+    @get:StringRes val captionSummaryRes: Int get() = if (companion == CompanionState.UNKNOWN || companion == CompanionState.MISSING)
+        R.string.cg_pref_live_caption_summary_need_companion else R.string.cg_pref_live_caption_summary
+
+    fun missingScopesFor(key: String): List<String> =
+        if (connected == true && features[key] == true && grantedScopes != null)
+            FeatureScopes.missing(key, grantedScopes)
+        else emptyList()
+
+    val allMissingEnabledScopes: List<String> get() = buildList {
+        for (key in featureKeys) {
+            for (pkg in missingScopesFor(key)) if (pkg !in this) add(pkg)
+        }
+    }
+
+    val enabledFeatureCount: Int get() =
+        featuresPageKeys.count { features[it] == true }
+
+    val totalFeatureCount: Int get() =
+        featuresPageKeys.size
+
+    @get:StringRes val companionDialogTitleRes: Int get() = when (companion) {
+        CompanionState.UPDATE_REQUIRED, CompanionState.UPDATE_AVAILABLE -> R.string.cg_dialog_update_companion_title
+        CompanionState.READY, CompanionState.PENDING, CompanionState.MISMATCH, CompanionState.DISABLED -> R.string.cg_dialog_reinstall_companion_title
+        CompanionState.UNKNOWN, CompanionState.MISSING -> R.string.cg_dialog_install_companion_title
+    }
+
+    @get:StringRes val companionConfirmRes: Int get() = when (companion) {
+        CompanionState.UPDATE_REQUIRED, CompanionState.UPDATE_AVAILABLE -> R.string.cg_dialog_confirm_update_companion
+        CompanionState.READY, CompanionState.PENDING, CompanionState.MISMATCH, CompanionState.DISABLED -> R.string.cg_dialog_confirm_reinstall_companion
+        CompanionState.UNKNOWN, CompanionState.MISSING -> R.string.cg_dialog_confirm_install_companion
+    }
+
+    companion object {
+        private val featuresPageKeys = listOf(
+            FeaturePolicy.HEY_GOOGLE,
+            FeaturePolicy.NAVIGATION,
+            FeaturePolicy.SEARCH_BAR,
+            FeaturePolicy.LENS,
+            FeaturePolicy.ACTION_BUTTON_LENS,
+            FeaturePolicy.GALLERY_LENS,
+            FeaturePolicy.WALLET,
+            FeaturePolicy.ANDROID_AUTO,
+            FeaturePolicy.LIVE_CAPTION,
+            FeaturePolicy.QUICK_ENTRIES,
+        )
+        val featureKeys = featuresPageKeys + listOf(FeaturePolicy.GMS, FeaturePolicy.GOOGLE_ENTRY)
+    }
+}
