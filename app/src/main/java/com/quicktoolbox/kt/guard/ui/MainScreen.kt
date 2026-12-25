@@ -73,7 +73,16 @@ import com.quicktoolbox.kt.guard.data.AppLanguage
 import com.quicktoolbox.kt.guard.data.GuardPartition
 import com.quicktoolbox.kt.guard.data.MainTab
 import com.quicktoolbox.kt.guard.data.PowerAction
+import com.quicktoolbox.kt.guard.ui.components.CouiFloatingScrim
+import com.quicktoolbox.kt.guard.ui.components.CouiOverlayHost
 import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
+import com.quicktoolbox.kt.guard.ui.components.couiRecord
+import com.quicktoolbox.kt.guard.ui.components.rememberCouiBackdrop
+import io.github.suqi8.coui.kmp.basic.Card as CouiCard
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.SnackbarHost as CouiSnackbarHost
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState as CouiSnackbarHostState
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import com.quicktoolbox.kt.guard.ui.components.AquamorphicFloatingNavBar
 import com.quicktoolbox.kt.guard.ui.components.BackupScannerCard
 import com.quicktoolbox.kt.guard.ui.components.ConfirmFlashBottomSheet
@@ -100,6 +109,8 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val couiSnackbarHostState = remember { CouiSnackbarHostState() }
+    val backdrop = rememberCouiBackdrop()
 
     var showPowerSheet by remember { mutableStateOf(false) }
     var showPartitionPicker by remember { mutableStateOf(false) }
@@ -174,10 +185,11 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
         viewModel.showSnackbar(strings.copiedShaToast(label))
     }
 
-    LaunchedEffect(state.snackbarMessage) {
+    LaunchedEffect(state.snackbarMessage, colors.isCoui) {
         val msg = state.snackbarMessage
         if (!msg.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(msg)
+            if (colors.isCoui) couiSnackbarHostState.showSnackbar(msg)
+            else snackbarHostState.showSnackbar(msg)
             viewModel.clearSnackbar()
         }
     }
@@ -204,6 +216,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
         pagerTabs.getOrNull(selectedIndex + dir)?.let { viewModel.selectTab(it) }
     }
 
+    CouiOverlayHost(backdrop = backdrop) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -212,10 +225,16 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
         Scaffold(
             containerColor = colors.background,
             snackbarHost = {
-                SnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier = Modifier.padding(bottom = navBarHeightDp + 8.dp)
-                )
+                if (colors.isCoui) {
+                    Box(Modifier.padding(bottom = navBarHeightDp + 8.dp)) {
+                        CouiSnackbarHost(state = couiSnackbarHostState)
+                    }
+                } else {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier.padding(bottom = navBarHeightDp + 8.dp)
+                    )
+                }
             },
             topBar = {
                 Column(
@@ -381,7 +400,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                     (slideInHorizontally(tween(300, easing = pageEase)) { it / 4 * dir } + fadeIn(tween(200))) togetherWith
                         (slideOutHorizontally(tween(300, easing = pageEase)) { -it / 4 * dir } + fadeOut(tween(200)))
                 },
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                modifier = Modifier.fillMaxSize().padding(innerPadding).couiRecord(backdrop),
                 label = "guardTabs"
             ) { tab ->
                 if (tab == MainTab.BACKUP) {
@@ -461,7 +480,20 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                                         }
                                     )
 
-                                    Surface(
+                                    if (colors.isCoui) {
+                                        CouiCard(modifier = Modifier.fillMaxWidth()) {
+                                            CardListGroup {
+                                                item {
+                                                    SwitchPreference(
+                                                        checked = state.autoArbDetection,
+                                                        onCheckedChange = { viewModel.setAutoArbDetection(it) },
+                                                        title = if (state.language == AppLanguage.VI) "Tự động kiểm tra ARB" else "Auto ARB Detection",
+                                                        summary = if (state.language == AppLanguage.VI) "Quét gói OTA: đọc xbl_config so ARB với máy. Flash abl/xbl luôn chặn hạ ARB" else "On OTA scan: compare package ARB with device. abl/xbl downgrade is always blocked",
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else Surface(
                                         shape = RoundedCornerShape(colors.cardRadius),
                                         color = colors.cardSurface,
                                         border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder),
@@ -539,11 +571,14 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
             }
         }
 
+        // Fade đáy COUI dưới thanh tab nổi kính (Skill core rule 9).
+        CouiFloatingScrim(Modifier.align(Alignment.BottomCenter))
         // Floating animated pill navigation bar (OTA-Pulse spring physics + ColorOS 17 Aquamorphic)
         AquamorphicFloatingNavBar(
             items = navItems,
             selectedTab = state.selectedTab,
             onSelectTab = { tab -> viewModel.selectTab(tab) },
+            backdrop = backdrop,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .onGloballyPositioned { coords ->
@@ -607,5 +642,6 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
             onCopyLog = { msg -> viewModel.showSnackbar(msg) },
             onRebootNow = { viewModel.executePowerAction(PowerAction.REBOOT) }
         )
+    }
     }
 }
