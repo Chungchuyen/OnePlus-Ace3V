@@ -163,11 +163,11 @@ public class HideApplistModule extends io.github.libxposed.api.XposedModule {
             }
 
             Object result = p.getResult();
-            List<?> list = extractList(result);
-            if (list == null || list.isEmpty()) return;
-            List<Object> kept = new ArrayList<>(list.size());
+            List<?> resultList = extractList(result);
+            if (resultList == null || resultList.isEmpty()) return;
+            List<Object> kept = new ArrayList<>(resultList.size());
             boolean changed = false;
-            for (Object item : list) {
+            for (Object item : resultList) {
                 String pkg = packageOf(item);
                 if (pkg != null && shouldHide(pkg, caller, isSystemPackage(item), white, list)) {
                     changed = true;
