@@ -14,11 +14,11 @@ android {
         applicationId = "com.oneplus.ace3v"
         minSdk = 31             // OnePlus Guard cần Android 12+
         targetSdk = 34
-        versionCode = 37          // = versionCode trong assets/scripts/module.prop
-        versionName = "1.3.6"     // = version trong assets/scripts/module.prop (bỏ chữ v)
+        versionCode = 38          // = versionCode trong assets/scripts/module.prop
+        versionName = "1.3.7"     // = version trong assets/scripts/module.prop (bỏ chữ v)
         // Coogle gộp trong app: phiên bản upstream + revision module phụ trợ
         // (companionRevision trong version.properties của zopulus/coogle).
-        buildConfigField("String", "COOGLE_VERSION", "\"1.6.0\"")
+        buildConfigField("String", "COOGLE_VERSION", ""1.6.0"")
         buildConfigField("int", "COMPANION_REVISION", "13")
         // Máy ColorOS đều arm64: chỉ đóng gói libdexkit.so arm64-v8a,
         // bỏ armeabi-v7a/x86/x86_64 (~0,8 MB) khỏi APK.
