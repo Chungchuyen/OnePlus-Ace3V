@@ -9,6 +9,7 @@ import com.kooritea.fcmfix.xposed.OplusGoogleServiceFix;
 import com.kooritea.fcmfix.xposed.OplusProxyFix;
 import com.kooritea.fcmfix.xposed.OplusStartupFix;
 import com.kooritea.fcmfix.xposed.OplusDeviceIdleFix;
+import com.kooritea.fcmfix.xposed.WifiHeartbeatFix;
 import com.kooritea.fcmfix.xposed.XposedModule;
 
 import io.github.libxposed.api.XposedModuleInterface;
@@ -49,6 +50,9 @@ public class XposedMain extends io.github.libxposed.api.XposedModule {
 
         XposedBridge.log("[fcmfix] start hook com.android.server.OplusDeviceIdleHelper");
         installGroup("OplusDeviceIdleFix", () -> new OplusDeviceIdleFix(classLoader));
+
+        XposedBridge.log("[fcmfix] start hook adaptive Wi-Fi heartbeat (opt-in, default off)");
+        installGroup("WifiHeartbeatFix", () -> new WifiHeartbeatFix(classLoader));
     }
 
     /** One hook group failing to construct must not prevent the remaining groups. */
