@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.blur.BlendColorEntry
@@ -27,8 +28,10 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
  *
  * Kỹ thuật của Coogle (chép đúng cơ chế, không tự chế — xem
  * io.github.zopulus.coogle.ui.CouiBlur.kt và CoogleScreen.kt):
- *  1. `rememberLayerBackdrop` ghi lại nội dung trang (onDraw: vẽ nền trang
- *     rồi drawContent) — cùng một backdrop cho cả hai nhánh.
+ *  1. `rememberLayerBackdrop(backgroundColor = ...)` ghi lại nội dung
+ *     trang trên nền trang (COUI 2.3: tham số backgroundColor sơn nền
+ *     trong bản ghi, ghi nội dung một lần; onDraw tự chế ghi hai lần nên
+ *     không dùng nữa) — cùng một backdrop cho cả hai nhánh.
  *  2. Nội dung trang bọc `Modifier.layerBackdrop(backdrop)` để ghi vào lớp
  *     đó, và nội dung TRÀN xuống dưới thanh tab (như Coogle: pager
  *     fillMaxSize, mỗi tab tự chừa bottomBarPadding) — nếu nội dung dừng
@@ -44,11 +47,10 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
  *     `textureBlur` như IosGlass.kt ở v1.1.6 (build #33 đã pass) + tint
  *     navSurface 0.55 + viền 0.5dp, containerColor trong suốt.
  *
- * Mọi tên API đều lấy từ source 2.0.0 của thư viện (coui-blur-android 2.0.0
- * đã có sẵn trong app) hoặc từ code Coogle trong chính repo này — KHÔNG lấy
- * theo tài liệu online bản mới hơn (bài học v1.1.6: rememberLayerBackdrop
- * KHÔNG có tham số backgroundColor; RectangleShape nằm ở
- * androidx.compose.ui.graphics, không phải foundation.shape).
+ * Tên API theo Skill COUI 2.3.0 chính thức (references/scaffold.md) và
+ * code Coogle trong repo. Shell app chính nhánh COUI dùng
+ * ui/CouiBlur.kt:rememberPageBackdrop + provider blur; hàm ở file này
+ * giữ cho nhánh M3 (textureBlur) và nơi gọi cũ.
  * Cần RuntimeShader (API 33+) — máy đích Ace 3V chạy Android 17 / API 37
  * nên có blur; máy API 31-32 tự rơi về nền đặc như v1.1.5, không crash.
  * Chỉ blur thanh tab, không blur thẻ nội dung, không chồng kính lên kính.
@@ -69,9 +71,9 @@ fun rememberMainTabBackdrop(): LayerBackdrop? {
     } else {
         AquamorphicTheme.colors.background
     }
-    // coui-blur 2.0.0: rememberLayerBackdrop KHÔNG có tham số backgroundColor;
-    // vẽ nền bằng onDraw như Coogle (rememberPageBackdrop) và như hotfix 1.1.6.
-    return rememberLayerBackdrop(onDraw = { drawRect(color = background); drawContent() })
+    // COUI 2.3.0: backgroundColor sơn nền trang trong bản ghi, nội dung
+    // chỉ ghi một lần (onDraw tự chế ở bản cũ ghi hai lần).
+    return rememberLayerBackdrop(backgroundColor = background)
 }
 
 /** Màu pha lên nền đã mờ (như IosGlass.kt v1.1.6): sáng pha trắng, tối pha đen. */
@@ -100,9 +102,10 @@ fun Modifier.mainTabBarGlass(
     blurRadius: Float = 20f
 ): Modifier {
     val colors = AquamorphicTheme.colors
-    // AquamorphicColors không có cờ isDark; textPrimary là trắng tinh ở mọi
-    // nhánh tối (Dark/AMOLED, M3/COUI) và đen tinh ở nhánh sáng (Theme.kt).
-    val darkTheme = colors.textPrimary == Color.White
+    // AquamorphicColors không có cờ isDark và textPrimary tối không phải
+    // trắng tinh (#ECECF0/#E2E2E9) nên đoán tối bằng độ sáng chữ: chữ sáng
+    // trên nền tối, chữ tối trên nền sáng.
+    val darkTheme = colors.textPrimary.luminance() > 0.5f
     return if (backdrop != null) {
         Modifier
             .textureBlur(

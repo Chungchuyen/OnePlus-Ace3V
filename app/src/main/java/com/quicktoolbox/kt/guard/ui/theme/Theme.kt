@@ -14,10 +14,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.ColorSchemeMode
+import io.github.suqi8.coui.kmp.theme.Colors
+import io.github.suqi8.coui.kmp.theme.DarkStyle
 import io.github.suqi8.coui.kmp.theme.ThemeController
 import io.github.suqi8.coui.kmp.theme.darkColorScheme as couiDarkColorScheme
-import io.github.suqi8.coui.kmp.theme.lightColorScheme as couiLightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -27,10 +29,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Bảng màu + hình dạng của Guard, dựng từ CÙNG bộ biến với app chính (style.css):
- * chủ đề (sáng/tối/AMOLED) × kiểu giao diện (m3/coui; giá trị cũ "apple" coi như coui) × màu accent người dùng chọn.
- * Không còn màu xanh cố định: accent rỗng thì dùng màu mặc định của kiểu giao diện,
- * accent có giá trị thì trộn màu đúng công thức color-mix trong style.css.
+ * Bảng màu + hình dạng dùng chung app chính/Guard/Fluid/FCMfix.
+ *
+ * Kiểu COUI (v1.3.9, COUI 2.3.0): màu/chữ lấy từ token thư viện
+ * (COUITheme.colorScheme/textStyles + COUITheme.fontFamily) qua
+ * [couiThemeController] + [aquaFromCoui], không còn bảng hex tự chế ở tầng
+ * theme này. Kiểu M3 giữ nguyên bảng màu cũ ([buildColors]) và AMOLED M3
+ * giữ đen tuyền như cũ. [buildColors] nhánh COUI chỉ còn là đường dự phòng
+ * cho nơi chưa chuyển sang controller dùng chung (ColorTweaks map màu).
  */
 @Immutable
 data class AquamorphicColors(
@@ -180,11 +186,12 @@ internal fun buildColors(darkTheme: Boolean, amoledDark: Boolean, style: String,
         textSecondary = textSecondary,
         terminalBg = if (darkTheme) hex(0xFF0C0D10) else hex(0xFF14161A),
         isCoui = coui,
-        // --r: M3 24px, COUI 28px; ô trong: 16/14px; sheet: 28/24px; thẻ cách nhau 12/14px.
-        cardRadius = if (coui) 28.dp else 24.dp,
+        // Bo thẻ COUI 17 là 24dp (mặc định Card của thư viện), nhịp thẻ
+        // 16dp; M3 giữ nguyên bo 24dp/nhịp 12dp như cũ.
+        cardRadius = 24.dp,
         innerRadius = if (coui) 14.dp else 16.dp,
         sheetRadius = if (coui) 24.dp else 28.dp,
-        cardSpacing = if (coui) 14.dp else 12.dp
+        cardSpacing = if (coui) 16.dp else 12.dp
     )
 }
 
@@ -218,16 +225,152 @@ private fun qtTypography(): Typography {
     )
 }
 
+/**
+ * Kiểu tối COUI từ lựa chọn đã lưu (UiPrefs dark_style):
+ * "enhanced" Tăng cường / "medium" Trung bình / "gentle" Nhẹ ghim cứng,
+ * còn lại (mặc định "system") trả null = theo kiểu tối hệ thống ColorOS
+ * nơi đọc được, không đọc được thì thư viện tự dùng Enhanced.
+ * theme=amoled luôn ép Enhanced để nền tối ở L* 0 (đen tuyền).
+ * Helper dùng chung cho Coogle/FCMfix/ColorTweaks ở các lát sau.
+ */
+fun couiDarkStyle(darkStyleChoice: String, amoledDark: Boolean): DarkStyle? = when {
+    amoledDark -> DarkStyle.Enhanced
+    darkStyleChoice == "enhanced" -> DarkStyle.Enhanced
+    darkStyleChoice == "medium" -> DarkStyle.Medium
+    darkStyleChoice == "gentle" -> DarkStyle.Gentle
+    else -> null
+}
+
+/**
+ * Chế độ màu COUI từ chủ đề đã lưu: auto -> MonetSystem, light ->
+ * MonetLight, dark/amoled -> MonetDark. [themeMode] null (nơi gọi cũ chỉ
+ * có cờ sáng/tối đã giải quyết) thì suy từ [darkTheme]/[amoledDark].
+ */
+fun couiColorSchemeMode(
+    themeMode: String?,
+    darkTheme: Boolean,
+    amoledDark: Boolean
+): ColorSchemeMode = when (themeMode) {
+    "light" -> ColorSchemeMode.MonetLight
+    "dark", "amoled" -> ColorSchemeMode.MonetDark
+    "auto" -> ColorSchemeMode.MonetSystem
+    else -> if (darkTheme || amoledDark) ColorSchemeMode.MonetDark
+    else ColorSchemeMode.MonetLight
+}
+
+/**
+ * ThemeController COUI 2.3.0 đúng Skill coui-app, dùng chung mọi module:
+ * - accent rỗng: Monet* với keyColor null = màu động theo hình nền hệ
+ *   thống; accent có giá trị: cùng Monet* với keyColor = accent làm hạt
+ *   giống sinh bảng màu (keyColor chỉ có tác dụng ở chế độ Monet nên
+ *   không dùng System/Light/Dark trần, tránh mất màu accent người chọn).
+ * - darkStyle theo [couiDarkStyle] (null = theo hệ thống).
+ * - AMOLED: DarkStyle.Enhanced + nền đen tuyền thật. Pitfall của Skill là
+ *   sơn Color.Black cho nền tối thường (làm mất kiểu tối hệ thống); ở đây
+ *   đen chỉ áp khi người dùng chọn riêng theme=amoled, còn theme=dark/
+ *   auto vẫn để backgroundWithCard của thư viện nâng theo kiểu tối.
+ *   darkColors đen cũng giữ primary theo accent (hoặc xanh COUI mặc định)
+ *   phòng khi thư viện lấy darkColors làm nền cho MonetDark.
+ */
+fun couiThemeController(
+    themeMode: String?,
+    darkTheme: Boolean,
+    amoledDark: Boolean,
+    accent: String,
+    darkStyleChoice: String = "system"
+): ThemeController {
+    val mode = couiColorSchemeMode(themeMode, darkTheme, amoledDark)
+    val keyColor = parseAccent(accent)
+    val darkStyle = couiDarkStyle(darkStyleChoice, amoledDark)
+    return if (amoledDark) {
+        ThemeController(
+            colorSchemeMode = mode,
+            darkColors = couiDarkColorScheme(
+                primary = keyColor ?: Color(0xFF1A8CFF),
+                background = Color.Black,
+                backgroundWithCard = Color.Black,
+                card = Color(0x1AFFFFFF),
+                cardBackground = Color(0x1AFFFFFF),
+                secondaryContainer = Color(0x26FFFFFF)
+            ),
+            keyColor = keyColor,
+            darkStyle = darkStyle
+        )
+    } else {
+        ThemeController(
+            colorSchemeMode = mode,
+            keyColor = keyColor,
+            darkStyle = darkStyle
+        )
+    }
+}
+
+/**
+ * Bảng Aquamorphic suy từ token COUI đang áp (gồm màu động Monet + kiểu
+ * tối), để ruột tự chế/M3 trong nhánh COUI đi cùng tông với component gốc.
+ * Thẻ/nền phụ là token mờ nên composite lên nền trang thành màu đặc cho
+ * các Surface tự chế; warning/terminal không có token COUI tương ứng nên
+ * giữ màu ngữ nghĩa cũ. AMOLED ép nền/nav đen tuyền thật.
+ */
+private fun aquaFromCoui(scheme: Colors, amoledDark: Boolean): AquamorphicColors {
+    val background = if (amoledDark) Color.Black else scheme.backgroundWithCard
+    return AquamorphicColors(
+        background = background,
+        cardSurface = scheme.cardBackground.compositeOver(background),
+        secondarySurface = scheme.container8.compositeOver(background),
+        cardBorder = scheme.divider,
+        primary = scheme.primary,
+        onPrimary = scheme.onPrimary,
+        primaryContainer = scheme.secondary,
+        onPrimaryContainer = scheme.primaryText,
+        navSurface = if (amoledDark) Color.Black else scheme.bottomBar,
+        highlightBorder = scheme.primary.copy(alpha = if (scheme.isDark) 0.45f else 0.35f),
+        success = scheme.success,
+        warning = if (scheme.isDark) hex(0xFFFFB454) else hex(0xFFC26A00),
+        danger = scheme.error,
+        textPrimary = scheme.labelPrimary,
+        textSecondary = scheme.labelSecondary,
+        terminalBg = if (scheme.isDark) hex(0xFF0C0D10) else hex(0xFF14161A),
+        isCoui = true,
+        cardRadius = 24.dp,
+        innerRadius = 14.dp,
+        sheetRadius = 24.dp,
+        cardSpacing = 16.dp
+    )
+}
+
+/** Bỏ màu baked trong text style COUI để MaterialTheme/LocalContentColor quyết định. */
+private fun TextStyle.withoutColor(): TextStyle = copy(color = Color.Unspecified)
+
+/**
+ * Typography Material suy từ COUITheme.textStyles (đã mang fontFamily hệ
+ * thống ColorOS), chỉ dùng trong nhánh COUI. Nhánh M3 giữ qtTypography cũ.
+ */
 @Composable
-fun OneplusGuardTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    amoledDark: Boolean = false,
-    uiStyle: String = "m3",
-    accent: String = "",
+private fun couiTypography(): Typography {
+    val t = COUITheme.textStyles
+    return Typography(
+        headlineMedium = t.displayXS.withoutColor(),
+        titleLarge = t.headlineM.withoutColor(),
+        titleMedium = t.headlineXS.withoutColor(),
+        titleSmall = t.buttonM.withoutColor(),
+        bodyLarge = t.bodyXL.withoutColor(),
+        bodyMedium = t.bodyL.withoutColor(),
+        bodySmall = t.bodyS.withoutColor(),
+        labelLarge = t.buttonM.withoutColor(),
+        labelMedium = t.buttonS.withoutColor(),
+        labelSmall = t.description.withoutColor()
+    )
+}
+
+/** MaterialTheme + LocalAquamorphicColors từ một bảng màu đã giải quyết. */
+@Composable
+private fun GuardMaterialTheme(
+    aquaColors: AquamorphicColors,
+    darkTheme: Boolean,
+    typography: Typography,
     content: @Composable () -> Unit
 ) {
-    val aquaColors = buildColors(darkTheme, amoledDark, uiStyle, accent)
-
     val materialScheme = if (darkTheme) {
         darkColorScheme(
             primary = aquaColors.primary,
@@ -242,7 +385,6 @@ fun OneplusGuardTheme(
             onSurfaceVariant = aquaColors.textSecondary,
             error = aquaColors.danger,
             outline = aquaColors.cardBorder,
-            // Các vai trò còn lại (FCMfix dùng nhiều): suy từ cùng bảng màu app chính.
             secondary = aquaColors.textSecondary,
             onSecondary = aquaColors.background,
             secondaryContainer = aquaColors.secondarySurface,
@@ -280,7 +422,6 @@ fun OneplusGuardTheme(
             onSurfaceVariant = aquaColors.textSecondary,
             error = aquaColors.danger,
             outline = aquaColors.cardBorder,
-            // Các vai trò còn lại (FCMfix dùng nhiều): suy từ cùng bảng màu app chính.
             secondary = aquaColors.textSecondary,
             onSecondary = aquaColors.background,
             secondaryContainer = aquaColors.secondarySurface,
@@ -305,7 +446,6 @@ fun OneplusGuardTheme(
             surfaceContainerHighest = aquaColors.secondarySurface
         )
     }
-
     val shapes = Shapes(
         extraSmall = RoundedCornerShape(8.dp),
         small = RoundedCornerShape(aquaColors.innerRadius),
@@ -313,35 +453,55 @@ fun OneplusGuardTheme(
         large = RoundedCornerShape(aquaColors.cardRadius),
         extraLarge = RoundedCornerShape(aquaColors.sheetRadius)
     )
-
     CompositionLocalProvider(LocalAquamorphicColors provides aquaColors) {
         MaterialTheme(
             colorScheme = materialScheme,
-            typography = qtTypography(),
-            shapes = shapes
-        ) {
-            if (aquaColors.isCoui) {
-                // Kiểu COUI dùng component COUI gốc như module Coogle (thẻ, thanh
-                // tab nổi, switch...), không chỉ đổi màu Material. Bảng màu map
-                // đúng công thức CoogleTheme: accent dùng chung, AMOLED đen tuyền.
-                val amoled = darkTheme && amoledDark
-                val controller = remember(darkTheme, amoled, aquaColors.primary) {
-                    ThemeController(
-                        colorSchemeMode = if (darkTheme) ColorSchemeMode.Dark else ColorSchemeMode.Light,
-                        lightColors = couiLightColorScheme(primary = aquaColors.primary),
-                        darkColors = couiDarkColorScheme(
-                            primary = aquaColors.primary,
-                            background = if (amoled) Color.Black else Color(0xFF0F1012),
-                            card = if (amoled) Color(0x24FFFFFF) else Color(0x1AFFFFFF),
-                            cardBackground = if (amoled) Color(0x24FFFFFF) else Color(0x1AFFFFFF),
-                            secondaryContainer = if (amoled) Color(0x2EFFFFFF) else Color(0x26FFFFFF)
-                        )
-                    )
-                }
-                COUITheme(controller, content = content)
-            } else {
-                content()
-            }
+            typography = typography,
+            shapes = shapes,
+            content = content
+        )
+    }
+}
+
+/**
+ * Theme dùng chung. [themeMode] là giá trị UiPrefs theme (auto/light/
+ * dark/amoled) khi nơi gọi có; nơi gọi cũ chỉ truyền [darkTheme] đã giải
+ * quyết vẫn chạy như trước. [darkStyleChoice] là UiPrefs dark_style.
+ * Nhánh COUI bọc COUITheme ngoài cùng rồi suy Aquamorphic/Material từ
+ * token đang áp; nhánh M3 không có COUITheme và giữ nguyên bảng màu cũ.
+ */
+@Composable
+fun OneplusGuardTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    amoledDark: Boolean = false,
+    uiStyle: String = "coui",
+    accent: String = "",
+    themeMode: String? = null,
+    darkStyleChoice: String = "system",
+    content: @Composable () -> Unit
+) {
+    val isCoui = uiStyle == "coui" || uiStyle == "apple"
+    if (isCoui) {
+        // ThemeController bất biến: dựng lại khi chủ đề/accent/kiểu tối đổi.
+        val controller = remember(themeMode, darkTheme, amoledDark, accent, darkStyleChoice) {
+            couiThemeController(themeMode, darkTheme, amoledDark, accent, darkStyleChoice)
         }
+        COUITheme(controller = controller) {
+            val scheme = COUITheme.colorScheme
+            val aquaColors = remember(scheme, amoledDark) { aquaFromCoui(scheme, amoledDark) }
+            GuardMaterialTheme(
+                aquaColors = aquaColors,
+                darkTheme = scheme.isDark,
+                typography = couiTypography(),
+                content = content
+            )
+        }
+    } else {
+        GuardMaterialTheme(
+            aquaColors = buildColors(darkTheme, amoledDark, uiStyle, accent),
+            darkTheme = darkTheme,
+            typography = qtTypography(),
+            content = content
+        )
     }
 }
