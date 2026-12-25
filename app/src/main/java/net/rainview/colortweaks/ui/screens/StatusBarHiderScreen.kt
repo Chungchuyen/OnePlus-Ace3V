@@ -1,0 +1,172 @@
+package net.rainview.colortweaks.ui.screens
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.quicktoolbox.kt.R
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.SmallTitle
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import kotlinx.coroutines.launch
+import net.rainview.colortweaks.config.XposedBridgeState
+import net.rainview.colortweaks.ui.CouiPage
+
+/**
+ * Mục "Ẩn thanh trạng thái" trong ColorTweaks: chọn app để ẩn thanh trạng
+ * thái (giảm lưu ảnh OLED), tùy chọn ẩn thanh điều hướng và tràn viền.
+ * Giao diện COUI đồng bộ, tiếng Việt. App đã chọn cần tick thêm phạm vi
+ * LSPosed cho module rồi buộc dừng/mở lại app đó.
+ */
+@Composable
+fun StatusBarHiderScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val prefs = XposedBridgeState.remotePrefs
+    val unavailableMsg = stringResource(R.string.ct_prefs_unavailable)
+
+    var master by remember { mutableStateOf(prefs?.getBoolean("sb_enabled", false) ?: false) }
+    var hideNav by remember { mutableStateOf(prefs?.getBoolean("sb_hide_nav", false) ?: false) }
+    var edge by remember { mutableStateOf(prefs?.getBoolean("sb_edge", false) ?: false) }
+    var delay by remember { mutableStateOf(prefs?.getInt("sb_delay", 3) ?: 3) }
+    var selected by remember {
+        mutableStateOf(
+            (prefs?.getString("sb_apps", "") ?: "")
+                .split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet(),
+        )
+    }
+
+    var query by remember { mutableStateOf("") }
+    var showSystem by remember { mutableStateOf(false) }
+    val apps = remember(showSystem) { loadPickedApps(context, showSystem) }
+    val visibleApps = filterPickedApps(apps, query, selected)
+
+    fun saveBool(key: String, value: Boolean, assign: (Boolean) -> Unit) {
+        val current = XposedBridgeState.remotePrefs
+        if (current == null) {
+            scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+            return
+        }
+        current.edit().putBoolean(key, value).apply()
+        assign(value)
+    }
+
+    CouiPage(
+        title = "Ẩn thanh trạng thái",
+        modifier = modifier,
+        onBack = onBack,
+        snackbarHostState = snackbarHostState,
+    ) {
+        item(key = "sb_master") {
+            Card(
+                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            ) {
+                SwitchPreference(
+                    title = "Bật ẩn thanh trạng thái",
+                    summary = "Ẩn ở các app đã chọn bên dưới; vuốt mép trên để hiện tạm. " +
+                        "Tắt hoặc bỏ chọn app: thanh trạng thái khôi phục khi quay lại app đó " +
+                        "(nếu chưa, buộc dừng rồi mở lại app).",
+                    checked = master,
+                    onCheckedChange = { saveBool("sb_enabled", it) { v -> master = v } },
+                )
+                SwitchPreference(
+                    title = "Ẩn luôn thanh điều hướng",
+                    summary = "Vuốt mép dưới để hiện tạm",
+                    checked = hideNav,
+                    onCheckedChange = { saveBool("sb_hide_nav", it) { v -> hideNav = v } },
+                )
+                SwitchPreference(
+                    title = "Tràn viền qua camera",
+                    summary = "Nội dung app tràn vào vùng camera đục lỗ",
+                    checked = edge,
+                    onCheckedChange = { saveBool("sb_edge", it) { v -> edge = v } },
+                )
+                ArrowPreference(
+                    title = "Tự ẩn lại sau",
+                    summary = "$delay giây",
+                    onClick = {
+                        val next = when (delay) { 3 -> 5; 5 -> 10; 10 -> 1; else -> 3 }
+                        val current = XposedBridgeState.remotePrefs
+                        if (current == null) {
+                            scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                        } else {
+                            current.edit().putInt("sb_delay", next).apply()
+                            delay = next
+                        }
+                    },
+                )
+            }
+        }
+        item(key = "sb_apps_title") { SmallTitle(text = "CHỌN ỨNG DỤNG") }
+        item(key = "sb_search") {
+            AppSearchCard(
+                query = query,
+                onQueryChange = { query = it },
+                showSystem = showSystem,
+                onShowSystemChange = { showSystem = it },
+            )
+        }
+        item(key = "sb_apps") {
+            Card(
+                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            ) {
+                if (visibleApps.isEmpty()) {
+                    BasicComponent(
+                        title = "Không tìm thấy ứng dụng",
+                        summary = "Thử từ khoá khác hoặc bật Hiện ứng dụng hệ thống",
+                    )
+                }
+                visibleApps.forEach { (label, pkg, _) ->
+                    val scopes = XposedBridgeState.activeScopes
+                    val missingScope = pkg in selected && scopes != null && pkg !in scopes
+                    SwitchPreference(
+                        title = label,
+                        summary = if (missingScope) {
+                            "$pkg · CHƯA tick phạm vi LSPosed"
+                        } else {
+                            pkg
+                        },
+                        checked = pkg in selected,
+                        onCheckedChange = { on ->
+                            val current = XposedBridgeState.remotePrefs
+                            if (current == null) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(unavailableMsg)
+                                }
+                            } else {
+                                val next = if (on) selected + pkg else selected - pkg
+                                current.edit()
+                                    .putString("sb_apps", next.joinToString(","))
+                                    .apply()
+                                selected = next
+                                if (on) {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            "Đang gửi yêu cầu LSPosed thêm phạm vi cho $label…",
+                                        )
+                                    }
+                                    XposedBridgeState.requestScope(pkg) { _, message ->
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(message)
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
