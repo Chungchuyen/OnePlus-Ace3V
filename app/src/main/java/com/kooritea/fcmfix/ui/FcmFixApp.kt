@@ -7,6 +7,7 @@ import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.GridView
 import io.github.suqi8.coui.kmp.icon.extended.Info
+import io.github.suqi8.coui.kmp.icon.extended.Refresh
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -93,7 +94,7 @@ import com.kooritea.fcmfix.ui.model.StatusReport
 import kotlinx.coroutines.launch
 import java.io.File
 
-enum class Tab { STATUS, APPS }
+enum class Tab { STATUS, APPS, TIMELINE }
 
 /** Everything the screens show: from MainViewModel, or built by hand in screenshot tests. */
 data class AppUiState(
@@ -272,7 +273,7 @@ private fun shareReport(context: Context, report: File) {
     context.startActivity(Intent.createChooser(send, context.getString(R.string.share_report)))
 }
 
-/** The two tabs and the settings page; the start arguments let screenshot tests open any of them. */
+/** The three tabs and the settings page; the start arguments let screenshot tests open any of them. */
 @Composable
 fun FcmFixScreen(
     state: AppUiState,
@@ -356,6 +357,13 @@ fun FcmFixScreen(
                     label = { Text(stringResource(R.string.tab_apps)) },
                     colors = itemColors,
                 )
+                NavigationBarItem(
+                    selected = tab == Tab.TIMELINE,
+                    onClick = { tab = Tab.TIMELINE },
+                    icon = { Icon(painterResource(R.drawable.ic_nav_timeline), contentDescription = null) },
+                    label = { Text(stringResource(R.string.tab_timeline)) },
+                    colors = itemColors,
+                )
             }
             }
             if (aqua.isCoui) {
@@ -363,7 +371,8 @@ fun FcmFixScreen(
                 CouiFloatingTabBar(
                     items = listOf(
                         CouiTabItem(stringResource(R.string.tab_status), COUIIcons.Info),
-                        CouiTabItem(stringResource(R.string.tab_apps), COUIIcons.GridView)
+                        CouiTabItem(stringResource(R.string.tab_apps), COUIIcons.GridView),
+                        CouiTabItem(stringResource(R.string.tab_timeline), COUIIcons.Refresh)
                     ),
                     selectedIndex = tab.ordinal,
                     onSelect = { tab = Tab.entries[it] }
@@ -380,6 +389,7 @@ fun FcmFixScreen(
         when (tab) {
             Tab.STATUS -> StatusTab(state, actions, nav, modifier)
             Tab.APPS -> AppsTab(state, actions, nav, modifier)
+            Tab.TIMELINE -> TimelineTab(state, actions, nav, modifier)
         }
     }
 
