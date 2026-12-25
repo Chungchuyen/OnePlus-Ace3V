@@ -39,8 +39,9 @@ One APK contains the main app plus these modules:
   (no DNS/VPN change, so carrier zero-rating for specific apps is kept).
 - **Hide My Applist** — hides chosen apps from target apps (e.g. banking
   apps cannot see root/LSPosed apps). Built in: pick target apps under
-  Premium, blacklist mode hides chosen apps, whitelist mode lets targets
-  see only allowed apps (plus themselves and essential system apps). No
+  Premium; each target app has its own mode and app list — blacklist
+  hides chosen apps, whitelist lets that target see only allowed apps
+  (plus itself and essential system apps). No
   extra module or manager app. Requires the
   LSPosed `system` scope. Nothing is hidden by default.
 - **Coogle** — Google Lens / Circle to Search / Gemini gesture
