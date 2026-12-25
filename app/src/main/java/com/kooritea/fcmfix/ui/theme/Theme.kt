@@ -4,7 +4,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import com.kooritea.fcmfix.util.SelfCheck.EventKind
 import com.kooritea.fcmfix.util.SelfCheck.Level
@@ -32,11 +34,18 @@ fun FcmFixTheme(
     accent: String = "",
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
+    // Kiểu tối COUI theo lựa chọn chung UiPrefs dark_style (lát A); đọc lại
+    // khi chủ đề/kiểu/accent đổi (màn chính đổi rồi quay lại FCMfix).
+    val darkStyleChoice = remember(darkTheme, amoledDark, uiStyle, accent) {
+        com.quicktoolbox.kt.UiPrefs.darkStyle(context)
+    }
     OneplusGuardTheme(
         darkTheme = darkTheme,
         amoledDark = amoledDark,
         uiStyle = uiStyle,
-        accent = accent
+        accent = accent,
+        darkStyleChoice = darkStyleChoice
     ) {
         val colors = AquamorphicTheme.colors
         CompositionLocalProvider(
