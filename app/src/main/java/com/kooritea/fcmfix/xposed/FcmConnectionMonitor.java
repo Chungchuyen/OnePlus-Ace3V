@@ -56,7 +56,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * cause a reconnect storm. No force-stop: GMS keeps its alarms and registration.
  */
 final class FcmConnectionMonitor {
-    private static final long SAMPLE_INTERVAL_MS = 60_000;
+    /** 20s while connected: sock_diag is cheap and the uptime Handler never wakes a sleeping CPU. */
+    private static final long SAMPLE_INTERVAL_MS = 20_000;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss");
     /** A reconnect after a longer unsampled gap (CPU asleep) also says when the old socket was last seen. */
     private static final long QUICK_RECONNECT_MS = 150_000;
@@ -66,16 +67,19 @@ final class FcmConnectionMonitor {
     private static final long MTALK_RESOLVE_INTERVAL_MS = 10 * 60_000;
     /** Faster sampling only while disconnected, so recovery is noticed (and retried) promptly. */
     private static final long DOWN_SAMPLE_INTERVAL_MS = 15_000;
-    /** Consecutive down samples before the first auto-reconnect request. */
-    private static final int DOWN_CONFIRM_SAMPLES = 2;
+    /** First down sample nudges immediately; stall/connecting/unknown-fallback keep their confirms. */
+    private static final int DOWN_CONFIRM_SAMPLES = 1;
+    /** Minimum gap between nudges, including wake-triggered ones, so screen toggles cannot spam GMS. */
+    private static final long MIN_RECONNECT_GAP_MS = 60_000;
     /** Grace after monitor start (boot) for GMS to connect on its own first. */
     private static final long BOOT_GRACE_MS = 90_000;
     /** A 443 socket to an unknown address may already be MCS; wait longer before nudging GMS. */
     private static final long UNKNOWN_FALLBACK_CONFIRM_MS = 5 * 60_000;
     /** Stalled socket must stay stalled this long before a reconnect request. */
     private static final long STALL_CONFIRM_MS = 120_000;
-    /** Backoff between auto-reconnect requests: 1, 2, 4, 8, then capped at 15 minutes. */
-    private static final long RECONNECT_BASE_MS = 60_000;
+    /** Awake retries are dense (30s, 1m, 2m, then 5m); asleep retries stay sparse to save battery. */
+    private static final long[] RECONNECT_BACKOFF_AWAKE_MS = {30_000, 60_000, 120_000, 300_000};
+    private static final long[] RECONNECT_BACKOFF_ASLEEP_MS = {120_000, 300_000, 600_000, 900_000};
     private static final long RECONNECT_MAX_MS = 15 * 60_000;
     /** Action of the one-shot retry alarm; its receiver just takes a fresh sample. */
     private static final String RETRY_ACTION = "com.kooritea.fcmfix.FCM_RETRY";
@@ -109,6 +113,13 @@ final class FcmConnectionMonitor {
     private static int downSamples;
     private static int reconnectAttempts;
     private static long nextReconnectAt;
+    private static long lastReconnectAt;
+    private static volatile boolean screenOn = true;
+    private static volatile boolean deviceIdle;
+    private static volatile boolean defaultValidated;
+    /** Wake event (screen on / Doze exit / unlock / network change) asks for one immediate retry. */
+    private static volatile boolean wakeRetryPending;
+    private static volatile String wakeRetryTrigger = "";
     /** Master switch (ConfigSnapshot.ENABLED); default on until first config load. */
     private static volatile boolean enabled = true;
     /** Wall time the pending idle-retry alarm is armed for; 0 = none. */
@@ -136,16 +147,26 @@ final class FcmConnectionMonitor {
         filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_SCREEN_OFF);
         filter.addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
         context.registerReceiver(new BroadcastReceiver() {
             @Override
             public void onReceive(Context receiverContext, Intent intent) {
                 String action = intent.getAction();
-                if (Intent.ACTION_SCREEN_ON.equals(action)) event(SelfCheck.EVENT_SCREEN_ON);
-                else if (Intent.ACTION_SCREEN_OFF.equals(action)) event(SelfCheck.EVENT_SCREEN_OFF);
-                else if (PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED.equals(action)) {
+                if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                    screenOn = true;
+                    event(SelfCheck.EVENT_SCREEN_ON);
+                    requestWakeRetry("screen on");
+                } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                    screenOn = false;
+                    event(SelfCheck.EVENT_SCREEN_OFF);
+                } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
+                    screenOn = true;
+                    requestWakeRetry("unlock");
+                } else if (PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED.equals(action)) {
                     PowerManager power = receiverContext.getSystemService(PowerManager.class);
-                    event(power != null && power.isDeviceIdleMode()
-                            ? SelfCheck.EVENT_DOZE_ENTER : SelfCheck.EVENT_DOZE_EXIT);
+                    deviceIdle = power != null && power.isDeviceIdleMode();
+                    event(deviceIdle ? SelfCheck.EVENT_DOZE_ENTER : SelfCheck.EVENT_DOZE_EXIT);
+                    if (!deviceIdle) requestWakeRetry("left deep Doze");
                 }
                 sampleSoon();
             }
@@ -170,9 +191,19 @@ final class FcmConnectionMonitor {
                 public void onCapabilitiesChanged(Network network, NetworkCapabilities capabilities) {
                     String name = networkName(capabilities);
                     defaultNetId = netId(network);
+                    boolean validated = capabilities.hasCapability(
+                            NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                    boolean becameValidated = validated && !defaultValidated;
+                    defaultValidated = validated;
                     if (!name.equals(last)) {
                         last = name;
-                        event(SelfCheck.EVENT_NETWORK + "：" + name);
+                        event(SelfCheck.EVENT_NETWORK + "：" + name
+                                + (validated ? " (validated)" : " (not validated)"));
+                        requestWakeRetry("network change");
+                        sampleSoon();
+                    } else if (becameValidated) {
+                        event(SelfCheck.EVENT_NETWORK + "：" + name + " (validated)");
+                        requestWakeRetry("network validated");
                         sampleSoon();
                     }
                 }
@@ -181,6 +212,7 @@ final class FcmConnectionMonitor {
                 public void onLost(Network network) {
                     last = null;
                     defaultNetId = -1;
+                    defaultValidated = false;
                     event(SelfCheck.EVENT_NETWORK + " disconnected");
                 }
             }, handler);
@@ -222,6 +254,8 @@ final class FcmConnectionMonitor {
                 downSamples = 0;
                 reconnectAttempts = 0;
                 nextReconnectAt = 0;
+                lastReconnectAt = 0;
+                wakeRetryPending = false;
                 cancelIdleRetry();
             }
         } else if (!was) {
@@ -277,6 +311,11 @@ final class FcmConnectionMonitor {
 
     static ArrayList<String> pushes() {
         return PUSHES.snapshot();
+    }
+
+    private static void requestWakeRetry(String trigger) {
+        wakeRetryPending = true;
+        wakeRetryTrigger = trigger;
     }
 
     private static void sampleSoon() {
@@ -371,6 +410,8 @@ final class FcmConnectionMonitor {
             downSamples = 0;
             reconnectAttempts = 0;
             nextReconnectAt = 0;
+            lastReconnectAt = 0;
+            wakeRetryPending = false;
             // Socket is back: no retry alarm may wake the CPU later for nothing.
             cancelIdleRetry();
             return;
@@ -394,8 +435,21 @@ final class FcmConnectionMonitor {
         } else if (downSamples < DOWN_CONFIRM_SAMPLES) {
             eligibleAt = Math.max(eligibleAt, now + DOWN_SAMPLE_INTERVAL_MS);
         }
+        String trigger = "scheduled retry";
+        if (wakeRetryPending && reconnectAttempts > 0
+                && now - lastReconnectAt >= MIN_RECONNECT_GAP_MS
+                && eligibleAt == nextReconnectAt) {
+            // Screen on / Doze exit / unlock / network change: retry now instead
+            // of waiting out an 8-15 minute backoff. Confirm waits above still apply.
+            eligibleAt = now;
+            trigger = wakeRetryTrigger;
+        }
         if (now < eligibleAt) {
             scheduleIdleRetry(eligibleAt);
+            return;
+        }
+        if (reconnectAttempts > 0 && now - lastReconnectAt < MIN_RECONNECT_GAP_MS) {
+            scheduleIdleRetry(lastReconnectAt + MIN_RECONNECT_GAP_MS);
             return;
         }
         if (networkCallbackOk && defaultNetId <= 0) {
@@ -411,9 +465,13 @@ final class FcmConnectionMonitor {
             return;
         }
         reconnectAttempts++;
-        long backoff = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS << Math.min(reconnectAttempts - 1, 4));
+        lastReconnectAt = now;
+        wakeRetryPending = false;
+        long[] backoffs = screenOn && !deviceIdle
+                ? RECONNECT_BACKOFF_AWAKE_MS : RECONNECT_BACKOFF_ASLEEP_MS;
+        long backoff = backoffs[Math.min(reconnectAttempts - 1, backoffs.length - 1)];
         nextReconnectAt = now + backoff;
-        requestGmsReconnect(reconnectAttempts, now - (lastSeen > 0 ? lastSeen : startedAt));
+        requestGmsReconnect(reconnectAttempts, now - (lastSeen > 0 ? lastSeen : startedAt), trigger);
         // Arm for the next retry too, so entering Doze before it is due is covered.
         scheduleIdleRetry(nextReconnectAt);
     }
@@ -478,7 +536,7 @@ final class FcmConnectionMonitor {
 
     /** Same broadcast as FCM Diagnostics' RECONNECT; GMS reconnects if its MCS link is down. */
     @android.annotation.SuppressLint("MissingPermission")
-    private static void requestGmsReconnect(int attempt, long downForMs) {
+    private static void requestGmsReconnect(int attempt, long downForMs, String trigger) {
         Context context = appContext;
         if (context == null) return;
         try {
@@ -489,9 +547,13 @@ final class FcmConnectionMonitor {
             }
             Intent reconnect = new Intent("com.google.android.intent.action.GCM_RECONNECT");
             reconnect.setPackage("com.google.android.gms");
+            // Reach GMS even if ColorOS put it in stopped state; still no force-stop.
+            reconnect.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
             context.sendBroadcastAsUser(reconnect, android.os.Process.myUserHandle());
             event(SelfCheck.EVENT_FCM_AUTO_RECONNECT + " (attempt " + attempt
-                    + ", disconnected for about " + SelfCheck.duration(downForMs) + ")");
+                    + ", disconnected for about " + SelfCheck.duration(downForMs)
+                    + ", trigger: " + trigger
+                    + ", network " + (defaultValidated ? "validated" : "not validated") + ")");
         } catch (Throwable e) {
             XposedModule.printLog("FCM auto-reconnect failed: " + e);
         }
