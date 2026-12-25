@@ -37,10 +37,9 @@ internal val LocalPageBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null
 internal fun rememberPageBackdrop(): LayerBackdrop? {
     if (!LocalCOUIMaterialEffectEnabled.current || !isRuntimeShaderSupported()) return null
     val background = COUITheme.colorScheme.backgroundWithCard
-    return rememberLayerBackdrop {
-        drawRect(background)
-        drawContent()
-    }
+    // COUI 2.3: nền ghi backdrop truyền bằng backgroundColor, không tự
+    // onDraw (ghi trang hai lần) như bản 2.0.
+    return rememberLayerBackdrop(backgroundColor = background)
 }
 
 @Composable

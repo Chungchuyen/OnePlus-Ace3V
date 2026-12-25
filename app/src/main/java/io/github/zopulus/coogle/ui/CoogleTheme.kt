@@ -64,7 +64,12 @@ fun CoogleTheme(
     }
     CompositionLocalProvider(LocalUiStyle provides style) {
         if (style.isCouiLike) {
-            val controller = remember(sharedTheme, accent, style) {
+            // Kiểu tối COUI theo lựa chọn chung UiPrefs dark_style (lát A);
+            // AMOLED ép Enhanced để nền đen tuyền không bị nâng sáng.
+            val darkStyleChoice = remember(sharedTheme, accent, style) {
+                com.quicktoolbox.kt.UiPrefs.darkStyle(context)
+            }
+            val controller = remember(sharedTheme, accent, style, darkStyleChoice) {
                 ThemeController(
                     colorSchemeMode = when (sharedTheme) {
                         "light" -> ColorSchemeMode.Light
@@ -79,6 +84,9 @@ fun CoogleTheme(
                         card = if (amoled) Color(0x24FFFFFF) else Color(0x1AFFFFFF),
                         cardBackground = if (amoled) Color(0x24FFFFFF) else Color(0x1AFFFFFF),
                         secondaryContainer = if (amoled) Color(0x2EFFFFFF) else Color(0x26FFFFFF),
+                    ),
+                    darkStyle = com.quicktoolbox.kt.guard.ui.theme.couiDarkStyle(
+                        darkStyleChoice, amoled
                     ),
                 )
             }
