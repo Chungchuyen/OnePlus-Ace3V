@@ -20,7 +20,6 @@ import io.github.suqi8.coui.kmp.theme.ThemeController
 import io.github.suqi8.coui.kmp.theme.darkColorScheme as couiDarkColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -67,16 +66,7 @@ data class AquamorphicColors(
 
 private fun hex(v: Long) = Color(v)
 
-/** Trộn màu như color-mix(in srgb, a p%, b) trong style.css. */
-private fun mix(a: Color, percentA: Float, b: Color): Color = lerp(b, a, percentA / 100f)
-
-private fun parseAccent(accent: String): Color? {
-    val v = accent.trim().lowercase()
-    if (!Regex("^[0-9a-f]{6}$").matches(v)) return null
-    return Color(0xFF000000L or v.toLong(16))
-}
-
-internal fun buildColors(darkTheme: Boolean, amoledDark: Boolean, style: String, accent: String): AquamorphicColors {
+internal fun buildColors(darkTheme: Boolean, amoledDark: Boolean, style: String): AquamorphicColors {
     val coui = style == "coui" || style == "apple" // kiểu cũ đã gỡ: apple -> coui
     val amoled = darkTheme && amoledDark
 
@@ -152,21 +142,6 @@ internal fun buildColors(darkTheme: Boolean, amoledDark: Boolean, style: String,
         }
     }
 
-    // Accent người dùng chọn ghi đè --acc/--onacc/--accc/--onaccc (cuối style.css).
-    parseAccent(accent)?.let { ac ->
-        if (darkTheme) {
-            primary = mix(ac, 62f, Color.White)
-            onPrimary = hex(0xFF101010)
-            primaryContainer = mix(ac, 32f, hex(0xFF141414))
-            onPrimaryContainer = mix(ac, 28f, Color.White)
-        } else {
-            val luminance = (0.299f * ac.red + 0.587f * ac.green + 0.114f * ac.blue)
-            primary = ac
-            onPrimary = if (luminance > 0.62f) hex(0xFF111111) else Color.White
-            primaryContainer = mix(ac, 16f, Color.White)
-            onPrimaryContainer = mix(ac, 72f, Color.Black)
-        }
-    }
 
     return AquamorphicColors(
         background = background,
@@ -196,7 +171,7 @@ internal fun buildColors(darkTheme: Boolean, amoledDark: Boolean, style: String,
 }
 
 val LocalAquamorphicColors = staticCompositionLocalOf {
-    buildColors(darkTheme = false, amoledDark = false, style = "m3", accent = "")
+    buildColors(darkTheme = false, amoledDark = false, style = "m3")
 }
 
 object AquamorphicTheme {
@@ -260,46 +235,38 @@ fun couiColorSchemeMode(
 
 /**
  * ThemeController COUI 2.3.0 đúng Skill coui-app, dùng chung mọi module:
- * - accent rỗng: Monet* với keyColor null = màu động theo hình nền hệ
- *   thống; accent có giá trị: cùng Monet* với keyColor = accent làm hạt
- *   giống sinh bảng màu (keyColor chỉ có tác dụng ở chế độ Monet nên
- *   không dùng System/Light/Dark trần, tránh mất màu accent người chọn).
+ * - Monet* không keyColor = màu động mặc định của thư viện theo hệ
+ *   thống (Nguyễn chốt bỏ chọn màu nổi bật ở v1.4.0, chỉ theo Skill).
  * - darkStyle theo [couiDarkStyle] (null = theo hệ thống).
  * - AMOLED: DarkStyle.Enhanced + nền đen tuyền thật. Pitfall của Skill là
  *   sơn Color.Black cho nền tối thường (làm mất kiểu tối hệ thống); ở đây
  *   đen chỉ áp khi người dùng chọn riêng theme=amoled, còn theme=dark/
  *   auto vẫn để backgroundWithCard của thư viện nâng theo kiểu tối.
- *   darkColors đen cũng giữ primary theo accent (hoặc xanh COUI mặc định)
- *   phòng khi thư viện lấy darkColors làm nền cho MonetDark.
+ *   darkColors chỉ ép nền/thẻ đen, primary để thư viện Monet quyết định.
  */
 fun couiThemeController(
     themeMode: String?,
     darkTheme: Boolean,
     amoledDark: Boolean,
-    accent: String,
     darkStyleChoice: String = "system"
 ): ThemeController {
     val mode = couiColorSchemeMode(themeMode, darkTheme, amoledDark)
-    val keyColor = parseAccent(accent)
     val darkStyle = couiDarkStyle(darkStyleChoice, amoledDark)
     return if (amoledDark) {
         ThemeController(
             colorSchemeMode = mode,
             darkColors = couiDarkColorScheme(
-                primary = keyColor ?: Color(0xFF1A8CFF),
                 background = Color.Black,
                 backgroundWithCard = Color.Black,
                 card = Color(0x1AFFFFFF),
                 cardBackground = Color(0x1AFFFFFF),
                 secondaryContainer = Color(0x26FFFFFF)
             ),
-            keyColor = keyColor,
             darkStyle = darkStyle
         )
     } else {
         ThemeController(
             colorSchemeMode = mode,
-            keyColor = keyColor,
             darkStyle = darkStyle
         )
     }
@@ -396,7 +363,7 @@ private fun GuardMaterialTheme(
             errorContainer = aquaColors.secondarySurface,
             onErrorContainer = aquaColors.danger,
             outlineVariant = aquaColors.cardBorder,
-            surfaceTint = aquaColors.primary,
+            surfaceTint = Color.Transparent,
             inverseSurface = aquaColors.textPrimary,
             inverseOnSurface = aquaColors.background,
             inversePrimary = aquaColors.primaryContainer,
@@ -433,7 +400,7 @@ private fun GuardMaterialTheme(
             errorContainer = aquaColors.secondarySurface,
             onErrorContainer = aquaColors.danger,
             outlineVariant = aquaColors.cardBorder,
-            surfaceTint = aquaColors.primary,
+            surfaceTint = Color.Transparent,
             inverseSurface = aquaColors.textPrimary,
             inverseOnSurface = aquaColors.background,
             inversePrimary = aquaColors.primaryContainer,
@@ -475,16 +442,15 @@ fun OneplusGuardTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     amoledDark: Boolean = false,
     uiStyle: String = "coui",
-    accent: String = "",
     themeMode: String? = null,
     darkStyleChoice: String = "system",
     content: @Composable () -> Unit
 ) {
     val isCoui = uiStyle == "coui" || uiStyle == "apple"
     if (isCoui) {
-        // ThemeController bất biến: dựng lại khi chủ đề/accent/kiểu tối đổi.
-        val controller = remember(themeMode, darkTheme, amoledDark, accent, darkStyleChoice) {
-            couiThemeController(themeMode, darkTheme, amoledDark, accent, darkStyleChoice)
+        // ThemeController bất biến: dựng lại khi chủ đề/kiểu tối đổi.
+        val controller = remember(themeMode, darkTheme, amoledDark, darkStyleChoice) {
+            couiThemeController(themeMode, darkTheme, amoledDark, darkStyleChoice)
         }
         COUITheme(controller = controller) {
             val scheme = COUITheme.colorScheme
@@ -498,7 +464,7 @@ fun OneplusGuardTheme(
         }
     } else {
         GuardMaterialTheme(
-            aquaColors = buildColors(darkTheme, amoledDark, uiStyle, accent),
+            aquaColors = buildColors(darkTheme, amoledDark, uiStyle),
             darkTheme = darkTheme,
             typography = qtTypography(),
             content = content

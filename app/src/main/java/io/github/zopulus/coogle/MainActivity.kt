@@ -82,9 +82,8 @@ class MainActivity : ComponentActivity() {
     private val uiCache by lazy { getSharedPreferences("ui_state", MODE_PRIVATE) }
     private var state by mutableStateOf(CoogleState())
     private var uiStyle by mutableStateOf(UiStyle.default)
-    // Quick Toolbox: chủ đề/accent dùng chung với app chính (UiPrefs).
+    // Chủ đề dùng chung với app chính (UiPrefs).
     private var sharedTheme by mutableStateOf("auto")
-    private var sharedAccent by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -145,7 +144,7 @@ class MainActivity : ComponentActivity() {
                 ::checkForUpdate, ::dismissUpdateDialog, ::openUrl,
                 ::confirmDialog, ::dismissDialog,
                 { restartAffectedOnly = true; state = state.copy(dialog = DialogKind.RESTART) },
-                ::changeUiStyle, sharedTheme, sharedAccent)
+                ::changeUiStyle, sharedTheme)
         }
     }
 
@@ -161,11 +160,10 @@ class MainActivity : ComponentActivity() {
             })
     }
 
-    /** Đọc lại chủ đề/accent/ngôn ngữ dùng chung với app chính (UiPrefs). */
+    /** Đọc lại chủ đề/ngôn ngữ dùng chung với app chính (UiPrefs). */
     private fun refreshSharedUi() {
         val snap = com.quicktoolbox.kt.UiPrefs.read(this)
         sharedTheme = snap["theme"]
-        sharedAccent = snap["accent"]
         val lang = snap["lang"]
         val locales = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales()
         if (locales.toLanguageTags() != lang) {

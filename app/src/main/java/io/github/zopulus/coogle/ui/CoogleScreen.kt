@@ -223,9 +223,8 @@ fun CoogleScreen(
     onDialogDismiss: () -> Unit,
     onRestart: () -> Unit,
     onUiStyle: (UiStyle) -> Unit,
-    // Quick Toolbox: chủ đề/accent dùng chung với app chính (UiPrefs).
+    // Chủ đề dùng chung với app chính (UiPrefs).
     sharedTheme: String = "auto",
-    sharedAccent: String = "",
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     var subPage by rememberSaveable { mutableStateOf(SubPage.NONE) }
@@ -236,7 +235,7 @@ fun CoogleScreen(
             else -> SubPage.NONE
         }
     }
-    CoogleTheme(style, sharedTheme, sharedAccent) {
+    CoogleTheme(style, sharedTheme) {
         val overlayBackdrop = if (style == UiStyle.COUI) rememberPageBackdrop() else null
         var updateClosing by remember { mutableStateOf(false) }
         var dialogClosing by remember { mutableStateOf(false) }
@@ -366,9 +365,8 @@ private fun CouiCoogleApp(
     onAbout: () -> Unit,
     onRestart: () -> Unit,
     onUiStyle: (UiStyle) -> Unit,
-    // Quick Toolbox: chủ đề/accent dùng chung với app chính (UiPrefs).
+    // Chủ đề dùng chung với app chính (UiPrefs).
     sharedTheme: String = "auto",
-    sharedAccent: String = "",
 ) {
     val pager = rememberPagerState(initialPage = initialTab.ordinal, pageCount = { MainTab.entries.size })
     val scope = rememberCoroutineScope()
@@ -811,9 +809,8 @@ private fun MaterialCoogleApp(
     onAbout: () -> Unit,
     onRestart: () -> Unit,
     onUiStyle: (UiStyle) -> Unit,
-    // Quick Toolbox: chủ đề/accent dùng chung với app chính (UiPrefs).
+    // Chủ đề dùng chung với app chính (UiPrefs).
     sharedTheme: String = "auto",
-    sharedAccent: String = "",
 ) {
     val pager = rememberPagerState(initialPage = initialTab.ordinal, pageCount = { MainTab.entries.size })
     val scope = rememberCoroutineScope()

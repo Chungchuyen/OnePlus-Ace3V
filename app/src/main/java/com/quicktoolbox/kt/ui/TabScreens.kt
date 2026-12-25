@@ -776,6 +776,9 @@ private fun TabColumn(
     // Khoảng trống cuối bên trong nội dung cuộn (v1.1.9): bù cho việc bỏ
     // padding dưới của Pane để nội dung tràn xuống dưới thanh tab như Coogle.
     bottomPadding: Dp = 28.dp,
+    // Khoảng chừa đầu trang bên trong nội dung cuộn (v1.4.0): header app
+    // chính phủ trên nội dung, nội dung cuộn qua dưới kính mờ đầu trang.
+    topPadding: Dp = 0.dp,
     content: @Composable () -> Unit
 ) {
     // Bảo trì nằm trong LazyColumn của CouiPage nên không cuộn lồng.
@@ -784,7 +787,7 @@ private fun TabColumn(
     } else {
         modifier.fillMaxWidth()
     }
-    Column(base.padding(horizontal = 16.dp).padding(top = 8.dp, bottom = bottomPadding)) { content() }
+    Column(base.padding(horizontal = 16.dp).padding(top = topPadding + 8.dp, bottom = bottomPadding)) { content() }
 }
 
 @Composable
@@ -962,10 +965,10 @@ private fun PillButton(
 private fun SmallPillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = AquamorphicTheme.colors
     Box(
-        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(99.dp))
+        Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(99.dp))
             .background(if (enabled) colors.primaryContainer else colors.primaryContainer.copy(alpha = 0.4f))
             .clickable(enabled = enabled, role = Role.Button) { onClick() }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -1588,6 +1591,7 @@ fun NetworkTabScreen(
     refreshKey: Int = 0,
     onShowLog: (String) -> Unit = {},
     bottomPadding: Dp = 28.dp,
+    topPadding: Dp = 0.dp,
     // Pane có đang hiện không (BackHandler Chặn mạng chỉ nhận back khi hiện)
     // và nonce mở thẳng màn Chặn mạng từ tìm kiếm.
     active: Boolean = true,
@@ -1734,6 +1738,7 @@ fun NetworkTabScreen(
             active = active,
             modifier = modifier,
             bottomPadding = bottomPadding,
+            topPadding = topPadding,
             state = state,
             fwInfo = fwInfo,
             blocked = blocked,
@@ -1761,7 +1766,7 @@ fun NetworkTabScreen(
     val dnsHost = (state["dns_host"] ?: "").lowercase()
     val savedHosts = (state["dns_saved"] ?: "").split(",").filter { validHost(it) }
 
-    TabColumn(modifier, bottomPadding = bottomPadding) {
+    TabColumn(modifier, bottomPadding = bottomPadding, topPadding = topPadding) {
         GroupTitle("Mạng & DNS", first = true)
         AquamorphicCard {
             Column {
@@ -1805,12 +1810,12 @@ fun NetworkTabScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 if (!colors.isCoui) HorizontalDivider(color = colors.cardBorder)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     DNS_PRESETS.forEach { (label, host) ->
                         DnsChip(label, dnsMode == "host" && dnsHost == host, canDelete = false, enabled = !dnsBusy && stateLoaded,
@@ -1822,7 +1827,7 @@ fun NetworkTabScreen(
                             onDelete = { dnsCmd("drop $host", "Đã xoá $host") })
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 TextInputField(
                     value = dnsInput,
                     placeholder = "Hostname, vd: dns.google",
@@ -2042,21 +2047,20 @@ private fun DnsChip(
 ) {
     val colors = AquamorphicTheme.colors
     if (colors.isCoui) {
-        // COUI 2.3: Chip phang COUIChip cua 2.3;
-        // ChipTab/ChipTabRow chua co chu ky kiem chung trong Skill
-        // notes nen dung Chip co tai lieu day du, giu nut xoa onClose.
+        // Chip gốc COUI theo Skill; minHeight gọn 36dp (trước ép 48dp
+        // làm cụm DNS nhanh chiếm hai hàng cao), giữ nút xoá onClose.
         io.github.suqi8.coui.kmp.basic.Chip(
             selected = on,
             onClick = onClick,
             label = label,
             enabled = enabled,
-            minHeight = 48.dp,
+            minHeight = 36.dp,
             onClose = if (canDelete) onDelete else null
         )
         return
     }
     Row(
-        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(99.dp))
+        Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(99.dp))
             .background(
                 (if (on) colors.primary else colors.secondarySurface)
                     .copy(alpha = if (enabled) 1f else 0.4f)
@@ -2064,12 +2068,12 @@ private fun DnsChip(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.heightIn(min = 48.dp)
+            Modifier.heightIn(min = 36.dp)
                 .clickable(enabled = enabled, role = Role.Button) { onClick() }
                 .semantics {
                     contentDescription = label + if (on) ", đang chọn" else ""
                 }
-                .padding(start = 14.dp, end = if (canDelete) 2.dp else 14.dp),
+                .padding(start = 10.dp, end = if (canDelete) 2.dp else 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -2079,7 +2083,7 @@ private fun DnsChip(
         }
         if (canDelete) {
             Box(
-                Modifier.size(48.dp)
+                Modifier.size(36.dp)
                     .clickable(enabled = enabled, role = Role.Button) { onDelete() }
                     .semantics { contentDescription = "Xoá $label" },
                 contentAlignment = Alignment.Center
@@ -2118,6 +2122,7 @@ private fun FirewallScreen(
     active: Boolean = true,
     modifier: Modifier = Modifier,
     bottomPadding: Dp = 16.dp,
+    topPadding: Dp = 0.dp,
     state: Map<String, String>,
     fwInfo: Map<String, String>,
     blocked: Set<Int>,
@@ -2198,7 +2203,7 @@ private fun FirewallScreen(
     Column(modifier.fillMaxSize()) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp).padding(top = 8.dp, bottom = bottomPadding)
+                .padding(horizontal = 16.dp).padding(top = topPadding + 8.dp, bottom = bottomPadding)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) {
@@ -2486,6 +2491,7 @@ fun AppsTabScreen(
     refreshKey: Int = 0,
     onShowLog: (String) -> Unit = {},
     bottomPadding: Dp = 28.dp,
+    topPadding: Dp = 0.dp,
     // Chế độ mở từ tìm kiếm (bk/rs + nonce) và switch bộ nhớ ngoài/app hệ
     // thống do shell sở hữu để tìm kiếm thấy đúng trạng thái thật.
     modeRequest: String = "bk",
@@ -2716,7 +2722,7 @@ fun AppsTabScreen(
     }
     val nUse = snaps.count { canRs(it) }
 
-    TabColumn(modifier, bottomPadding = bottomPadding) {
+    TabColumn(modifier, bottomPadding = bottomPadding, topPadding = topPadding) {
         SegRow(
             options = listOf("bk" to "Sao lưu", "rs" to "Khôi phục"),
             selected = setOf(mode),
@@ -3128,6 +3134,7 @@ fun ModuleTabScreen(
     refreshKey: Int = 0,
     onShowLog: (String) -> Unit = {},
     bottomPadding: Dp = 28.dp,
+    topPadding: Dp = 0.dp,
     modeRequest: String = "bk",
     modeNonce: Int = 0
 ) {
@@ -3243,7 +3250,7 @@ fun ModuleTabScreen(
         }
     }
 
-    TabColumn(modifier, bottomPadding = bottomPadding) {
+    TabColumn(modifier, bottomPadding = bottomPadding, topPadding = topPadding) {
         SegRow(
             options = listOf("bk" to "Sao lưu", "rs" to "Khôi phục"),
             selected = setOf(mode),

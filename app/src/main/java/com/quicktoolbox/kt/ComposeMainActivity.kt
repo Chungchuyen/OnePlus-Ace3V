@@ -66,6 +66,11 @@ import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalPanelMaterialBlur
 import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
 import com.quicktoolbox.kt.guard.ui.components.CouiFloatingTabBar
+import com.quicktoolbox.kt.guard.ui.components.CouiGlowHeader
+import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import com.quicktoolbox.kt.guard.ui.components.CouiTabItem
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.GridView
@@ -124,7 +129,6 @@ class ComposeMainActivity : ComponentActivity() {
                 darkTheme = dark,
                 amoledDark = ui["theme"] == "amoled",
                 uiStyle = ui["style"],
-                accent = ui["accent"],
                 themeMode = ui["theme"],
                 darkStyleChoice = ui.darkStyle
             ) {
@@ -251,16 +255,13 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
     val popupBlur = if (isCoui) rememberPopupMaterialBlur(tabBackdrop) else null
     val materialBackdrop = if (isCoui) rememberMaterialBackdropProvider(tabBackdrop) else null
 
+    // Kính mờ đầu trang (v1.4.0, như Coogle): header phủ trên nội dung,
+    // nội dung cuộn qua dưới header và bị mờ kính qua backdrop trang;
+    // khoảng chừa đầu trang nằm trong nội dung cuộn của từng pane.
+    val headerScrollBehavior = COUIScrollBehavior()
+    val density = LocalDensity.current
+    var headerHeight by remember { mutableStateOf(96.dp) }
     Scaffold(
-        topBar = {
-            OverviewHeader(
-                actions = actions,
-                rooted = rooted,
-                versionLabel = "v${BuildConfig.VERSION_NAME}",
-                onRefresh = { refreshPane(if (settingsOpen) "home" else tab) },
-                onOpenSettings = { settingsOpen = true; visit("settings") }
-            )
-        },
         bottomBar = {
             // Thanh tab dưới giống Coogle khi kiểu COUI (FloatingNavigationBar
             // gốc); M3 giữ NavigationBar. Không có nút Cài đặt ở thanh tab:
@@ -341,15 +342,15 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
         }
     ) { pad ->
         val idx = TABS.indexOfFirst { it.key == tab }.coerceAtLeast(0)
-        // Nội dung TRÀN xuống dưới thanh tab (như Coogle: pager fillMaxSize,
-        // không chừa bottom padding ngoài): backdrop mới ghi được nội dung
-        // sau thanh tab để blur lấy mẫu. Chỉ giữ padding trên cho header;
-        // khoảng chừa dưới nằm BÊN TRONG nội dung cuộn của từng tab
-        // (bottomPadding) để item cuối không bị che.
+        // Nội dung TRÀN xuống dưới thanh tab và lên dưới header phủ (như
+        // Coogle): backdrop mới ghi được nội dung sau thanh tab/header để
+        // blur lấy mẫu. Khoảng chừa đầu/cuối nằm BÊN TRONG nội dung cuộn
+        // của từng tab (topPadding/bottomPadding), item không bị che.
         val bottomInset = pad.calculateBottomPadding()
+        Box(Modifier.fillMaxSize()) {
         Box(
             Modifier.fillMaxSize()
-                .padding(top = pad.calculateTopPadding())
+                .nestedScroll(headerScrollBehavior.nestedScrollConnection)
                 .then(if (tabBackdrop != null) Modifier.layerBackdrop(tabBackdrop) else Modifier)
                 .swipeTabs(canSwipe = { dir -> !settingsOpen && idx + dir in TABS.indices && TABS[idx + dir].key != "premium" }) { dir ->
                     tab = TABS[idx + dir].key; visit(tab)
@@ -400,7 +401,8 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
             Pane("home") {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(top = headerHeight + 16.dp, bottom = 16.dp),
                     // Nhịp thẻ 16/16 theo COUI 17 (lề trang 16dp, thẻ cách
                     // nhau 16dp).
                     verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -431,6 +433,7 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
                 NetworkTabScreen(
                     Modifier.fillMaxSize(), refreshKeyFor("net"),
                     onShowLog = { showLog(it) }, bottomPadding = bottomInset + 16.dp,
+                    topPadding = headerHeight,
                     active = activeKey == "net", firewallNonce = firewallNonce
                 )
             }
@@ -438,6 +441,7 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
                 AppsTabScreen(
                     Modifier.fillMaxSize(), refreshKeyFor("ab"),
                     onShowLog = { showLog(it) }, bottomPadding = bottomInset + 16.dp,
+                    topPadding = headerHeight,
                     modeRequest = appModeRequest, modeNonce = appModeNonce,
                     extOn = extSw, sysOn = sysSw,
                     onExtChange = { extSw = it }, onSysChange = { sysSw = it }
@@ -447,6 +451,7 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
                 ModuleTabScreen(
                     Modifier.fillMaxSize(), refreshKeyFor("mr"),
                     onShowLog = { showLog(it) }, bottomPadding = bottomInset + 16.dp,
+                    topPadding = headerHeight,
                     modeRequest = moduleModeRequest, modeNonce = moduleModeNonce
                 )
             }
@@ -454,6 +459,7 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
                 SettingsScreen(
                     modifier = Modifier.fillMaxSize(),
                     bottomPadding = bottomInset + 16.dp,
+                    topPadding = headerHeight,
                     active = settingsOpen,
                     companionsNonce = companionsNonce,
                     favoritesState = favState,
@@ -469,6 +475,29 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
             if (isCoui) {
                 FloatingNavigationBarScrim(Modifier.align(Alignment.BottomCenter))
             }
+        }
+        // Header phủ trên nội dung, NGOÀI vùng ghi backdrop để glow lấy
+        // mẫu nội dung cuộn qua dưới nó; nhánh M3 giữ nền đặc như cũ.
+        CouiGlowHeader(
+            backdrop = if (isCoui) tabBackdrop else null,
+            scrollBehavior = headerScrollBehavior,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .then(
+                    if (isCoui) Modifier
+                    else Modifier.background(AquamorphicTheme.colors.background)
+                )
+                .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
+        ) {
+            OverviewHeader(
+                actions = actions,
+                rooted = rooted,
+                versionLabel = "v${BuildConfig.VERSION_NAME}",
+                onRefresh = { refreshPane(if (settingsOpen) "home" else tab) },
+                onOpenSettings = { settingsOpen = true; visit("settings") }
+            )
+        }
         }
     }
     if (powerOpen) PowerSheet(actions) { powerOpen = false }

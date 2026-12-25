@@ -109,9 +109,9 @@ fun StatusTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier:
         PullToRefreshBox(
             isRefreshing = state.refreshing && !state.loading,
             onRefresh = actions::refreshStatus,
-            modifier = Modifier.padding(padding).fillMaxSize(),
+            modifier = Modifier.fillMaxSize(),
         ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (AquamorphicTheme.colors.isCoui) 104.dp else 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = if (AquamorphicTheme.colors.isCoui) 104.dp else 24.dp)) {
                 item { SummaryCard(if (state.loading) null else report?.summary()) }
                 if (report == null || state.loading) return@LazyColumn
                 item { StatusMetrics(state) }

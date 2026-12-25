@@ -27,10 +27,17 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -47,6 +54,15 @@ import io.github.suqi8.coui.kmp.basic.SnackbarHost
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TopAppBar
+import io.github.suqi8.coui.kmp.basic.glowScrollOffsetPx
+import io.github.suqi8.coui.kmp.blur.TopAppBarGlow
+import io.github.suqi8.coui.kmp.blur.layerBackdrop
+import io.github.suqi8.coui.kmp.effect.LocalPanelMaterialBlur
+import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
+import com.quicktoolbox.kt.guard.ui.components.CouiGlowHeader
+import com.quicktoolbox.kt.ui.LocalPageBackdrop
+import com.quicktoolbox.kt.ui.rememberPageBackdrop
+import com.quicktoolbox.kt.ui.rememberPopupMaterialBlur
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Back
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -59,9 +75,13 @@ import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
  *
  * [embedded] dùng khi trang lồng trong khung app chính (Scaffold ngoài đã có
  * thẻ tên app + thanh tab và đã trừ inset): không lồng thêm Scaffold COUI nữa
- * (lồng hai Scaffold làm nội dung tràn lên thẻ tên app, thẻ đầu bị che), chỉ
- * vẽ hàng tiêu đề COUI cố định rồi danh sách cuộn ngay dưới, không cộng inset
- * lần hai. Component trong [content] giữ nguyên COUI như trang độc lập.
+ * (lồng hai Scaffold làm nội dung tràn lên thẻ tên app, thẻ đầu bị che), hàng
+ * tiêu đề COUI phủ trên danh sách cuộn qua dưới nó. Component trong [content]
+ * giữ nguyên COUI như trang độc lập.
+ *
+ * Kính mờ đầu trang (v1.4.0, như Coogle/Skill): backdrop ghi nội dung trang,
+ * thanh trên trong suốt + TopAppBarGlow khi đã cuộn, danh sách tràn lên dưới
+ * thanh trên (contentPadding chừa chỗ cho mục đầu) thay vì bị cắt dưới thanh.
  */
 @Composable
 fun CouiPage(
@@ -72,6 +92,8 @@ fun CouiPage(
     useLargeTitle: Boolean = onBack == null,
     topBarVisible: Boolean = true,
     embedded: Boolean = false,
+    // Khoảng chừa trên khi nhúng dưới header app chính (kính mờ đầu trang).
+    embeddedTopInset: Dp = 0.dp,
     actions: @Composable RowScope.() -> Unit = {},
     snackbarHostState: SnackbarHostState? = null,
     listState: LazyListState = rememberLazyListState(),
@@ -79,81 +101,95 @@ fun CouiPage(
 ) {
     val scrollBehavior = COUIScrollBehavior()
     val colors = COUITheme.colorScheme
+    val backdrop = rememberPageBackdrop()
+    val scrollOffsetPx = scrollBehavior.glowScrollOffsetPx()
+    val showGlow = backdrop != null && scrollOffsetPx > 0.5f
+    val popupBlur = rememberPopupMaterialBlur(if (showGlow) backdrop else null)
 
     if (embedded) {
-        Column(
+        val density = LocalDensity.current
+        var headerHeight by remember { mutableStateOf(56.dp) }
+        Box(
             modifier
                 .fillMaxSize()
-                .background(colors.background),
+                .background(colors.background)
+                .padding(top = embeddedTopInset),
         ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .scrollEndHaptic()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .fillMaxSize()
+                    .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier),
+                contentPadding = PaddingValues(
+                    top = if (topBarVisible) headerHeight + 8.dp else 8.dp,
+                    bottom = 16.dp,
+                ),
+            ) {
+                content()
+                item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
+            }
             if (topBarVisible) {
-                Row(
+                CouiGlowHeader(
+                    backdrop = if (showGlow) backdrop else null,
+                    scrollBehavior = scrollBehavior,
                     modifier = Modifier
+                        .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
                 ) {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = COUIIcons.Back,
-                                contentDescription = null,
-                                tint = colors.labelPrimary,
-                            )
-                        }
-                    }
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            // v1.2.3: tiêu đề luôn cách nút trở về 12.dp; trước đây
-                            // khi có nút trở về thì padding = 0 nên chữ dính sát nút.
-                            .padding(start = 12.dp),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = title,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.labelPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (subtitle.isNotEmpty()) {
+                        if (onBack != null) {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    imageVector = COUIIcons.Back,
+                                    contentDescription = null,
+                                    tint = colors.labelPrimary,
+                                )
+                            }
+                        }
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                // Tiêu đề luôn cách nút trở về 12.dp.
+                                .padding(start = 12.dp),
+                        ) {
                             Text(
-                                text = subtitle,
-                                fontSize = 13.sp,
-                                color = colors.labelSecondary,
+                                text = title,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.labelPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            if (subtitle.isNotEmpty()) {
+                                Text(
+                                    text = subtitle,
+                                    fontSize = 13.sp,
+                                    color = colors.labelSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
+                        actions()
                     }
-                    actions()
                 }
             }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .scrollEndHaptic()
-                        .overScrollVertical()
-                        .fillMaxSize(),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+            if (snackbarHostState != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(16.dp),
                 ) {
-                    content()
-                    item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
-                }
-                if (snackbarHostState != null) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(16.dp),
-                    ) {
-                        SnackbarHost(state = snackbarHostState)
-                    }
+                    SnackbarHost(state = snackbarHostState)
                 }
             }
         }
@@ -179,11 +215,26 @@ fun CouiPage(
                         }
                     }
                 }
+                val barColor = if (showGlow) Color.Transparent else colors.backgroundWithCard
+                val glow: (@Composable androidx.compose.foundation.layout.BoxScope.() -> Unit)? =
+                    if (showGlow) {
+                        {
+                            TopAppBarGlow(
+                                backdrop = backdrop,
+                                scrollOffsetPx = scrollOffsetPx,
+                                isDark = colors.isDark,
+                                baseColor = colors.backgroundWithCard,
+                                enabled = true,
+                            )
+                        }
+                    } else null
                 if (useLargeTitle) {
                     TopAppBar(
                         title = title,
                         subtitle = subtitle,
+                        color = barColor,
                         scrollBehavior = scrollBehavior,
+                        glow = glow,
                         navigationIcon = navIcon,
                         actions = actions,
                     )
@@ -191,7 +242,9 @@ fun CouiPage(
                     SmallTopAppBar(
                         title = title,
                         subtitle = subtitle,
+                        color = barColor,
                         scrollBehavior = scrollBehavior,
+                        glow = glow,
                         navigationIcon = navIcon,
                         actions = actions,
                     )
@@ -222,18 +275,27 @@ fun CouiPage(
                     max(innerPadding.calculateBottomPadding(), navBottom)
             }
         }
-        Box(Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .scrollEndHaptic()
-                    .overScrollVertical()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                    .fillMaxHeight(),
-                contentPadding = padding,
+        Box(
+            Modifier.fillMaxSize()
+                .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier)
+        ) {
+            CompositionLocalProvider(
+                LocalPageBackdrop provides backdrop,
+                LocalPopupMaterialBlur provides popupBlur,
+                LocalPanelMaterialBlur provides popupBlur,
             ) {
-                content()
-                item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .scrollEndHaptic()
+                        .overScrollVertical()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .fillMaxHeight(),
+                    contentPadding = padding,
+                ) {
+                    content()
+                    item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
+                }
             }
         }
     }

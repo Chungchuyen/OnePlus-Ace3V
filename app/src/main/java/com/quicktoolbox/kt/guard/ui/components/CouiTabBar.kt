@@ -292,6 +292,15 @@ fun AppChoiceChip(
 @Composable
 fun HomeToMainButton(tint: Color = Color.Unspecified) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    // Mặc định theo token chữ chính của theme đang áp (MaterialTheme
+    // onSurface, nhánh COUI được suy từ labelPrimary): để Unspecified thì
+    // icon COUI trên thanh trên FCMfix/Coogle M3 ra gần đen trên nền đen,
+    // khó nhìn (Nguyễn báo v1.3.9). Nơi gọi truyền tint riêng giữ nguyên.
+    val iconTint = if (tint == Color.Unspecified) {
+        androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+    } else {
+        tint
+    }
     androidx.compose.material3.IconButton(onClick = {
         val intent = android.content.Intent(
             context, com.quicktoolbox.kt.ComposeMainActivity::class.java
@@ -305,7 +314,7 @@ fun HomeToMainButton(tint: Color = Color.Unspecified) {
         androidx.compose.material3.Icon(
             imageVector = COUIIcons.Home,
             contentDescription = "Về app chính",
-            tint = tint,
+            tint = iconTint,
             modifier = Modifier.size(24.dp)
         )
     }

@@ -84,7 +84,6 @@ class GuardActivity : ComponentActivity() {
                     darkTheme = useDarkTheme,
                     amoledDark = state.themeMode == ThemeMode.AMOLED,
                     uiStyle = state.uiStyle,
-                    accent = state.accent,
                     themeMode = when (state.themeMode) {
                         ThemeMode.SYSTEM -> "auto"
                         ThemeMode.LIGHT -> "light"

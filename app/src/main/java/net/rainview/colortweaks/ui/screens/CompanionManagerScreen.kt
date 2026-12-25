@@ -48,6 +48,7 @@ fun CompanionManagerScreen(
     // true khi mở trong Cài đặt app chính (đã có khung tên app + thanh tab):
     // không lồng Scaffold COUI trong Scaffold app chính, tránh tràn thẻ đầu.
     embedded: Boolean = false,
+    topPadding: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -239,6 +240,7 @@ fun CompanionManagerScreen(
         modifier = modifier,
         onBack = onBack,
         embedded = embedded,
+        embeddedTopInset = topPadding,
         snackbarHostState = snackbarHostState,
     ) {
         item(key = "companion_all") {

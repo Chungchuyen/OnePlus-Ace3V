@@ -20,6 +20,8 @@ import io.github.suqi8.coui.kmp.basic.TopAppBar as CouiTopAppBar
 import io.github.suqi8.coui.kmp.basic.TopAppBarSearchBar
 import io.github.suqi8.coui.kmp.basic.TopAppBarSearchState
 import io.github.suqi8.coui.kmp.basic.rememberTopAppBarSearchState
+import io.github.suqi8.coui.kmp.basic.glowScrollOffsetPx
+import io.github.suqi8.coui.kmp.blur.TopAppBarGlow
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.ViewBlurStyle
 import io.github.suqi8.coui.kmp.blur.couiViewBlur
@@ -652,6 +654,12 @@ fun TabScaffold(
             null
         }
         val colors = COUITheme.colorScheme
+        // Kính mờ đầu trang như Coogle (v1.4.0): backdrop riêng của tab
+        // ghi nội dung dưới thanh trên, thanh trong suốt + TopAppBarGlow
+        // khi đã cuộn; chưa cuộn giữ nền đặc backgroundWithCard.
+        val tabBackdrop = rememberCouiBackdrop()
+        val scrollOffsetPx = couiScrollBehavior.glowScrollOffsetPx()
+        val showGlow = tabBackdrop != null && scrollOffsetPx > 0.5f
         CouiScaffold(
             modifier = modifier,
             containerColor = colors.backgroundWithCard,
@@ -659,8 +667,19 @@ fun TabScaffold(
             topBar = {
                 CouiTopAppBar(
                     title = titleText,
-                    color = colors.backgroundWithCard,
+                    color = if (showGlow) Color.Transparent else colors.backgroundWithCard,
                     scrollBehavior = couiScrollBehavior,
+                    glow = if (showGlow) {
+                        {
+                            TopAppBarGlow(
+                                backdrop = tabBackdrop,
+                                scrollOffsetPx = scrollOffsetPx,
+                                isDark = colors.isDark,
+                                baseColor = colors.backgroundWithCard,
+                                enabled = true,
+                            )
+                        }
+                    } else null,
                     fadeLargeTitleOnCollapse = searchQuery != null,
                     searchState = searchState,
                     navigationIcon = {
@@ -693,6 +712,7 @@ fun TabScaffold(
         ) { padding ->
             Box(
                 Modifier.fillMaxSize()
+                    .couiRecord(if (showGlow) tabBackdrop else null)
                     .nestedScroll(couiScrollBehavior.nestedScrollConnection)
             ) {
                 content(padding, searchState)

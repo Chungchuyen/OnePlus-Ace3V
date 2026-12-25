@@ -54,6 +54,11 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Back
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
+import io.github.suqi8.coui.kmp.basic.glowScrollOffsetPx
+import io.github.suqi8.coui.kmp.blur.TopAppBarGlow
+import com.quicktoolbox.kt.guard.ui.components.rememberCouiBackdrop
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,10 +77,18 @@ fun SettingsScreen(
     var confirmAllowAll by rememberSaveable { mutableStateOf(false) }
     val fcmApps = state.apps?.filter { it.includeFcm }
     val isCoui = AquamorphicTheme.colors.isCoui
+    // Kính mờ đầu trang như Coogle (v1.4.0): backdrop riêng ghi danh sách,
+    // thanh trên trong suốt + TopAppBarGlow khi đã cuộn.
+    val couiScrollBehavior = COUIScrollBehavior()
+    val glowBackdrop = rememberCouiBackdrop()
+    val scrollOffsetPx = couiScrollBehavior.glowScrollOffsetPx()
+    val showGlow = glowBackdrop != null && scrollOffsetPx > 0.5f
     val content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit = { padding ->
         LazyColumn(
-            Modifier.padding(padding).fillMaxSize().couiRecord(backdrop),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            Modifier.fillMaxSize()
+                .then(if (isCoui) Modifier.nestedScroll(couiScrollBehavior.nestedScrollConnection) else Modifier)
+                .couiRecord(if (showGlow) glowBackdrop else backdrop),
+            contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = 24.dp),
         ) {
             item { SectionHeader(stringResource(R.string.push)) }
             item {
@@ -184,7 +197,19 @@ fun SettingsScreen(
             topBar = {
                 SmallTopAppBar(
                     title = stringResource(R.string.settings),
-                    color = COUITheme.colorScheme.backgroundWithCard,
+                    color = if (showGlow) Color.Transparent else COUITheme.colorScheme.backgroundWithCard,
+                    scrollBehavior = couiScrollBehavior,
+                    glow = if (showGlow) {
+                        {
+                            TopAppBarGlow(
+                                backdrop = glowBackdrop,
+                                scrollOffsetPx = scrollOffsetPx,
+                                isDark = COUITheme.colorScheme.isDark,
+                                baseColor = COUITheme.colorScheme.backgroundWithCard,
+                                enabled = true,
+                            )
+                        }
+                    } else null,
                     navigationIcon = {
                         CouiIconButton(onClick = onBack) {
                             CouiIcon(

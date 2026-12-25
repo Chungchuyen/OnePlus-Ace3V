@@ -34,7 +34,6 @@ fun MaintenanceScreen(uiSettings: UiSettingsState, onBack: () -> Unit) {
                 },
                 amoledDark = uiSettings.isAmoled,
                 uiStyle = uiSettings.sharedStyle,
-                accent = uiSettings.sharedAccent
             ) {
                 Box(
                     Modifier.fillMaxWidth()

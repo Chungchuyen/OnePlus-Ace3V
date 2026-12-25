@@ -1082,7 +1082,8 @@ do_sbh() {
 }
 
 # Cài đặt giao diện DÙNG CHUNG app chính + OnePlus Guard: chủ đề (ui_theme), kiểu
-# (ui_style), màu accent (ui_accent), ngôn ngữ (ui_lang) trong $CONF, kèm mốc sửa
+# (ui_style), ngôn ngữ (ui_lang) trong $CONF, kèm mốc sửa
+# (khoá accent cũ giữ trong lệnh all để tương thích, luôn rỗng từ v1.4.0)
 # ui_rev_<khoá> (mili-giây) để hai bên biết bên nào sửa sau cùng. Trong app, nguồn
 # chuẩn là SharedPreferences (UiPrefs.kt); các file này là bản sao bền cho WebUI
 # module và khi WebView bị xoá dữ liệu. Chạy xong là thoát.
@@ -1099,14 +1100,14 @@ ui_valid() { # ui_valid <khoá> <giá trị>
     style:m3|style:coui) return 0 ;;
     lang:vi|lang:en) return 0 ;;
     accent:none) return 0 ;;
-    accent:*) echo "$2" | grep -Eq '^[0-9a-fA-F]{6}$' ;;
     *) return 1 ;;
   esac
 }
 ui_get() { # in giá trị đã kiểm tra (rỗng nếu chưa có/không hợp lệ)
   _v=$(head -n1 "$CONF/$(ui_file "$1")" 2>/dev/null)
   if [ "$1" = accent ]; then
-    if echo "$_v" | grep -Eq '^[0-9a-fA-F]{6}$'; then echo "$_v" | tr 'A-F' 'a-f'; else echo ""; fi
+    # v1.4.0 bỏ chọn màu nổi bật: khoá cũ luôn rỗng, file cũ bị bỏ qua.
+    echo ""
   elif [ "$1" = style ] && [ "$_v" = apple ]; then
     # Kiểu giao diện thứ ba của bản cũ đã gỡ: coi như coui, ghi lại file (giữ nguyên
     # ui_rev_style để không thắng lựa chọn mới hơn ở SharedPreferences)
@@ -1115,6 +1116,7 @@ ui_get() { # in giá trị đã kiểm tra (rỗng nếu chưa có/không hợp 
 }
 ui_set() { # ui_set <khoá> <giá trị>
   [ "$1" = style ] && [ "$2" = apple ] && set -- style coui # giá trị kiểu cũ đã gỡ
+  [ "$1" = accent ] && set -- accent none # v1.4.0 bỏ chọn màu nổi bật
   ui_valid "$1" "$2" || { echo "ERR: giá trị không hợp lệ"; return 1; }
   mkdir -p "$CONF" || return 1
   if [ "$1" = accent ] && [ "$2" = none ]; then
@@ -1192,6 +1194,6 @@ case "$1" in
   logs)   do_logs "$2" "$3" ;;
   ver)    sed -n 's/^version=//p' "$MODDIR/module.prop" | head -n1 ;;
   fw)     shift; sh "$MODDIR/fw.sh" "$@" ;;
-  *) echo "Dùng: tb.sh {info|report|unplug|state|set KEY VAL|act NAME|dns ...|net signal|ping|down|up|bk ...|ab ...|cache size|clean|ui get|ui set m3/coui|ui accent get/set|logs [clear [fw|bk|ab]]|fw ...}"; exit 1 ;;
+  *) echo "Dùng: tb.sh {info|report|unplug|state|set KEY VAL|act NAME|dns ...|net signal|ping|down|up|bk ...|ab ...|cache size|clean|ui get|ui set m3/coui|logs [clear [fw|bk|ab]]|fw ...}"; exit 1 ;;
 esac
 exit $?

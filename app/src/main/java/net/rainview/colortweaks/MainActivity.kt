@@ -44,10 +44,8 @@ import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Color as ComposeColor
 import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.theme.Colors
 import io.github.suqi8.coui.kmp.theme.ThemeController
 import io.github.suqi8.coui.kmp.theme.darkColorScheme
-import io.github.suqi8.coui.kmp.theme.lightColorScheme
 import net.rainview.colortweaks.config.UiSettingsState
 import net.rainview.colortweaks.download.DownloadEngine
 import net.rainview.colortweaks.download.DownloadStore
@@ -240,27 +238,35 @@ class MainActivity : ComponentActivity() {
             }
             val controller = remember(
                 uiSettings.colorSchemeMode, uiSettings.sharedTheme,
-                uiSettings.sharedStyle, uiSettings.sharedAccent, darkStyleChoice,
+                uiSettings.isAmoled, darkStyleChoice,
             ) {
-                if (uiSettings.isSharedUi) {
-                    // Đồng bộ app chính: bảng màu Aquamorphic (accent/AMOLED/style)
-                    // map sang COUI Colors, hình dáng component giữ kiểu COUI.
-                    val light = com.quicktoolbox.kt.guard.ui.theme.buildColors(
-                        false, false, uiSettings.sharedStyle, uiSettings.sharedAccent)
-                    val dark = com.quicktoolbox.kt.guard.ui.theme.buildColors(
-                        true, uiSettings.isAmoled, uiSettings.sharedStyle, uiSettings.sharedAccent)
+                // Màu Monet mặc định của thư viện đúng Skill coui-app
+                // (v1.4.0 bỏ chọn màu nổi bật); AMOLED ép nền đen tuyền,
+                // thẻ nâng nhẹ. Embedded trong Cài đặt hệ thống không có
+                // lựa chọn kiểu tối chung nên darkStyle=null theo hệ thống.
+                val darkStyle = if (uiSettings.isSharedUi) {
+                    com.quicktoolbox.kt.guard.ui.theme.couiDarkStyle(
+                        darkStyleChoice, uiSettings.isAmoled
+                    )
+                } else {
+                    null
+                }
+                if (uiSettings.isAmoled) {
                     ThemeController(
                         colorSchemeMode = uiSettings.colorSchemeMode,
-                        lightColors = couiColors(light, dark = false),
-                        darkColors = couiColors(dark, dark = true),
-                        darkStyle = com.quicktoolbox.kt.guard.ui.theme.couiDarkStyle(
-                            darkStyleChoice, uiSettings.isAmoled
+                        darkColors = darkColorScheme(
+                            background = ComposeColor.Black,
+                            backgroundWithCard = ComposeColor.Black,
+                            card = ComposeColor(0x24FFFFFF),
+                            cardBackground = ComposeColor(0x24FFFFFF),
+                            secondaryContainer = ComposeColor(0x2EFFFFFF),
                         ),
+                        darkStyle = darkStyle,
                     )
                 } else {
                     ThemeController(
-                        uiSettings.colorSchemeMode,
-                        darkStyle = null,
+                        colorSchemeMode = uiSettings.colorSchemeMode,
+                        darkStyle = darkStyle,
                     )
                 }
             }
@@ -528,36 +534,4 @@ private fun ColorOSPageHost(
             }
         }
     }
-}
-
-/**
- * Đồng bộ với app chính nhưng GIỮ giao diện COUI gốc cho thẻ/nút (theo yêu cầu
- * 2026-12-17): chỉ lấy accent (primary), nền (background — AMOLED đen tuyền) và
- * màu lỗi từ bảng màu app chính; thẻ (card/cardBackground), ô tìm kiếm
- * (secondaryContainer) và chữ giữ mặc định COUI để nền nút nổi rõ, dễ nhìn.
- * Bản v1.8.2 map cả thẻ theo cardSurface của app chính làm thẻ chìm vào nền.
- * Chủ đề sáng/tối/AMOLED và ngôn ngữ vẫn đồng bộ qua UiPrefs như trước.
- *
- * COUI 2.0.0 (nâng khi gộp Coogle, v1.8.5) đổi tên trường màu so với 1.1.0:
- * không còn primaryVariant/tertiaryContainer/surfaceContainer/errorContainer;
- * thẻ là card/cardBackground, chữ là labelPrimary/labelSecondary.
- */
-private fun couiColors(
-    c: com.quicktoolbox.kt.guard.ui.theme.AquamorphicColors,
-    dark: Boolean,
-): Colors {
-    // AMOLED: nền đen tuyền nên nâng nhẹ độ nổi của thẻ/ô tìm kiếm so với mặc định.
-    val amoled = dark && c.background == ComposeColor.Black
-    return if (dark) darkColorScheme(
-        primary = c.primary, onPrimary = c.onPrimary,
-        background = c.background,
-        error = c.danger, onError = ComposeColor.White,
-        card = if (amoled) ComposeColor(0x24FFFFFF) else ComposeColor(0x1AFFFFFF),
-        cardBackground = if (amoled) ComposeColor(0x24FFFFFF) else ComposeColor(0x1AFFFFFF),
-        secondaryContainer = if (amoled) ComposeColor(0x2EFFFFFF) else ComposeColor(0x26FFFFFF),
-    ) else lightColorScheme(
-        primary = c.primary, onPrimary = c.onPrimary,
-        background = c.background,
-        error = c.danger, onError = ComposeColor.White,
-    )
 }

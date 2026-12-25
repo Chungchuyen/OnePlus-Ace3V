@@ -309,24 +309,22 @@ class UiSettingsState(context: Context) {
     )
         private set
 
-    // Snapshot UiPrefs đầy đủ để đồng bộ accent/AMOLED/style/lang với app chính.
+    // Snapshot UiPrefs để đồng bộ AMOLED/style/lang với app chính.
     var sharedTheme by mutableStateOf(if (sharedUi) com.quicktoolbox.kt.UiPrefs.read(appContext)["theme"] else "auto")
         private set
     var sharedStyle by mutableStateOf(if (sharedUi) com.quicktoolbox.kt.UiPrefs.read(appContext)["style"] else "coui")
-        private set
-    var sharedAccent by mutableStateOf(if (sharedUi) com.quicktoolbox.kt.UiPrefs.read(appContext)["accent"] else "")
         private set
     var sharedLang by mutableStateOf(if (sharedUi) com.quicktoolbox.kt.UiPrefs.read(appContext)["lang"] else "vi")
         private set
     val isSharedUi: Boolean get() = sharedUi
     val isAmoled: Boolean get() = sharedUi && sharedTheme == "amoled"
 
-    /** Đọc lại UiPrefs khi quay lại từ app chính (đổi theme/accent ở đó). */
+    /** Đọc lại UiPrefs khi quay lại từ app chính (đổi theme ở đó). */
     fun refreshFromShared() {
         if (!sharedUi) return
         val snap = com.quicktoolbox.kt.UiPrefs.read(appContext)
         sharedTheme = snap["theme"]; sharedStyle = snap["style"]
-        sharedAccent = snap["accent"]; sharedLang = snap["lang"]
+        sharedLang = snap["lang"]
         colorModeIndex = when (sharedTheme) { "light" -> 1; "dark", "amoled" -> 2; else -> 0 }
     }
 
@@ -347,10 +345,12 @@ class UiSettingsState(context: Context) {
         }
     }
 
+    // Monet mặc định của thư viện đúng Skill coui-app (v1.4.0 bỏ chọn
+    // màu nổi bật, không keyColor tự chọn).
     val colorSchemeMode: ColorSchemeMode
         get() = when (colorModeIndex) {
-            1 -> ColorSchemeMode.Light
-            2 -> ColorSchemeMode.Dark
-            else -> ColorSchemeMode.System
+            1 -> ColorSchemeMode.MonetLight
+            2 -> ColorSchemeMode.MonetDark
+            else -> ColorSchemeMode.MonetSystem
         }
 }

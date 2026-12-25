@@ -60,9 +60,8 @@ data class MainUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val amoledDark: Boolean = false,
     val language: AppLanguage = AppLanguage.VI,
-    // Kiểu giao diện + accent dùng chung với app chính ("m3"|"coui", hex 6 ký tự hoặc "")
+    // Kiểu giao diện dùng chung với app chính ("m3"|"coui")
     val uiStyle: String = "m3",
-    val accent: String = "",
     val autoArbDetection: Boolean = true,
     val hapticEnabled: Boolean = true,
 
@@ -134,7 +133,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 amoledDark = prefs.isAmoledDark(),
                 language = prefs.getLanguage(),
                 uiStyle = prefs.getUiStyle(),
-                accent = prefs.getAccent(),
                 autoArbDetection = prefs.isAutoArbDetection(),
                 hapticEnabled = prefs.isHapticEnabled()
             )
@@ -169,7 +167,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 amoledDark = mode == ThemeMode.AMOLED,
                 language = prefs.getLanguage(),
                 uiStyle = prefs.getUiStyle(),
-                accent = prefs.getAccent()
             )
         }
     }
@@ -188,10 +185,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(uiStyle = prefs.getUiStyle()) }
     }
 
-    fun setAccent(accent: String) {
-        prefs.setAccent(accent)
-        _uiState.update { it.copy(accent = prefs.getAccent()) }
-    }
 
     fun setLanguage(language: AppLanguage) {
         prefs.setLanguage(language)

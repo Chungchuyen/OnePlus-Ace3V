@@ -54,6 +54,14 @@ import com.quicktoolbox.kt.R
 import com.quicktoolbox.kt.guard.data.AppLanguage
 import com.quicktoolbox.kt.guard.data.ThemeMode
 import com.quicktoolbox.kt.guard.ui.components.CouiFloatingScrim
+import com.quicktoolbox.kt.guard.ui.components.CouiGlowHeader
+import com.quicktoolbox.kt.guard.ui.components.couiRecord
+import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import com.quicktoolbox.kt.guard.ui.components.CouiOverlayHost
 import com.quicktoolbox.kt.guard.ui.components.CustomizeTabContent
 import com.quicktoolbox.kt.guard.ui.components.rememberCouiBackdrop
@@ -128,7 +136,6 @@ class FluidActivity : ComponentActivity() {
                     darkTheme = useDarkTheme,
                     amoledDark = state.themeMode == ThemeMode.AMOLED,
                     uiStyle = state.uiStyle,
-                    accent = state.accent,
                     themeMode = when (state.themeMode) {
                         ThemeMode.SYSTEM -> "auto"
                         ThemeMode.LIGHT -> "light"
@@ -142,6 +149,10 @@ class FluidActivity : ComponentActivity() {
                     val snackbarHostState = remember { SnackbarHostState() }
                     val couiSnackbarHostState = remember { CouiSnackbarHostState() }
                     val backdrop = rememberCouiBackdrop()
+                    // Kính mờ đầu trang (v1.4.0): header phủ trên nội dung.
+                    val headerScrollBehavior = COUIScrollBehavior()
+                    val density = LocalDensity.current
+                    var headerHeight by remember { mutableStateOf(84.dp) }
                     LaunchedEffect(state.snackbarMessage, colors.isCoui) {
                         val msg = state.snackbarMessage
                         if (!msg.isNullOrBlank()) {
@@ -151,6 +162,7 @@ class FluidActivity : ComponentActivity() {
                         }
                     }
                     CouiOverlayHost(backdrop = backdrop) {
+                    Box(Modifier.fillMaxSize()) {
                     Scaffold(
                         containerColor = colors.background,
                         snackbarHost = {
@@ -165,11 +177,65 @@ class FluidActivity : ComponentActivity() {
                                 )
                             }
                         },
-                        topBar = {
+                    ) { innerPadding ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .nestedScroll(headerScrollBehavior.nestedScrollConnection)
+                                .couiRecord(backdrop)
+                                .padding(start = 16.dp, end = 16.dp, top = headerHeight + 6.dp, bottom = 16.dp)
+                                .navigationBarsPadding()
+                        ) {
+                            CustomizeTabContent(
+                                language = state.language,
+                                isRooted = state.deviceInfo.isRooted,
+                                lyricsState = lyricsState,
+                                onRefreshLspStatus = { ColorLyricBridge.refresh() },
+                                onRestartSystemUi = { viewModel.restartSystemUi() },
+                                onResetLyricsDefaults = {
+                                    // Ghi prefs lỗi/chưa sẵn sàng phải báo thật,
+                                    // không báo thành công giả. Commit bất đồng
+                                    // bộ trong bridge không trả kết quả nên chỉ
+                                    // kiểm được trạng thái kết nối trước khi ghi.
+                                    if (lyricsState.connection !=
+                                        shop.terramoor.github.io.settings.XposedConnectionState.READY
+                                    ) {
+                                        viewModel.showSnackbar(
+                                            if (state.language == AppLanguage.VI)
+                                                "Chưa lưu được: LSPosed chưa sẵn sàng, kiểm tra phạm vi Fluid Cloud rồi thử lại."
+                                            else
+                                                "Not saved: LSPosed is not ready, check the Fluid Cloud scope and try again."
+                                        )
+                                    } else {
+                                        ColorLyricBridge.resetDefaults()
+                                        viewModel.showSnackbar(
+                                            if (state.language == AppLanguage.VI) "Đã khôi phục cài đặt lời bài hát mặc định."
+                                            else "Reset Fluid Cloud Lyrics settings to default."
+                                        )
+                                    }
+                                },
+                                onShowMessage = { msg -> viewModel.showSnackbar(msg) },
+                                modifier = Modifier.fillMaxSize(),
+                                backdrop = null
+                            )
+                            CouiFloatingScrim(Modifier.align(Alignment.BottomCenter))
+                        }
+                    }
+                    CouiGlowHeader(
+                        backdrop = if (colors.isCoui) backdrop else null,
+                        scrollBehavior = headerScrollBehavior,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
+                    ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(colors.background)
+                                    .then(
+                                        if (colors.isCoui) Modifier
+                                        else Modifier.background(colors.background)
+                                    )
                                     .statusBarsPadding()
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -207,49 +273,7 @@ class FluidActivity : ComponentActivity() {
                                 Spacer(Modifier.weight(1f))
                                 HomeToMainButton(tint = colors.textPrimary)
                             }
-                        }
-                    ) { innerPadding ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(innerPadding)
-                                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp)
-                                .navigationBarsPadding()
-                        ) {
-                            CustomizeTabContent(
-                                language = state.language,
-                                isRooted = state.deviceInfo.isRooted,
-                                lyricsState = lyricsState,
-                                onRefreshLspStatus = { ColorLyricBridge.refresh() },
-                                onRestartSystemUi = { viewModel.restartSystemUi() },
-                                onResetLyricsDefaults = {
-                                    // Ghi prefs lỗi/chưa sẵn sàng phải báo thật,
-                                    // không báo thành công giả. Commit bất đồng
-                                    // bộ trong bridge không trả kết quả nên chỉ
-                                    // kiểm được trạng thái kết nối trước khi ghi.
-                                    if (lyricsState.connection !=
-                                        shop.terramoor.github.io.settings.XposedConnectionState.READY
-                                    ) {
-                                        viewModel.showSnackbar(
-                                            if (state.language == AppLanguage.VI)
-                                                "Chưa lưu được: LSPosed chưa sẵn sàng, kiểm tra phạm vi Fluid Cloud rồi thử lại."
-                                            else
-                                                "Not saved: LSPosed is not ready, check the Fluid Cloud scope and try again."
-                                        )
-                                    } else {
-                                        ColorLyricBridge.resetDefaults()
-                                        viewModel.showSnackbar(
-                                            if (state.language == AppLanguage.VI) "Đã khôi phục cài đặt lời bài hát mặc định."
-                                            else "Reset Fluid Cloud Lyrics settings to default."
-                                        )
-                                    }
-                                },
-                                onShowMessage = { msg -> viewModel.showSnackbar(msg) },
-                                modifier = Modifier.fillMaxSize(),
-                                backdrop = backdrop
-                            )
-                            CouiFloatingScrim(Modifier.align(Alignment.BottomCenter))
-                        }
+                    }
                     }
                     }
                 }

@@ -21,10 +21,12 @@ import org.json.JSONObject
  *  - theme:  auto | light | dark | amoled
  *  - style:  m3 | coui (giá trị cũ "apple" tự chuyển thành coui; máy chưa
  *    từng chọn kiểu thì mặc định coui, máy đã lưu m3 giữ nguyên m3)
- *  - accent: 6 ký tự hex không có '#' ("" = màu động/mặc định của kiểu)
+ *  - accent: khoá cũ giữ để xuất/nhập cấu hình cũ không vỡ; v1.4.0 bỏ
+ *    chọn màu nổi bật nên luôn chuẩn hoá về "" (màu Monet mặc định của
+ *    thư viện COUI), giá trị cũ trên máy bị bỏ qua an toàn.
  *  - lang:   vi | en
- * Khoá phụ (chỉ SharedPreferences, không file ui_*): accent_custom (màu tuỳ
- * chỉnh gần nhất), favorites/recents (JSON danh sách tên tính năng) và
+ * Khoá phụ (chỉ SharedPreferences, không file ui_*): accent_custom (khoá
+ * cũ, luôn chuẩn hoá về "" như accent), favorites/recents và
  * dark_style (kiểu tối COUI: system | enhanced | medium | gentle, mặc định
  * system = theo hệ thống; theme=amoled luôn ép enhanced ở tầng theme).
  * Nằm trong qt_ui_shared nên đi kèm xuất/nhập cấu hình toàn app. dark_style
@@ -74,7 +76,8 @@ object UiPrefs {
             return when (key) {
                 "dark_style" -> v.lowercase()
                     .takeIf { it in setOf("system", "enhanced", "medium", "gentle") }
-                "accent_custom" -> v.lowercase().takeIf { Regex("^[0-9a-f]{6}$").matches(it) }
+                // Khoá màu cũ: nhận mọi giá trị cũ nhưng luôn về rỗng.
+                "accent_custom" -> ""
                 // JSON mảng chuỗi ngắn; chặn giá trị lạ/quá dài từ Bridge.
                 else -> v.takeIf { it.length <= 4096 && it.startsWith("[") && it.endsWith("]") }
             }
@@ -89,11 +92,9 @@ object UiPrefs {
                 else -> null
             }
             "lang" -> v.takeIf { it in setOf("vi", "en") }
-            "accent" -> when {
-                v.isEmpty() || v == "none" -> ""
-                Regex("^[0-9a-f]{6}$").matches(v) -> v
-                else -> null
-            }
+            // Khoá màu cũ: nhận mọi giá trị cũ nhưng luôn về rỗng, màu
+            // toàn app theo Monet mặc định của thư viện COUI (v1.4.0).
+            "accent" -> ""
             else -> null
         }
     }

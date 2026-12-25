@@ -106,13 +106,11 @@ fun SettingsBottomSheet(
     amoledDark: Boolean,
     language: AppLanguage,
     uiStyle: String = "m3",
-    accent: String = "",
     autoArbDetection: Boolean,
     hapticEnabled: Boolean,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onToggleAmoledDark: (Boolean) -> Unit,
     onSelectUiStyle: (String) -> Unit = {},
-    onSelectAccent: (String) -> Unit = {},
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleAutoArb: (Boolean) -> Unit,
     onToggleHaptic: (Boolean) -> Unit,
@@ -203,7 +201,7 @@ fun SettingsBottomSheet(
 
                     HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
 
-                    // Kiểu giao diện + màu accent: dùng chung với app chính,
+                    // Kiểu giao diện dùng chung với app chính,
                     // đổi ở đây thì app chính theo và ngược lại.
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
@@ -255,68 +253,10 @@ fun SettingsBottomSheet(
                             }
                         }
                         Text(
-                            text = if (isVi) "Màu nút nổi bật" else "Accent color",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.textPrimary
-                        )
-                        // Cùng bộ màu preset với Cài đặt của app chính (ACC_PRESETS)
-                        val accentPresets = listOf(
-                            "" to (if (isVi) "Mặc định" else "Default"),
-                            "3482ff" to (if (isVi) "Xanh dương" else "Blue"),
-                            "7c4dff" to (if (isVi) "Tím" else "Purple"),
-                            "e91e63" to (if (isVi) "Hồng" else "Pink"),
-                            "f2433a" to (if (isVi) "Đỏ" else "Red"),
-                            "ff7a00" to (if (isVi) "Cam" else "Orange"),
-                            "f5b400" to (if (isVi) "Vàng" else "Yellow"),
-                            "16a34a" to (if (isVi) "Xanh lá" else "Green"),
-                            "00b8a9" to (if (isVi) "Ngọc" else "Teal")
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            accentPresets.forEach { (hex, name) ->
-                                val selected = accent.equals(hex, ignoreCase = true)
-                                val swatch = if (hex.isEmpty()) {
-                                    // Swatch mau mac dinh: hex mau mau (ngoai le Skill).
-                                    if (colors.isCoui) Color(0xFF3482FF) else Color(0xFF3D5BA9)
-                                } else {
-                                    Color(0xFF000000L or hex.toLong(16))
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(swatch)
-                                        .border(
-                                            width = if (selected) 3.dp else 1.dp,
-                                            color = if (selected) colors.textPrimary else colors.cardBorder,
-                                            shape = CircleShape
-                                        )
-                                        .clickable { onSelectAccent(hex) }
-                                        .semantics { contentDescription = name },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (hex.isEmpty()) {
-                                        Text(
-                                            text = "A",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Text(
                             text = if (isVi) {
-                                "Chủ đề, kiểu giao diện, màu và ngôn ngữ dùng chung với OnePlus Ace3V — đổi một lần ở một bên là bên kia tự theo."
+                                "Chủ đề, kiểu giao diện và ngôn ngữ dùng chung với OnePlus Ace3V — đổi một lần ở một bên là bên kia tự theo."
                             } else {
-                                "Theme, UI style, accent and language are shared with OnePlus Ace3V — change once on either side."
+                                "Theme, UI style and language are shared with OnePlus Ace3V — change once on either side."
                             },
                             fontSize = 11.5.sp,
                             color = colors.textSecondary

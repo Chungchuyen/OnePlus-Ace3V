@@ -16,7 +16,7 @@ enum class AppLanguage {
 }
 
 /**
- * Tuỳ chọn của Guard. Chủ đề / ngôn ngữ / kiểu giao diện / màu accent KHÔNG còn lưu
+ * Tuỳ chọn của Guard. Chủ đề / ngôn ngữ / kiểu giao diện KHÔNG còn lưu
  * riêng nữa mà dùng chung với app chính qua [UiPrefs] (sửa một bên, bên kia tự theo).
  * Chỉ các tuỳ chọn riêng của Guard (ARB tự động, rung, bản cập nhật đã bỏ qua) mới
  * nằm trong "oneplus_guard_prefs".
@@ -96,12 +96,6 @@ class AppPreferences(private val context: Context) {
         UiPrefs.write(context, "style", style)
     }
 
-    /** Màu accent dùng chung: 6 ký tự hex, "" = mặc định. */
-    fun getAccent(): String = UiPrefs.read(context)["accent"]
-
-    fun setAccent(accent: String) {
-        UiPrefs.write(context, "accent", accent)
-    }
 
     fun isAutoArbDetection(): Boolean = prefs.getBoolean(KEY_AUTO_ARB, true)
 

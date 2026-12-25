@@ -114,9 +114,9 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
         PullToRefreshBox(
             isRefreshing = state.refreshing && !state.loading,
             onRefresh = actions::refreshStatus,
-            modifier = Modifier.padding(padding).fillMaxSize(),
+            modifier = Modifier.fillMaxSize(),
         ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (AquamorphicTheme.colors.isCoui) 104.dp else 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = if (AquamorphicTheme.colors.isCoui) 104.dp else 24.dp)) {
                 item {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())

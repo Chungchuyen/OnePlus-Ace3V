@@ -17,6 +17,10 @@ import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import com.quicktoolbox.kt.guard.ui.theme.rememberMainTabBackdrop
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarScrim
 import io.github.suqi8.coui.kmp.basic.Scaffold as CouiScaffold
+import io.github.suqi8.coui.kmp.basic.ScrollBehavior as CouiScrollBehavior
+import io.github.suqi8.coui.kmp.basic.glowScrollOffsetPx
+import io.github.suqi8.coui.kmp.blur.TopAppBarGlow
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.blur.Backdrop
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.MaterialBlendMode
@@ -109,6 +113,40 @@ private fun MaterialBlurSpec.toMaterialBlurStyle(): MaterialBlurStyle = Material
         MaterialBlurBlendMode.GlowColorDodge -> MaterialBlendMode.GlowColorDodge
     },
 )
+
+
+/**
+ * Kính mờ đầu trang COUI 17 cho header tự chế (app chính/Guard/Fluid,
+ * v1.4.0): cùng cơ chế Coogle/Skill — nội dung trang ghi vào [backdrop],
+ * header nằm NGOÀI vùng ghi, nền trong suốt, [TopAppBarGlow] mờ kính
+ * phần nội dung cuộn qua dưới header. [scrollBehavior] phải là cùng một
+ * behavior gắn nestedScroll vào nội dung cuộn. Kiểu M3 hoặc máy không
+ * hỗ trợ runtime shader (backdrop null): chỉ vẽ header như cũ, nơi gọi
+ * tự giữ nền đặc cho nhánh đó.
+ */
+@Composable
+fun CouiGlowHeader(
+    backdrop: LayerBackdrop?,
+    scrollBehavior: CouiScrollBehavior?,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier) {
+        // Nơi gọi quyết định bật/tắt bằng backdrop null (kiểu M3/không hỗ
+        // trợ shader); ở đây chỉ vẽ glow khi có backdrop ghi trang.
+        if (backdrop != null) {
+            val scheme = COUITheme.colorScheme
+            TopAppBarGlow(
+                backdrop = backdrop,
+                scrollOffsetPx = scrollBehavior?.glowScrollOffsetPx() ?: 0f,
+                isDark = scheme.isDark,
+                baseColor = scheme.backgroundWithCard,
+                enabled = true,
+            )
+        }
+        content()
+    }
+}
 
 /**
  * Fade đáy dưới thanh tab nổi (Skill core rule 9): gradient màu trang

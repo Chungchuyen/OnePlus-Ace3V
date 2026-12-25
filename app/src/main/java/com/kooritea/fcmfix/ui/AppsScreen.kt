@@ -200,12 +200,12 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
         PullToRefreshBox(
             isRefreshing = state.scanning && state.apps != null,
             onRefresh = actions::scanApps,
-            modifier = Modifier.padding(padding).fillMaxSize(),
+            modifier = Modifier.fillMaxSize(),
         ) {
             LazyColumn(
                 Modifier.fillMaxSize()
                     .then(if (searchState != null) Modifier.topAppBarSearchContent(searchState) else Modifier),
-                contentPadding = PaddingValues(bottom = if (AquamorphicTheme.colors.isCoui) 104.dp else 24.dp),
+                contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = if (AquamorphicTheme.colors.isCoui) 104.dp else 24.dp),
             ) {
                 item {
                     AutoAllowCard(

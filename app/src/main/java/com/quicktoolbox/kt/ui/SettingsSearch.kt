@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -47,7 +46,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -103,7 +100,7 @@ import org.json.JSONObject
  *    (tối đa 6) ở Tổng quan; dùng chung [FavoritesRecentsState] với ô tìm
  *    để ghim/bỏ ghim thấy ngay ở cả hai nơi.
  *  - [SettingsScreen]: Cài đặt đầy đủ (chủ đề/kiểu/màu nút nổi bật + bộ chọn
- *    HSV 3 thanh lưu bền/ngôn ngữ, nhập zip giao diện-scripts, xuất/nhập cấu
+ *    ngôn ngữ, nhập zip giao diện-scripts, xuất/nhập cấu
  *    hình + khôi phục sao lưu gần nhất, kiểm tra sức khỏe + dọn cache lời).
  *
  * Đích mở của kết quả tìm kiếm: module (Guard/Fluid/FCMfix/Coogle/ColorTweaks
@@ -111,8 +108,8 @@ import org.json.JSONObject
  * tab app chính (tab/fw/ab/mr/log/settings/power) đi qua [SearchNavCallbacks]
  * vì tab đó do khung app chính sở hữu.
  *
- * Lưu trữ giữ nguyên khoá cũ: qt_ui_shared qua [UiPrefs] (theme/style/accent/
- * lang + accent_custom/favorites/recents, đi kèm xuất/nhập cấu hình), file
+ * Lưu trữ giữ nguyên khoá cũ: qt_ui_shared qua [UiPrefs] (theme/style/lang
+ * + favorites/recents, đi kèm xuất/nhập cấu hình), file
  * ui_* được đồng bộ bằng [UiPrefs.syncWithRootFiles] sau mỗi lần đổi giao
  * diện. Không chạy nền: mọi lệnh root/binder chỉ chạy khi người dùng thao tác.
  */
@@ -135,7 +132,7 @@ object GlobalSearchIndex {
         SearchItem("Giữ màn hình luôn sáng", "Tổng quan", "Không tự tắt màn hình, kể cả khi không cắm sạc", "keep screen on awake timeout man hinh sang", "tab", "home", ""),
         SearchItem("Nhật ký hoạt động", "Tổng quan", "Log ứng dụng, chặn mạng, backup module và sao lưu app", "log history nhat ky hoat dong", "log", "all", ""),
         SearchItem("Thông tin thiết bị và pin", "Tổng quan", "Model, ColorOS, KernelSU, pin và hoạt động từ lần rút sạc", "device battery pin thong tin may rut sac", "tab", "home", ""),
-        SearchItem("Cài đặt giao diện", "OnePlus Ace3V", "Chủ đề sáng/tối/AMOLED, kiểu M3/COUI, màu nhấn và ngôn ngữ", "settings theme dark amoled accent language cai dat giao dien mau", "settings", "", ""),
+        SearchItem("Cài đặt giao diện", "OnePlus Ace3V", "Chủ đề sáng/tối/AMOLED, kiểu M3/COUI và ngôn ngữ", "settings theme dark amoled language cai dat giao dien", "settings", "", ""),
         SearchItem("Xuất và nhập cấu hình", "OnePlus Ace3V", "Sao lưu và khôi phục cài đặt toàn bộ app bằng file JSON", "export import backup restore config settings xuat nhap cau hinh sao luu khoi phuc", "settings", "", ""),
         SearchItem("Yêu thích và gần đây", "Tổng quan", "Tính năng đã ghim và mở gần đây ở đầu tab Tổng quan", "favorites recent pinned yeu thich gan day ghim", "tab", "home", ""),
         SearchItem("Kiểm tra sức khỏe app", "OnePlus Ace3V", "Kiểm tra root, LSPosed, phạm vi, Video Engine, nguồn lời và cache lời", "health check root lsposed scope video engine lyric cache kiem tra suc khoe don cache loi", "settings", "", ""),
@@ -1160,69 +1157,12 @@ fun GlobalSearchSection(
 }
 
 // ---------- Tab Cài đặt ----------
-private val ACC_PRESETS = listOf(
-    "" to "Mặc định", "3482ff" to "Xanh dương", "7c4dff" to "Tím", "e91e63" to "Hồng",
-    "f2433a" to "Đỏ", "ff7a00" to "Cam", "f5b400" to "Vàng", "16a34a" to "Xanh lá",
-    "00b8a9" to "Ngọc"
-)
-
-private fun accentColor(hex: String): Color? =
-    if (Regex("^[0-9a-f]{6}$").matches(hex)) Color(0xFF000000L or hex.toLong(16)) else null
-
-private fun readAccentCustom(ctx: Context): String {
-    val raw = ctx.applicationContext
-        .getSharedPreferences("qt_ui_shared", Context.MODE_PRIVATE)
-        .getString("accent_custom", "") ?: ""
-    return if (Regex("^[0-9a-f]{6}$").matches(raw)) raw else ""
-}
-
-/** hex 6 ký tự -> HSV (h 0..360, s/v 0..1), chép hexToHsv của webroot. */
-private fun hexToHsv(hex: String): Triple<Float, Float, Float> {
-    val n = hex.toInt(16)
-    val r = ((n shr 16) and 255) / 255f
-    val g = ((n shr 8) and 255) / 255f
-    val b = (n and 255) / 255f
-    val mx = maxOf(r, g, b)
-    val mn = minOf(r, g, b)
-    val d = mx - mn
-    var hue = 0f
-    if (d > 0f) {
-        hue = when (mx) {
-            r -> 60f * (((g - b) / d) % 6f)
-            g -> 60f * ((b - r) / d + 2f)
-            else -> 60f * ((r - g) / d + 4f)
-        }
-    }
-    if (hue < 0f) hue += 360f
-    return Triple(hue, if (mx == 0f) 0f else d / mx, mx)
-}
-
-/** HSV -> hex 6 ký tự, chép hsvToHex của webroot. */
-private fun hsvToHex(h: Float, s: Float, v: Float): String {
-    val hue = ((h % 360f) + 360f) % 360f
-    val c = v * s
-    val x = c * (1f - abs((hue / 60f) % 2f - 1f))
-    val m = v - c
-    var r = 0f; var g = 0f; var b = 0f
-    when {
-        hue < 60f -> { r = c; g = x }
-        hue < 120f -> { r = x; g = c }
-        hue < 180f -> { g = c; b = x }
-        hue < 240f -> { g = x; b = c }
-        hue < 300f -> { r = x; b = c }
-        else -> { r = c; b = x }
-    }
-    fun q(t: Float): String = ((t + m) * 255f).roundToInt().coerceIn(0, 255)
-        .toString(16).padStart(2, '0')
-    return q(r) + q(g) + q(b)
-}
-
 private data class HealthRow(val label: String, val status: String, val detail: String)
 
 /**
  * Tab Cài đặt native, đủ mục của sheet Cài đặt webroot.
  *
- * [onUiPrefsChanged] gọi ngay khi chủ đề/kiểu/màu/ngôn ngữ đổi để khung đọc
+ * [onUiPrefsChanged] gọi ngay khi chủ đề/kiểu/ngôn ngữ đổi để khung đọc
  * lại [UiPrefs] và dựng lại theme; [onConfigImported] sau nhập/khôi phục cấu
  * hình thành công; [onScriptsUpdated] sau nhập zip/dùng bản gốc.
  * [favoritesState] truyền vào để nhập cấu hình xong thẻ Yêu thích đọc lại ngay.
@@ -1233,6 +1173,8 @@ fun SettingsScreen(
     // Khoảng trống cuối bên trong nội dung cuộn (v1.1.9): bù cho việc bỏ
     // padding dưới của Pane để nội dung tràn xuống dưới thanh tab như Coogle.
     bottomPadding: Dp = 12.dp,
+    // Khoảng chừa đầu trang trong nội dung cuộn (header phủ + kính mờ).
+    topPadding: Dp = 0.dp,
     // Pane Cài đặt có đang hiện không (pane ẩn vẫn giữ composition): chỉ khi
     // đang hiện mới nhận back cho màn con Companion.
     active: Boolean = true,
@@ -1248,11 +1190,8 @@ fun SettingsScreen(
 
     var theme by remember { mutableStateOf(UiPrefs.read(ctx)["theme"]) }
     var style by remember { mutableStateOf(UiPrefs.read(ctx)["style"]) }
-    var accent by remember { mutableStateOf(UiPrefs.read(ctx)["accent"]) }
     var lang by remember { mutableStateOf(UiPrefs.read(ctx)["lang"]) }
     var darkStyle by remember { mutableStateOf(UiPrefs.read(ctx).darkStyle) }
-    var accentCustom by remember { mutableStateOf(readAccentCustom(ctx)) }
-    var showPicker by remember { mutableStateOf(false) }
     var companionsOpen by remember { mutableStateOf(false) }
     // Pending xuất/nhập cấu hình qua process death: nội dung JSON nằm ở file
     // tạm trong bộ nhớ nội bộ app (filesDir), Bundle chỉ giữ cờ/mô tả ngắn.
@@ -1279,34 +1218,22 @@ fun SettingsScreen(
             onBack = { companionsOpen = false },
             modifier = modifier,
             embedded = true,
+            topPadding = topPadding,
         )
         return
     }
 
-    // Màu đang dùng không phải preset mà chưa có màu tuỳ chỉnh đã lưu:
-    // nhận luôn làm màu tuỳ chỉnh, như webroot lúc mở Cài đặt.
-    LaunchedEffect(Unit) {
-        if (accentCustom.isEmpty() && accent.isNotEmpty() &&
-            ACC_PRESETS.none { it.first == accent }
-        ) {
-            accentCustom = accent
-            UiPrefs.write(ctx, "accent_custom", accent)
-        }
-    }
-
     fun reloadUiState() {
         val ui = UiPrefs.read(ctx)
-        theme = ui["theme"]; style = ui["style"]; accent = ui["accent"]; lang = ui["lang"]
+        theme = ui["theme"]; style = ui["style"]; lang = ui["lang"]
         darkStyle = ui.darkStyle
-        accentCustom = readAccentCustom(ctx)
     }
 
     fun applyUiPref(key: String, value: String) {
-        UiPrefs.write(ctx, key, if (key == "accent" && value.isEmpty()) "none" else value)
+        UiPrefs.write(ctx, key, value)
         when (key) {
             "theme" -> theme = value
             "style" -> style = value
-            "accent" -> accent = value
             "lang" -> lang = value
             "dark_style" -> darkStyle = value
         }
@@ -1315,15 +1242,6 @@ fun SettingsScreen(
         scope.launch(Dispatchers.IO) { UiPrefs.syncWithRootFiles(ctx) }
     }
 
-    fun applyAccent(hex: String) {
-        // Chọn preset giữ nguyên màu tuỳ chỉnh đã lưu; màu ngoài preset thì
-        // lưu thành màu tuỳ chỉnh gần nhất (accent_custom) như webroot.
-        if (hex.isNotEmpty() && ACC_PRESETS.none { it.first == hex }) {
-            accentCustom = hex
-            UiPrefs.write(ctx, "accent_custom", hex)
-        }
-        applyUiPref("accent", hex)
-    }
 
     // ----- Giao diện/scripts từ file zip (pickUpdate/resetUpdate của MainActivity) -----
     fun updateInfoText(): String = UpdateManager.info(ctx)
@@ -1453,7 +1371,7 @@ fun SettingsScreen(
 
     Column(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp).padding(top = 16.dp, bottom = bottomPadding),
+            .padding(horizontal = 16.dp).padding(top = topPadding + 16.dp, bottom = bottomPadding),
         // Nhịp thẻ 16/16 theo COUI 17.
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -1525,76 +1443,6 @@ fun SettingsScreen(
                 selected = setOf(style),
                 modifier = Modifier.fillMaxWidth()
             ) { applyUiPref("style", it) }
-            Spacer(Modifier.height(14.dp))
-            Text("Màu nút nổi bật", color = colors.textSecondary, fontSize = 13.sp)
-            Spacer(Modifier.height(8.dp))
-            // 9 preset + 1 ô màu tuỳ chọn (đã lưu), hai hàng 5 ô.
-            val swatches: List<Pair<String, String>> =
-                ACC_PRESETS + (accentCustom to "Màu tuỳ chọn")
-            for (rowItems in swatches.chunked(5)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    for ((hex, name) in rowItems) {
-                        val isCustom = name == "Màu tuỳ chọn"
-                        val selected = if (isCustom) {
-                            accent.isNotEmpty() && accent == accentCustom &&
-                                ACC_PRESETS.none { it.first == accent }
-                        } else accent == hex
-                        val fill = accentColor(hex)
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            // Vùng bấm 48dp, vòng màu nhìn thấy giữ 40dp như cũ.
-                            Box(
-                                Modifier.size(48.dp)
-                                    .semantics(mergeDescendants = true) {
-                                        role = Role.Button
-                                        this.selected = selected
-                                        contentDescription =
-                                            "Màu nút nổi bật: $name" +
-                                                if (selected) ", đang chọn" else ""
-                                    }
-                                    .clickable {
-                                        if (isCustom) showPicker = true else applyAccent(hex)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                            Box(
-                                Modifier.size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            fill != null -> fill
-                                            isCustom -> Color.Transparent
-                                            else -> colors.primaryContainer
-                                        }
-                                    )
-                                    .then(
-                                        if (isCustom && fill == null) {
-                                            Modifier.background(
-                                                Brush.horizontalGradient(
-                                                    listOf(
-                                                        Color(0xFFFF0000), Color(0xFFFFFF00),
-                                                        Color(0xFF00FF00), Color(0xFF00FFFF),
-                                                        Color(0xFF0000FF), Color(0xFFFF00FF)
-                                                    )
-                                                )
-                                            )
-                                        } else Modifier
-                                    )
-                                    .border(
-                                        width = if (selected) 3.dp else 1.dp,
-                                        color = if (selected) colors.primary else colors.cardBorder,
-                                        shape = CircleShape
-                                    )
-                            )
-                            }
-                            Spacer(Modifier.height(3.dp))
-                            Text(name, fontSize = 11.sp, color = colors.textSecondary)
-                        }
-                    }
-                }
-            }
             Spacer(Modifier.height(14.dp))
             Text("Ngôn ngữ (module có hỗ trợ)", color = colors.textSecondary, fontSize = 13.sp)
             Spacer(Modifier.height(6.dp))
@@ -1845,86 +1693,6 @@ fun SettingsScreen(
         Spacer(Modifier.height(8.dp))
     }
 
-    // ----- Bộ chọn màu HSV: 3 thanh khởi tạo đúng màu tuỳ chỉnh đã lưu -----
-    if (showPicker) {
-        val start = accentCustom.ifEmpty {
-            if (accentColor(accent) != null) accent else "3482ff"
-        }
-        // Giữ nguyên HSV suốt phiên chọn: màu xám/đen/trắng làm hue/saturation
-        // suy biến nhưng kéo thanh khác không mất hue đã chọn (như webroot).
-        var hue by remember { mutableFloatStateOf(hexToHsv(start).first) }
-        var sat by remember { mutableFloatStateOf(hexToHsv(start).second) }
-        var value by remember { mutableFloatStateOf(hexToHsv(start).third) }
-        val hex = hsvToHex(hue, sat, value)
-        AlertDialog(
-            onDismissRequest = { showPicker = false },
-            title = { Text("Chọn màu") },
-            text = {
-                Column {
-                    HsvBar(
-                        label = "Màu sắc",
-                        valueLabel = "${hue.roundToInt()}°",
-                        gradient = listOf(
-                            Color(0xFFFF0000), Color(0xFFFFFF00), Color(0xFF00FF00),
-                            Color(0xFF00FFFF), Color(0xFF0000FF), Color(0xFFFF00FF),
-                            Color(0xFFFF0000)
-                        ),
-                        sliderValue = hue,
-                        valueRange = 0f..360f,
-                        onChange = { hue = it }
-                    )
-                    HsvBar(
-                        label = "Độ bão hòa",
-                        valueLabel = "${(sat * 100f).roundToInt()}%",
-                        gradient = listOf(
-                            accentColor(hsvToHex(hue, 0f, value)) ?: Color.White,
-                            accentColor(hsvToHex(hue, 1f, value)) ?: Color.Black
-                        ),
-                        sliderValue = sat * 100f,
-                        valueRange = 0f..100f,
-                        onChange = { sat = it / 100f }
-                    )
-                    HsvBar(
-                        label = "Giá trị",
-                        valueLabel = "${(value * 100f).roundToInt()}%",
-                        gradient = listOf(
-                            Color.Black,
-                            accentColor(hsvToHex(hue, sat, 1f)) ?: Color.White
-                        ),
-                        sliderValue = value * 100f,
-                        valueRange = 0f..100f,
-                        onChange = { value = it / 100f }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Màu đã chọn", color = colors.textPrimary)
-                        Spacer(Modifier.width(12.dp))
-                        Box(
-                            Modifier.size(36.dp).clip(CircleShape)
-                                .background(accentColor(hex) ?: Color.Transparent)
-                                .border(1.dp, colors.cardBorder, CircleShape)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "#$hex",
-                            fontFamily = FontFamily.Monospace,
-                            color = colors.textSecondary
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showPicker = false
-                    applyAccent(hex)
-                }) { Text("Đặt") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPicker = false }) { Text("Huỷ") }
-            }
-        )
-    }
-
     // ----- Xác nhận nhập cấu hình (tự sao lưu hiện tại trước khi ghi đè) -----
     pendingImportDesc?.let { desc ->
         fun clearPendingImport() {
@@ -2031,47 +1799,6 @@ fun SettingsScreen(
                 }
             )
         }
-    }
-}
-
-/** Một thanh HSV: nhãn + dải gradient đúng màu hiện tại + Slider. */
-@Composable
-private fun HsvBar(
-    label: String,
-    valueLabel: String,
-    gradient: List<Color>,
-    sliderValue: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    onChange: (Float) -> Unit
-) {
-    val colors = AquamorphicTheme.colors
-    Column(Modifier.padding(vertical = 4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, fontSize = 13.sp, color = colors.textPrimary)
-            Text(
-                valueLabel,
-                fontSize = 13.sp,
-                fontFamily = FontFamily.Monospace,
-                color = colors.textSecondary
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Box(
-            Modifier.fillMaxWidth().height(14.dp)
-                .clip(RoundedCornerShape(7.dp))
-                .background(Brush.horizontalGradient(gradient))
-                .border(1.dp, colors.cardBorder, RoundedCornerShape(7.dp))
-        )
-        Slider(
-            value = sliderValue.coerceIn(valueRange.start, valueRange.endInclusive),
-            onValueChange = onChange,
-            valueRange = valueRange,
-            colors = SliderDefaults.colors(
-                thumbColor = colors.primary,
-                activeTrackColor = colors.primary,
-                inactiveTrackColor = colors.secondarySurface
-            )
-        )
     }
 }
 
