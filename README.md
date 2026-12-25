@@ -38,8 +38,10 @@ One APK contains the main app plus these modules:
   helpers, maintenance tools, status-bar hiding, and in-app ad blocking
   (no DNS/VPN change, so carrier zero-rating for specific apps is kept).
 - **Hide My Applist** — hides chosen apps from target apps (e.g. banking
-  apps cannot see root/LSPosed apps). Built in: pick target apps and apps
-  to hide under Premium, no extra module or manager app. Requires the
+  apps cannot see root/LSPosed apps). Built in: pick target apps under
+  Premium, blacklist mode hides chosen apps, whitelist mode lets targets
+  see only allowed apps (plus themselves and essential system apps). No
+  extra module or manager app. Requires the
   LSPosed `system` scope. Nothing is hidden by default.
 - **Coogle** — Google Lens / Circle to Search / Gemini gesture
   integration for ColorOS.
