@@ -40,7 +40,6 @@
         <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="com.google.android.apps.walletnfcrel" />
         <package android:name="com.google.android.gms" />
-        <package android:name="org.frknkrc44.hma_oss" />
         <package android:name="com.android.settings" />
         <package android:name="com.android.launcher" />
         <package android:name="com.android.systemui" />
@@ -105,15 +104,6 @@
             android:enableOnBackInvokedCallback="true"
             android:exported="true"
             android:label="Lời bài hát Fluid Cloud"
-            android:theme="@style/GuardTheme"
-            android:windowSoftInputMode="adjustResize" />
-
-        <!-- Hide My Applist: màn cấu hình ẩn danh sách ứng dụng. -->
-        <activity
-            android:name=".HmaActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:exported="true"
-            android:label="Hide My Applist"
             android:theme="@style/GuardTheme"
             android:windowSoftInputMode="adjustResize" />
 
