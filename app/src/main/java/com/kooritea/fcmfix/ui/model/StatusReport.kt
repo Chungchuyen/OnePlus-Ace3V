@@ -1,14 +1,15 @@
 package com.kooritea.fcmfix.ui.model
 
 import com.kooritea.fcmfix.util.SelfCheck
+import com.kooritea.fcmfix.util.SelfCheck.EventKind
 import com.kooritea.fcmfix.util.SelfCheck.Level
 import com.kooritea.fcmfix.util.SelfCheck.Verdict
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** The self-check is shown across two tabs; the copied text has both. */
-enum class Page { OVERVIEW, APPS }
+/** The self-check is shown across three tabs; the copied text has all of them. */
+enum class Page { OVERVIEW, APPS, EVENTS }
 
 enum class RowKind { SECTION, CHECK, EVENT, NOTE }
 
@@ -34,7 +35,7 @@ data class Row(
     val copyExtra: String? = null,
     /** App rows: shown with the app's icon. */
     val packageName: String? = null,
-    val eventKind: SelfCheck.EventKind? = null,
+    val eventKind: EventKind? = null,
     val technical: Boolean = false,
 )
 
@@ -125,7 +126,9 @@ class StatusReport private constructor(
             return Summary(level, title, first.title + t(": ", ": ") + first.detail.substringBefore('\n'), null)
         }
         if (!status.answered) return Summary(Level.UNKNOWN, t("The system framework did not respond", "Khung hệ thống không phản hồi"), null, null)
-        return Summary(Level.OK, t("All checks passed", "Mọi thứ bình thường"), null, okFooter())
+        val fcm = status.fcmVerdict(env.now, env.language).text.split("\n")
+        val detail = if (fcm.size >= 3) "FCM " + fcm[0] + " · " + fcm[1] + "\n" + fcm[2] else null
+        return Summary(Level.OK, t("All checks passed", "Mọi thứ bình thường"), detail, okFooter())
     }
 
     /** e.g. "LSPosed 1.10.2 · API 101 · System Framework 14 items · Battery 4 items". */
@@ -212,6 +215,7 @@ class StatusReport private constructor(
 
             section(t("Google services", "Dịch vụ Google"))
             if (status.answered) {
+                add(t("FCM connection (system check)", "Kết nối FCM (kiểm tra hệ thống)"), status.fcmVerdict(env.now, env.language))
                 add(t("GMS network policy", "Chính sách mạng GMS"), checks.gmsPolicy(status.gmsPolicy))
                 add(t("GMS standby bucket", "Nhóm chờ GMS"), checks.gmsBucket(status.gmsBucket))
                 add(t("GMS battery optimization allowlist", "Danh sách cho phép tối ưu pin GMS"), checks.gmsDoze(status.gmsDoze))
@@ -234,6 +238,8 @@ class StatusReport private constructor(
 
             page = Page.APPS
             addAppRows()
+            page = Page.EVENTS
+            addEventRows()
             return rows
         }
 
@@ -350,5 +356,40 @@ class StatusReport private constructor(
             note(t("“Push received” means GMS delivered the message to the app. If no notification appears, check the app and its notification settings.", "“Đã nhận thông báo đẩy” nghĩa là GMS đã chuyển tin nhắn tới ứng dụng. Nếu không thấy thông báo, hãy kiểm tra ứng dụng và cài đặt thông báo của nó."))
         }
 
+        /** One row per event, newest first, under a section for each day. */
+        private fun addEventRows() {
+            val events = status.events ?: return
+            section(t("Recent events (since boot, newest first)", "Sự kiện gần đây (từ khi khởi động, mới nhất ở trên)"))
+            val timeline = SelfCheck.mergeEvents(events, status.pushEvents)
+            if (timeline.lines.isEmpty()) {
+                note(t("Screen state, deep Doze, network changes, FCM connections and pushes appear here.", "Trạng thái màn hình, Doze sâu, thay đổi mạng, kết nối FCM và thông báo đẩy sẽ hiện ở đây."))
+                return
+            }
+            note(t("Screen state, deep Doze and network changes help correlate events, but do not prove the cause. “Reconnected” means two samples saw different connections; there may have been a disconnection or push delay in between. Sampling pauses while the device sleeps.", "Trạng thái màn hình, Doze sâu và thay đổi mạng giúp đối chiếu sự kiện nhưng không chứng minh nguyên nhân. “Kết nối lại” nghĩa là hai lần lấy mẫu thấy hai kết nối khác nhau; ở giữa có thể đã mất kết nối hoặc thông báo đẩy bị chậm. Việc lấy mẫu tạm dừng khi máy ngủ."))
+            var day: String? = null
+            for (line in timeline.lines) {
+                // "MM-dd HH:mm:ss text"
+                val stamped = line.length > 15 && line[5] == ' ' && line[14] == ' '
+                val lineDay = if (stamped) line.substring(0, 5) else ""
+                if (lineDay != day) {
+                    day = lineDay
+                    section(if (stamped) dayLabel(lineDay, language) else t("Other", "Khác"))
+                }
+                val text = if (stamped) line.substring(15) else line
+                rows += Row(
+                    RowKind.EVENT, page, Level.INFO, if (stamped) line.substring(6, 14) else "", language.wire(text).orEmpty(),
+                    eventKind = SelfCheck.eventKind(text),
+                )
+            }
+            timeline.notes.forEach {
+                val translated = if (language.vietnamese) {
+                    it.replace("Connection, network, screen and Doze events", "Sự kiện kết nối, mạng, bật/tắt màn hình và Doze")
+                        .replace("Push history", "Lịch sử thông báo đẩy")
+                } else {
+                    it
+                }
+                note(language.wire(translated).orEmpty())
+            }
+        }
     }
 }
