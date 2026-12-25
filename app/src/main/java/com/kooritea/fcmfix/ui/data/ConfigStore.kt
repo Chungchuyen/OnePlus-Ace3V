@@ -19,6 +19,8 @@ data class ModuleConfig(
     val keepNotifications: Boolean = false,
     /** includeIceBoxDisableApp */
     val iceBox: Boolean = false,
+    /** adaptiveWifiHeartbeat (ByteJuno 13.4); mặc định tắt. */
+    val adaptiveWifiHeartbeat: Boolean = false,
 ) {
     /** Same rule as ConfigSnapshot.allows in system_server. */
     fun allows(packageName: String, includeFcm: Boolean): Boolean =
@@ -61,6 +63,7 @@ object ConfigStore {
             autoAllowFcm = pref.getBoolean(ConfigSnapshot.AUTO_ALLOW_FCM, false),
             keepNotifications = pref.getBoolean("disableAutoCleanNotification", false),
             iceBox = pref.getBoolean("includeIceBoxDisableApp", false),
+            adaptiveWifiHeartbeat = pref.getBoolean(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, false),
         )
     }
 
@@ -77,6 +80,7 @@ object ConfigStore {
             .putBoolean(ConfigSnapshot.AUTO_ALLOW_FCM, config.autoAllowFcm)
             .putBoolean("disableAutoCleanNotification", config.keepNotifications)
             .putBoolean("includeIceBoxDisableApp", config.iceBox)
+            .putBoolean(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, config.adaptiveWifiHeartbeat)
             // Left behind by the removed no-response notification option.
             .remove("noResponseNotification")
             .commit()
