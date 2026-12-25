@@ -217,6 +217,9 @@ public abstract class XposedModule {
                     if (preferences == null) throw new IllegalStateException("RemotePreferences unavailable");
                     ConfigSnapshot loaded = new ConfigSnapshot(preferences.getAll());
                     config = loaded;
+                    if ("android".equals(getSelfPackageName())) {
+                        FcmConnectionMonitor.onConfigChanged(loaded.enabled());
+                    }
                     if (loaded.autoAllowFcm() && "android".equals(getSelfPackageName())) {
                         FcmPackages.ensureScanned(context);
                     }
@@ -267,6 +270,11 @@ public abstract class XposedModule {
             }
 
             if ("android".equals(getSelfPackageName())) {
+                try {
+                    FcmConnectionMonitor.start(context);
+                } catch (Throwable e) {
+                    printLog("FCM monitor start failed: " + e);
+                }
                 IntentFilter packageFilter = new IntentFilter();
                 packageFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
                 packageFilter.addAction(Intent.ACTION_PACKAGE_CHANGED);
