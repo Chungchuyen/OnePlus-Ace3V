@@ -24,7 +24,6 @@ android {
         // bỏ armeabi-v7a/x86/x86_64 (~0,8 MB) khỏi APK.
         ndk { abiFilters += "arm64-v8a" }
         // Chỉ đóng gói tiếng Việt, bỏ bản dịch thư viện thừa (giữ mặc định).
-        resourceConfigurations += "vi"
     }
 
     signingConfigs {
@@ -87,7 +86,7 @@ android {
         }
     }
     androidResources {
-        localeFilters += listOf("en", "vi")  // chỉ tiếng Việt + English, không tiếng Trung
+        localeFilters += listOf("vi")  // chỉ tiếng Việt
         noCompress += "zip"  // assets/coogle-companion.zip: module phụ trợ KernelSU của Coogle
     }
     packaging {
