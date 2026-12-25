@@ -240,8 +240,8 @@ class MainActivity : ComponentActivity() {
                 uiSettings.colorSchemeMode, uiSettings.sharedTheme,
                 uiSettings.isAmoled, darkStyleChoice,
             ) {
-                // Màu Monet mặc định của thư viện đúng Skill coui-app
-                // (v1.4.0 bỏ chọn màu nổi bật); AMOLED ép nền đen tuyền,
+                // Màu cố định thư viện họ System/Light/Dark không Monet
+                // (v1.4.1 nền/thẻ trung tính như app mẫu COUI); AMOLED ép nền đen tuyền,
                 // thẻ nâng nhẹ. Embedded trong Cài đặt hệ thống không có
                 // lựa chọn kiểu tối chung nên darkStyle=null theo hệ thống.
                 val darkStyle = if (uiSettings.isSharedUi) {

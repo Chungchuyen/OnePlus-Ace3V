@@ -25,8 +25,8 @@ internal val LocalUiStyle = staticCompositionLocalOf { UiStyle.default }
 
 /**
  * Đồng bộ chủ đề với app chính qua UiPrefs (sharedTheme:
- * auto|light|dark|amoled), GIỮ thẻ/nút COUI gốc. Màu theo Monet mặc
- * định của thư viện đúng Skill coui-app (v1.4.0 bỏ chọn màu nổi bật);
+ * auto|light|dark|amoled), GIỮ thẻ/nút COUI gốc. Màu cố định của thư viện họ System/Light/Dark không Monet
+ * (v1.4.1: nền/thẻ trung tính như app mẫu COUI, không ám theo hình nền);
  * AMOLED ép nền đen tuyền, thẻ nâng nhẹ. Kiểu giao diện COUI/Material
  * cũng theo UiPrefs style, đổi trong Coogle sẽ ghi ngược lại UiPrefs.
  */
@@ -65,9 +65,9 @@ fun CoogleTheme(
             }
             val controller = remember(sharedTheme, style, darkStyleChoice) {
                 val mode = when (sharedTheme) {
-                    "light" -> ColorSchemeMode.MonetLight
-                    "dark", "amoled" -> ColorSchemeMode.MonetDark
-                    else -> ColorSchemeMode.MonetSystem
+                    "light" -> ColorSchemeMode.Light
+                    "dark", "amoled" -> ColorSchemeMode.Dark
+                    else -> ColorSchemeMode.System
                 }
                 val darkStyle = com.quicktoolbox.kt.guard.ui.theme.couiDarkStyle(
                     darkStyleChoice, amoled

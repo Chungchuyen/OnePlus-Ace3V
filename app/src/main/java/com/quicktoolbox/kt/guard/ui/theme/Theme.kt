@@ -217,8 +217,11 @@ fun couiDarkStyle(darkStyleChoice: String, amoledDark: Boolean): DarkStyle? = wh
 }
 
 /**
- * Chế độ màu COUI từ chủ đề đã lưu: auto -> MonetSystem, light ->
- * MonetLight, dark/amoled -> MonetDark. [themeMode] null (nơi gọi cũ chỉ
+ * Chế độ màu COUI từ chủ đề đã lưu: auto -> System, light -> Light,
+ * dark/amoled -> Dark (họ không Monet: nền/thẻ xám trung tính, màu
+ * nhấn xanh dương cố định của thư viện như app mẫu COUI; Monet sinh cả
+ * họ trung tính theo hình nền nên thẻ ám xanh/tím — Nguyễn chốt bỏ ở
+ * v1.4.1, Skill không chỉ định Monet là mặc định). [themeMode] null (nơi gọi cũ chỉ
  * có cờ sáng/tối đã giải quyết) thì suy từ [darkTheme]/[amoledDark].
  */
 fun couiColorSchemeMode(
@@ -226,23 +229,23 @@ fun couiColorSchemeMode(
     darkTheme: Boolean,
     amoledDark: Boolean
 ): ColorSchemeMode = when (themeMode) {
-    "light" -> ColorSchemeMode.MonetLight
-    "dark", "amoled" -> ColorSchemeMode.MonetDark
-    "auto" -> ColorSchemeMode.MonetSystem
-    else -> if (darkTheme || amoledDark) ColorSchemeMode.MonetDark
-    else ColorSchemeMode.MonetLight
+    "light" -> ColorSchemeMode.Light
+    "dark", "amoled" -> ColorSchemeMode.Dark
+    "auto" -> ColorSchemeMode.System
+    else -> if (darkTheme || amoledDark) ColorSchemeMode.Dark
+    else ColorSchemeMode.Light
 }
 
 /**
  * ThemeController COUI 2.3.0 đúng Skill coui-app, dùng chung mọi module:
- * - Monet* không keyColor = màu động mặc định của thư viện theo hệ
- *   thống (Nguyễn chốt bỏ chọn màu nổi bật ở v1.4.0, chỉ theo Skill).
+ * - Họ System/Light/Dark không Monet, không keyColor: màu cố định của
+ *   thư viện, nền/thẻ trung tính như app mẫu COUI (v1.4.1).
  * - darkStyle theo [couiDarkStyle] (null = theo hệ thống).
  * - AMOLED: DarkStyle.Enhanced + nền đen tuyền thật. Pitfall của Skill là
  *   sơn Color.Black cho nền tối thường (làm mất kiểu tối hệ thống); ở đây
  *   đen chỉ áp khi người dùng chọn riêng theme=amoled, còn theme=dark/
  *   auto vẫn để backgroundWithCard của thư viện nâng theo kiểu tối.
- *   darkColors chỉ ép nền/thẻ đen, primary để thư viện Monet quyết định.
+ *   darkColors chỉ ép nền/thẻ đen, primary là xanh dương cố định của thư viện.
  */
 fun couiThemeController(
     themeMode: String?,
@@ -273,7 +276,7 @@ fun couiThemeController(
 }
 
 /**
- * Bảng Aquamorphic suy từ token COUI đang áp (gồm màu động Monet + kiểu
+ * Bảng Aquamorphic suy từ token COUI đang áp (màu cố định thư viện + kiểu
  * tối), để ruột tự chế/M3 trong nhánh COUI đi cùng tông với component gốc.
  * Thẻ/nền phụ là token mờ nên composite lên nền trang thành màu đặc cho
  * các Surface tự chế; warning/terminal không có token COUI tương ứng nên

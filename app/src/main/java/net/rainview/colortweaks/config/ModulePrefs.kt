@@ -345,12 +345,12 @@ class UiSettingsState(context: Context) {
         }
     }
 
-    // Monet mặc định của thư viện đúng Skill coui-app (v1.4.0 bỏ chọn
-    // màu nổi bật, không keyColor tự chọn).
+    // Màu cố định thư viện họ System/Light/Dark không Monet (v1.4.1:
+    // nền/thẻ trung tính như app mẫu COUI, không keyColor).
     val colorSchemeMode: ColorSchemeMode
         get() = when (colorModeIndex) {
-            1 -> ColorSchemeMode.MonetLight
-            2 -> ColorSchemeMode.MonetDark
-            else -> ColorSchemeMode.MonetSystem
+            1 -> ColorSchemeMode.Light
+            2 -> ColorSchemeMode.Dark
+            else -> ColorSchemeMode.System
         }
 }

@@ -9,6 +9,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -131,6 +132,18 @@ fun CouiGlowHeader(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    // Header tự chế cố định, không có TopAppBar thật để đặt
+    // heightOffsetLimit: mặc định -MAX_VALUE làm nestedScroll ăn toàn bộ
+    // delta cuộn lên vào thanh thu gọn không tồn tại, trang kẹt không
+    // cuộn được (v1.4.0). Ghim limit = 0 như SmallTopAppBar tự làm:
+    // pre-scroll không tiêu thụ delta, glow vẫn lấy contentOffset từ
+    // post-scroll nên kính mờ đầu trang giữ nguyên.
+    SideEffect {
+        scrollBehavior?.state?.let { state ->
+            if (state.heightOffsetLimit != 0f) state.heightOffsetLimit = 0f
+            if (state.heightOffset != 0f) state.heightOffset = 0f
+        }
+    }
     Box(modifier) {
         // Nơi gọi quyết định bật/tắt bằng backdrop null (kiểu M3/không hỗ
         // trợ shader); ở đây chỉ vẽ glow khi có backdrop ghi trang.
@@ -138,7 +151,7 @@ fun CouiGlowHeader(
             val scheme = COUITheme.colorScheme
             TopAppBarGlow(
                 backdrop = backdrop,
-                scrollOffsetPx = scrollBehavior?.glowScrollOffsetPx() ?: 0f,
+                scrollOffsetPx = { scrollBehavior?.state?.glowScrollOffsetPx ?: 0f },
                 isDark = scheme.isDark,
                 baseColor = scheme.backgroundWithCard,
                 enabled = true,

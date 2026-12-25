@@ -22,8 +22,8 @@ import org.json.JSONObject
  *  - style:  m3 | coui (giá trị cũ "apple" tự chuyển thành coui; máy chưa
  *    từng chọn kiểu thì mặc định coui, máy đã lưu m3 giữ nguyên m3)
  *  - accent: khoá cũ giữ để xuất/nhập cấu hình cũ không vỡ; v1.4.0 bỏ
- *    chọn màu nổi bật nên luôn chuẩn hoá về "" (màu Monet mặc định của
- *    thư viện COUI), giá trị cũ trên máy bị bỏ qua an toàn.
+ *    chọn màu nổi bật nên luôn chuẩn hoá về "" (màu cố định họ
+ *    System/Light/Dark của thư viện COUI, không Monet), giá trị cũ trên máy bị bỏ qua an toàn.
  *  - lang:   vi | en
  * Khoá phụ (chỉ SharedPreferences, không file ui_*): accent_custom (khoá
  * cũ, luôn chuẩn hoá về "" như accent), favorites/recents và
@@ -93,7 +93,7 @@ object UiPrefs {
             }
             "lang" -> v.takeIf { it in setOf("vi", "en") }
             // Khoá màu cũ: nhận mọi giá trị cũ nhưng luôn về rỗng, màu
-            // toàn app theo Monet mặc định của thư viện COUI (v1.4.0).
+            // toàn app theo màu cố định thư viện COUI, không Monet (v1.4.1).
             "accent" -> ""
             else -> null
         }
