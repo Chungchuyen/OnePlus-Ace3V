@@ -1,0 +1,566 @@
+package net.rainview.colortweaks.download
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+enum class DownloadKind {
+    DIRECT,
+    VIDEO,
+}
+
+enum class DownloadStatus {
+    QUEUED,
+    RUNNING,
+    PAUSED,
+    FAILED,
+    COMPLETED,
+}
+
+data class DownloadSegment(
+    val start: Long,
+    val end: Long,
+    var downloaded: Long = 0L,
+) {
+    val length: Long get() = if (end >= start) end - start + 1 else 0L
+    val complete: Boolean get() = end >= start && downloaded >= length
+}
+
+data class DownloadTask(
+    val id: String = UUID.randomUUID().toString(),
+    var url: String,
+    var fileName: String = "",
+    var mimeType: String = "application/octet-stream",
+    var totalBytes: Long = -1L,
+    var downloadedBytes: Long = 0L,
+    var status: DownloadStatus = DownloadStatus.QUEUED,
+    var error: String = "",
+    var note: String = "",
+    var createdAt: Long = System.currentTimeMillis(),
+    var completedAt: Long = 0L,
+    var contentUri: String = "",
+    var etag: String = "",
+    var lastModified: String = "",
+    var rangeSupported: Boolean = false,
+    var segments: MutableList<DownloadSegment> = mutableListOf(),
+    var trackedId: String = "",
+    var sourceLabel: String = "",
+    var expectedSha256: String = "",
+    var sha256: String = "",
+    var apkPackage: String = "",
+    var apkVersionName: String = "",
+    var apkVersionCode: Long = 0L,
+    var signatureMatches: Boolean? = null,
+    var kind: DownloadKind = DownloadKind.DIRECT,
+    var quality: String = "",
+    var progressPercent: Float = 0f,
+    var etaSeconds: Long = -1L,
+    var title: String = "",
+    var phase: String = "",
+) {
+    val progress: Float
+        get() = if (kind == DownloadKind.VIDEO) {
+            (progressPercent / 100f).coerceIn(0f, 1f)
+        } else if (totalBytes > 0) {
+            (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
+    val isApk: Boolean
+        get() = fileName.endsWith(".apk", ignoreCase = true) ||
+            mimeType == "application/vnd.android.package-archive"
+
+    val isZip: Boolean
+        get() = fileName.endsWith(".zip", ignoreCase = true) ||
+            mimeType == "application/zip" ||
+            mimeType == "application/x-zip-compressed"
+
+    fun copyTask(): DownloadTask = copy(
+        segments = segments.map { it.copy() }.toMutableList(),
+    )
+}
+
+data class ReleaseAsset(
+    val name: String,
+    val url: String,
+    val sizeBytes: Long,
+    /** SHA-256 hex from GitHub's asset digest, "" when GitHub did not provide one. */
+    val sha256: String = "",
+)
+
+data class TrackedApp(
+    val id: String = UUID.randomUUID().toString(),
+    var owner: String,
+    var repo: String,
+    var name: String = repo,
+    var packageName: String = "",
+    var latestTag: String = "",
+    var latestName: String = "",
+    var assetName: String = "",
+    var assetUrl: String = "",
+    var assetSizeBytes: Long = 0L,
+    var assetSha256: String = "",
+    var assets: MutableList<ReleaseAsset> = mutableListOf(),
+    var releaseUrl: String = "",
+    var publishedAt: String = "",
+    var lastCheckedAt: Long = 0L,
+    var etag: String = "",
+    var error: String = "",
+    var includePrerelease: Boolean = false,
+    var lastDownloadedTag: String = "",
+    var checkEnabled: Boolean = true,
+    var builtin: Boolean = false,
+) {
+    val repoPath: String get() = "$owner/$repo"
+
+    fun copyTracked(): TrackedApp = copy(assets = assets.toMutableList())
+}
+
+data class DownloadSettingsData(
+    val wifiOnly: Boolean = false,
+    val segmentCount: Int = 8,
+    val autoInstallApk: Boolean = false,
+    val autoUnzip: Boolean = false,
+    val checkOnOpen: Boolean = true,
+    val installerPackage: String = "",
+    val installerActivity: String = "",
+    val installerEnabled: Boolean = false,
+    val installerForceComponent: Boolean = false,
+    val videoYtDlpChannel: String = "stable",
+)
+
+object DownloadSettings {
+    private const val PREFS = "colortweaks_downloads"
+
+    fun load(context: Context): DownloadSettingsData {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return DownloadSettingsData(
+            wifiOnly = prefs.getBoolean("wifi_only", false),
+            segmentCount = prefs.getInt("segment_count", 8).coerceIn(1, 16),
+            autoInstallApk = prefs.getBoolean("auto_install_apk", false),
+            autoUnzip = prefs.getBoolean("auto_unzip", false),
+            checkOnOpen = prefs.getBoolean("check_on_open", true),
+            installerPackage = prefs.getString("installer_package", "") ?: "",
+            installerActivity = prefs.getString("installer_activity", "") ?: "",
+            installerEnabled = prefs.getBoolean("installer_enabled", false),
+            installerForceComponent = prefs.getBoolean("installer_force_component", false),
+            videoYtDlpChannel = prefs.getString("video_ytdlp_channel", "stable")
+                ?.takeIf { it == "nightly" } ?: "stable",
+        )
+    }
+
+    fun save(context: Context, settings: DownloadSettingsData) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean("wifi_only", settings.wifiOnly)
+            .putInt("segment_count", settings.segmentCount.coerceIn(1, 16))
+            .putBoolean("auto_install_apk", settings.autoInstallApk)
+            .putBoolean("auto_unzip", settings.autoUnzip)
+            .putBoolean("check_on_open", settings.checkOnOpen)
+            .putString("installer_package", settings.installerPackage)
+            .putString("installer_activity", settings.installerActivity)
+            .putBoolean("installer_enabled", settings.installerEnabled)
+            .putBoolean("installer_force_component", settings.installerForceComponent)
+            .putString(
+                "video_ytdlp_channel",
+                if (settings.videoYtDlpChannel == "nightly") "nightly" else "stable",
+            )
+            .apply()
+    }
+
+    fun saveInstaller(
+        context: Context,
+        packageName: String,
+        activityName: String,
+        enabled: Boolean,
+        forceComponent: Boolean,
+    ) {
+        val current = load(context)
+        save(
+            context,
+            current.copy(
+                installerPackage = packageName,
+                installerActivity = activityName,
+                installerEnabled = enabled,
+                installerForceComponent = forceComponent,
+            ),
+        )
+    }
+}
+
+/**
+ * Kho dữ liệu nhỏ của mục Tải xuống & Cập nhật.
+ *
+ * Chỉ dùng JSON trong filesDir và StateFlow trong tiến trình: không thêm Room,
+ * WorkManager hay thư viện mới để tránh làm chậm build. Tiến trình tải đang chạy
+ * được lưu theo từng đoạn nên tạm dừng, mất mạng hoặc app bị đóng vẫn tiếp tục được.
+ */
+/** Repo gốc của các module/tính năng đã lấy vào app (Nguyễn chốt 2026-12-20):
+ *  mặc định có sẵn trong Theo dõi cập nhật GitHub, tắt kiểm tra từng repo được. */
+val BUILTIN_TRACKED_REPOS: List<Triple<String, String, String>> = listOf(
+    Triple("OnePlus Guard", "renosang", "Oneplus-Guard"),
+    Triple("Fluid Cloud · Color-lyric", "Luckyumimi", "Color-lyric"),
+    Triple("ColorOS Live Lyrics Providers", "Andrea-lyz", "ColorOS-Live-Lyrics-Providers"),
+    Triple("HLE Providers", "juren233", "HLE-Providers"),
+    Triple("SuperLyric", "HChenX", "SuperLyric"),
+    Triple("FCMfix", "kooritea", "fcmfix"),
+    Triple("Coogle", "zopulus", "coogle"),
+    Triple("InxLocker", "Chimioo", "InxLocker"),
+    Triple("LuckyTool-Reborn", "Zechariah0825", "LuckyTool-Reborn"),
+    Triple("LuckyTool", "luckyzyx", "LuckyTool"),
+    Triple("Video Engine · youtubedl-android", "yausername", "youtubedl-android"),
+    Triple("yt-dlp", "yt-dlp", "yt-dlp"),
+    Triple("COUI", "suqi8", "coui"),
+    Triple("ReMinMinGuard", "Pratyush-M", "ReMinMinGuard"),
+)
+
+object DownloadStore {
+    private val lock = Any()
+    private var appContext: Context? = null
+    private var loaded = false
+
+    private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
+    val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
+
+    private val _trackedApps = MutableStateFlow<List<TrackedApp>>(emptyList())
+    val trackedApps: StateFlow<List<TrackedApp>> = _trackedApps.asStateFlow()
+
+    fun init(context: Context) {
+        synchronized(lock) {
+            appContext = context.applicationContext
+            if (loaded) return
+            loaded = true
+            val file = storeFile()
+            if (!file.isFile) {
+                seedBuiltinLocked()
+                saveLocked()
+                return
+            }
+            runCatching {
+                val root = JSONObject(file.readText())
+                _tasks.value = root.optJSONArray("tasks").toTaskList().map { task ->
+                    // App/tiến trình từng bị đóng giữa lúc tải: coi như tạm dừng,
+                    // không tự chạy lại khi chưa có thao tác của người dùng.
+                    if (task.status == DownloadStatus.RUNNING) {
+                        task.status = DownloadStatus.PAUSED
+                        if (task.error.isBlank()) task.error = "interrupted"
+                    }
+                    task
+                }
+                _trackedApps.value = root.optJSONArray("tracked").toTrackedList()
+                if (!root.optBoolean("builtin_seeded_v1")) {
+                    seedBuiltinLocked()
+                    saveLocked()
+                }
+            }.onFailure {
+                _tasks.value = emptyList()
+                _trackedApps.value = emptyList()
+            }
+        }
+    }
+
+    /** Thêm repo mặc định một lần; người dùng bỏ theo dõi sau đó không bị thêm lại. */
+    private fun seedBuiltinLocked() {
+        val current = _trackedApps.value.toMutableList()
+        for ((name, owner, repo) in BUILTIN_TRACKED_REPOS) {
+            val idx = current.indexOfFirst {
+                it.owner.equals(owner, true) && it.repo.equals(repo, true)
+            }
+            if (idx >= 0) {
+                if (!current[idx].builtin) current[idx] = current[idx].copy(builtin = true)
+            } else {
+                current += TrackedApp(owner = owner, repo = repo, name = name, builtin = true)
+            }
+        }
+        _trackedApps.value = current
+    }
+
+    fun task(id: String): DownloadTask? = _tasks.value.firstOrNull { it.id == id }?.copyTask()
+
+    fun tracked(id: String): TrackedApp? =
+        _trackedApps.value.firstOrNull { it.id == id }?.copyTracked()
+
+    fun addTask(task: DownloadTask) {
+        synchronized(lock) {
+            _tasks.value = listOf(task.copyTask()) + _tasks.value
+            saveLocked()
+        }
+    }
+
+    fun updateTask(id: String, persist: Boolean = true, transform: (DownloadTask) -> Unit) {
+        synchronized(lock) {
+            var changed = false
+            _tasks.value = _tasks.value.map { current ->
+                if (current.id != id) {
+                    current
+                } else {
+                    changed = true
+                    current.copyTask().also(transform)
+                }
+            }
+            if (changed && persist) saveLocked()
+        }
+    }
+
+    fun removeTask(id: String) {
+        synchronized(lock) {
+            _tasks.value = _tasks.value.filterNot { it.id == id }
+            saveLocked()
+        }
+    }
+
+    fun addTracked(app: TrackedApp) {
+        synchronized(lock) {
+            val existing = _trackedApps.value.firstOrNull {
+                it.owner.equals(app.owner, ignoreCase = true) &&
+                    it.repo.equals(app.repo, ignoreCase = true)
+            }
+            _trackedApps.value = if (existing == null) {
+                listOf(app.copyTracked()) + _trackedApps.value
+            } else {
+                _trackedApps.value.map {
+                    if (it.id == existing.id) app.copy(id = existing.id).copyTracked() else it
+                }
+            }
+            saveLocked()
+        }
+    }
+
+    fun updateTracked(id: String, transform: (TrackedApp) -> Unit) {
+        synchronized(lock) {
+            _trackedApps.value = _trackedApps.value.map { current ->
+                if (current.id == id) current.copyTracked().also(transform) else current
+            }
+            saveLocked()
+        }
+    }
+
+    fun removeTracked(id: String) {
+        synchronized(lock) {
+            _trackedApps.value = _trackedApps.value.filterNot { it.id == id }
+            saveLocked()
+        }
+    }
+
+    fun persist() {
+        synchronized(lock) { saveLocked() }
+    }
+
+    private fun storeFile(): File {
+        val context = requireNotNull(appContext) { "DownloadStore chưa được khởi tạo" }
+        return File(context.filesDir, "download_center.json")
+    }
+
+    private fun saveLocked() {
+        val context = appContext ?: return
+        runCatching {
+            val root = JSONObject()
+                .put("builtin_seeded_v1", true)
+                .put("tasks", JSONArray().apply {
+                    _tasks.value.forEach { put(it.toJson()) }
+                })
+                .put("tracked", JSONArray().apply {
+                    _trackedApps.value.forEach { put(it.toJson()) }
+                })
+            val target = File(context.filesDir, "download_center.json")
+            val temp = File(context.filesDir, "download_center.json.tmp")
+            temp.writeText(root.toString())
+            if (!temp.renameTo(target)) {
+                target.writeText(root.toString())
+                temp.delete()
+            }
+        }
+    }
+
+    private fun DownloadTask.toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("url", url)
+        .put("fileName", fileName)
+        .put("mimeType", mimeType)
+        .put("totalBytes", totalBytes)
+        .put("downloadedBytes", downloadedBytes)
+        .put("status", status.name)
+        .put("error", error)
+        .put("note", note)
+        .put("createdAt", createdAt)
+        .put("completedAt", completedAt)
+        .put("contentUri", contentUri)
+        .put("etag", etag)
+        .put("lastModified", lastModified)
+        .put("rangeSupported", rangeSupported)
+        .put("trackedId", trackedId)
+        .put("sourceLabel", sourceLabel)
+        .put("expectedSha256", expectedSha256)
+        .put("sha256", sha256)
+        .put("apkPackage", apkPackage)
+        .put("apkVersionName", apkVersionName)
+        .put("apkVersionCode", apkVersionCode)
+        .put("signatureMatches", signatureMatches ?: JSONObject.NULL)
+        .put("kind", kind.name.lowercase())
+        .put("quality", quality)
+        .put("progressPercent", progressPercent.toDouble())
+        .put("etaSeconds", etaSeconds)
+        .put("title", title)
+        .put("phase", phase)
+        .put("segments", JSONArray().apply {
+            segments.forEach { segment ->
+                put(
+                    JSONObject()
+                        .put("start", segment.start)
+                        .put("end", segment.end)
+                        .put("downloaded", segment.downloaded),
+                )
+            }
+        })
+
+    private fun JSONArray?.toTaskList(): List<DownloadTask> {
+        if (this == null) return emptyList()
+        return buildList {
+            for (i in 0 until length()) {
+                val obj = optJSONObject(i) ?: continue
+                val segments = mutableListOf<DownloadSegment>()
+                val segmentArray = obj.optJSONArray("segments")
+                if (segmentArray != null) {
+                    for (j in 0 until segmentArray.length()) {
+                        val segment = segmentArray.optJSONObject(j) ?: continue
+                        segments += DownloadSegment(
+                            start = segment.optLong("start"),
+                            end = segment.optLong("end", -1L),
+                            downloaded = segment.optLong("downloaded"),
+                        )
+                    }
+                }
+                add(
+                    DownloadTask(
+                        id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                        url = obj.optString("url"),
+                        fileName = obj.optString("fileName"),
+                        mimeType = obj.optString("mimeType", "application/octet-stream"),
+                        totalBytes = obj.optLong("totalBytes", -1L),
+                        downloadedBytes = obj.optLong("downloadedBytes"),
+                        status = runCatching {
+                            DownloadStatus.valueOf(obj.optString("status"))
+                        }.getOrDefault(DownloadStatus.PAUSED),
+                        error = obj.optString("error"),
+                        note = obj.optString("note"),
+                        createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                        completedAt = obj.optLong("completedAt"),
+                        contentUri = obj.optString("contentUri"),
+                        etag = obj.optString("etag"),
+                        lastModified = obj.optString("lastModified"),
+                        rangeSupported = obj.optBoolean("rangeSupported"),
+                        segments = segments,
+                        trackedId = obj.optString("trackedId"),
+                        sourceLabel = obj.optString("sourceLabel"),
+                        expectedSha256 = obj.optString("expectedSha256"),
+                        sha256 = obj.optString("sha256"),
+                        apkPackage = obj.optString("apkPackage"),
+                        apkVersionName = obj.optString("apkVersionName"),
+                        apkVersionCode = obj.optLong("apkVersionCode"),
+                        signatureMatches = if (obj.isNull("signatureMatches")) {
+                            null
+                        } else {
+                            obj.optBoolean("signatureMatches")
+                        },
+                        kind = if (obj.optString("kind").equals("video", true)) {
+                            DownloadKind.VIDEO
+                        } else {
+                            DownloadKind.DIRECT
+                        },
+                        quality = obj.optString("quality"),
+                        progressPercent = obj.optDouble("progressPercent", 0.0)
+                            .toFloat().coerceIn(0f, 100f),
+                        etaSeconds = obj.optLong("etaSeconds", -1L),
+                        title = obj.optString("title"),
+                        phase = obj.optString("phase"),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun TrackedApp.toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("owner", owner)
+        .put("repo", repo)
+        .put("name", name)
+        .put("packageName", packageName)
+        .put("latestTag", latestTag)
+        .put("latestName", latestName)
+        .put("assetName", assetName)
+        .put("assetUrl", assetUrl)
+        .put("assetSizeBytes", assetSizeBytes)
+        .put("assetSha256", assetSha256)
+        .put("releaseUrl", releaseUrl)
+        .put("publishedAt", publishedAt)
+        .put("lastCheckedAt", lastCheckedAt)
+        .put("etag", etag)
+        .put("error", error)
+        .put("includePrerelease", includePrerelease)
+        .put("lastDownloadedTag", lastDownloadedTag)
+        .put("checkEnabled", checkEnabled)
+        .put("builtin", builtin)
+        .put("assets", JSONArray().apply {
+            assets.forEach { asset ->
+                put(
+                    JSONObject()
+                        .put("name", asset.name)
+                        .put("url", asset.url)
+                        .put("sizeBytes", asset.sizeBytes)
+                        .put("sha256", asset.sha256),
+                )
+            }
+        })
+
+    private fun JSONArray?.toTrackedList(): List<TrackedApp> {
+        if (this == null) return emptyList()
+        return buildList {
+            for (i in 0 until length()) {
+                val obj = optJSONObject(i) ?: continue
+                val assets = mutableListOf<ReleaseAsset>()
+                val assetArray = obj.optJSONArray("assets")
+                if (assetArray != null) {
+                    for (j in 0 until assetArray.length()) {
+                        val asset = assetArray.optJSONObject(j) ?: continue
+                        assets += ReleaseAsset(
+                            name = asset.optString("name"),
+                            url = asset.optString("url"),
+                            sizeBytes = asset.optLong("sizeBytes"),
+                            sha256 = asset.optString("sha256"),
+                        )
+                    }
+                }
+                add(
+                    TrackedApp(
+                        id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                        owner = obj.optString("owner"),
+                        repo = obj.optString("repo"),
+                        name = obj.optString("name"),
+                        packageName = obj.optString("packageName"),
+                        latestTag = obj.optString("latestTag"),
+                        latestName = obj.optString("latestName"),
+                        assetName = obj.optString("assetName"),
+                        assetUrl = obj.optString("assetUrl"),
+                        assetSizeBytes = obj.optLong("assetSizeBytes"),
+                        assetSha256 = obj.optString("assetSha256"),
+                        assets = assets,
+                        releaseUrl = obj.optString("releaseUrl"),
+                        publishedAt = obj.optString("publishedAt"),
+                        lastCheckedAt = obj.optLong("lastCheckedAt"),
+                        etag = obj.optString("etag"),
+                        error = obj.optString("error"),
+                        includePrerelease = obj.optBoolean("includePrerelease"),
+                        lastDownloadedTag = obj.optString("lastDownloadedTag"),
+                        checkEnabled = obj.optBoolean("checkEnabled", true),
+                        builtin = obj.optBoolean("builtin"),
+                    ),
+                )
+            }
+        }
+    }
+}

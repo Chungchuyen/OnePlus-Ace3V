@@ -1,0 +1,246 @@
+package net.rainview.colortweaks.ui.screens
+
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.SmallTitle
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import kotlinx.coroutines.launch
+import com.quicktoolbox.kt.R
+import net.rainview.colortweaks.config.XposedBridgeState
+import net.rainview.colortweaks.download.DownloadSettings
+import net.rainview.colortweaks.ui.CouiPage
+
+/**
+ * Mục "InxLocker" trong ColorTweaks: chuyển hướng yêu cầu cài/gỡ ứng dụng
+ * sang trình cài đặt đã chọn (tính năng theo Chimioo/InxLocker, GPL-3.0).
+ * Pref nhóm colortweaks_prefs, key tiền tố inx_, mặc định tắt toàn bộ.
+ */
+@Composable
+fun InxLockerScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val prefs = XposedBridgeState.remotePrefs
+    val unavailableMsg = stringResource(R.string.ct_prefs_unavailable)
+
+    fun boolState(key: String) = mutableStateOf(prefs?.getBoolean(key, false) ?: false)
+
+    var master by remember { boolState("inx_enabled") }
+    var interceptUninstall by remember { boolState("inx_intercept_uninstall") }
+    var interceptSession by remember { boolState("inx_intercept_session") }
+    var forceComponent by remember { boolState("inx_force_component") }
+    var installerPkg by remember {
+        mutableStateOf(prefs?.getString("inx_installer_pkg", "") ?: "")
+    }
+    var installerActivity by remember {
+        mutableStateOf(prefs?.getString("inx_installer_activity", "") ?: "")
+    }
+
+    // Danh sách trình cài đặt trên máy: activity xử lý cài APK.
+    val installers = remember {
+        val pm = context.packageManager
+        val probe = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+            setDataAndType(Uri.parse("content://inx/probe.apk"),
+                "application/vnd.android.package-archive")
+        }
+        val probeView = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse("content://inx/probe.apk"),
+                "application/vnd.android.package-archive")
+        }
+        (pm.queryIntentActivities(probe, PackageManager.MATCH_ALL) +
+            pm.queryIntentActivities(probeView, PackageManager.MATCH_ALL))
+            .map { it.activityInfo }
+            .filter { it.packageName != context.packageName }
+            .distinctBy { it.packageName to it.name }
+            .sortedBy { it.loadLabel(pm).toString().lowercase() }
+            .map { Triple(it.loadLabel(pm).toString(), it.packageName, it.name) }
+    }
+
+    fun saveBool(key: String, value: Boolean, assign: (Boolean) -> Unit) {
+        val current = XposedBridgeState.remotePrefs
+        if (current == null) {
+            scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+            return
+        }
+        current.edit().putBoolean(key, value).apply()
+        assign(value)
+        DownloadSettings.saveInstaller(
+            context = context,
+            packageName = installerPkg,
+            activityName = installerActivity,
+            enabled = master,
+            forceComponent = forceComponent,
+        )
+    }
+
+    fun selectInstaller(pkg: String, activity: String) {
+        val current = XposedBridgeState.remotePrefs
+        if (current == null) {
+            scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+            return
+        }
+        current.edit()
+            .putString("inx_installer_pkg", pkg)
+            .putString("inx_installer_activity", activity)
+            .apply()
+        installerPkg = pkg
+        installerActivity = activity
+        // Trình cài đặt đã chọn có thể nằm ngoài phạm vi LSPosed hiện tại:
+        // gửi yêu cầu thêm phạm vi ngay, LSPosed từ chối thì người dùng tick tay.
+        XposedBridgeState.requestScope(pkg) { _, message ->
+            scope.launch { snackbarHostState.showSnackbar(message) }
+        }
+        DownloadSettings.saveInstaller(
+            context = context,
+            packageName = pkg,
+            activityName = activity,
+            enabled = master,
+            forceComponent = forceComponent,
+        )
+    }
+
+    CouiPage(
+        title = stringResource(R.string.ct_inx_name),
+        modifier = modifier,
+        onBack = onBack,
+        snackbarHostState = snackbarHostState,
+    ) {
+        if (prefs == null) {
+            item(key = "service_notice") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                ) {
+                    BasicComponent(
+                        title = stringResource(R.string.ct_home_status_inactive),
+                        summary = unavailableMsg,
+                    )
+                }
+            }
+        }
+
+        item(key = "master") {
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+            ) {
+                SwitchPreference(
+                    title = stringResource(R.string.ct_inx_master_title),
+                    summary = stringResource(R.string.ct_inx_master_summary),
+                    checked = master,
+                    onCheckedChange = { saveBool("inx_enabled", it) { v -> master = v } },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.ct_inx_uninstall_title),
+                    summary = stringResource(R.string.ct_inx_uninstall_summary),
+                    checked = interceptUninstall,
+                    onCheckedChange = {
+                        saveBool("inx_intercept_uninstall", it) { v -> interceptUninstall = v }
+                    },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.ct_inx_session_title),
+                    summary = stringResource(R.string.ct_inx_session_summary) +
+                        ". Cảnh báo: cài qua phiên (CH Play, APK tách) có thể lỗi " +
+                        "khi chuyển hướng màn xác nhận này; chỉ bật khi thật cần.", 
+                    checked = interceptSession,
+                    onCheckedChange = {
+                        saveBool("inx_intercept_session", it) { v -> interceptSession = v }
+                    },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.ct_inx_force_title),
+                    summary = stringResource(R.string.ct_inx_force_summary),
+                    checked = forceComponent,
+                    onCheckedChange = {
+                        saveBool("inx_force_component", it) { v -> forceComponent = v }
+                    },
+                )
+            }
+        }
+
+        item(key = "installer_title") {
+            SmallTitle(text = stringResource(R.string.ct_inx_installer_title))
+        }
+        item(key = "installer_list") {
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+            ) {
+                if (installers.isEmpty()) {
+                    BasicComponent(
+                        title = stringResource(R.string.ct_inx_installer_empty),
+                    )
+                } else {
+                    installers.forEach { (label, pkg, activity) ->
+                        val selected = pkg == installerPkg && activity == installerActivity
+                        Box {
+                            ArrowPreference(
+                                title = label,
+                                summary = if (selected) {
+                                    stringResource(R.string.ct_inx_installer_selected, pkg)
+                                } else {
+                                    pkg
+                                },
+                                onClick = { selectInstaller(pkg, activity) },
+                            )
+                            if (selected) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .padding(end = 36.dp)
+                                        .size(10.dp)
+                                        .background(Color(0xFF2ECC71), CircleShape),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "note") {
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+            ) {
+                BasicComponent(
+                    title = stringResource(R.string.ct_inx_note_title),
+                    summary = stringResource(R.string.ct_inx_note_summary) +
+                        " App bạn dùng để mở file APK (Files, Chrome, Zalo…) nếu chưa " +
+                        "trong phạm vi thì vào LSPosed tick tay cho module này, rồi buộc " +
+                        "dừng và mở lại app đó.", 
+                )
+            }
+        }
+    }
+}

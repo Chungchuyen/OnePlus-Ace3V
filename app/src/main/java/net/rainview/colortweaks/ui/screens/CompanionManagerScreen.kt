@@ -1,0 +1,431 @@
+package net.rainview.colortweaks.ui.screens
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import io.github.suqi8.coui.kmp.basic.BasicComponent
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.SmallTitle
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import com.quicktoolbox.kt.BuildConfig
+import com.quicktoolbox.kt.KernelModuleManager
+import com.quicktoolbox.kt.ScriptInstaller
+import io.github.zopulus.coogle.CompanionInstaller
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import net.rainview.colortweaks.download.VideoEngineClient
+import net.rainview.colortweaks.ui.CouiPage
+import tw.fatminmin.xposed.minminguard.next.ZygiskBackendInstaller
+
+private enum class CompanionConfirm { VIDEO, BOOT, COOGLE, ZYGISK, ALL }
+
+/**
+ * Quản lý mọi companion đi kèm tại một chỗ: Video Engine (APK riêng tải
+ * video) và 3 module KernelSU (Boot Helper, Coogle Companion, lõi chặn
+ * quảng cáo). Module đều mang tên "OnePlus Ace3V - <chức năng 2 từ>" và
+ * version theo app. Cài/cập nhật/xoá từng cái hoặc tất cả, xoá hỏi trước.
+ */
+@Composable
+fun CompanionManagerScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    // true khi mở trong Cài đặt app chính (đã có khung tên app + thanh tab):
+    // không lồng Scaffold COUI trong Scaffold app chính, tránh tràn thẻ đầu.
+    embedded: Boolean = false,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val videoState by VideoEngineClient.state.collectAsState()
+    var modules by remember { mutableStateOf<List<KernelModuleManager.ModuleInfo>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<CompanionConfirm?>(null) }
+    // Cài tất cả: cài lõi Zygisk trước, xong mới mở chọn file Video Engine.
+    var installAllPending by remember { mutableStateOf(false) }
+
+    fun message(text: String) {
+        scope.launch { snackbarHostState.showSnackbar(text) }
+    }
+
+    fun checkModules() {
+        scope.launch {
+            modules = withContext(Dispatchers.IO) { KernelModuleManager.statusAll() }
+        }
+    }
+
+    fun moduleState(id: String): String =
+        modules.firstOrNull { it.id == id }?.summary ?: "Chưa kiểm tra"
+
+    val videoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null || busy) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            val result = VideoEngineClient.installFromUri(context, uri)
+            busy = false
+            VideoEngineClient.refresh(context)
+            message(
+                if (result.isSuccess) {
+                    "Đã mở trình cài Video Engine, cài xong quay lại kiểm tra trạng thái"
+                } else {
+                    "Không cài được Video Engine: ${result.exceptionOrNull()?.message ?: "lỗi không rõ"}"
+                },
+            )
+        }
+    }
+
+    fun installVideo() {
+        if (!busy) {
+            videoPicker.launch(
+                arrayOf("application/vnd.android.package-archive", "*/*"),
+            )
+        }
+    }
+
+    fun installZygisk(thenInstallVideo: Boolean = false) {
+        if (busy) return
+        busy = true
+        // Người dùng cài lại tay thì xoá cờ đã xoá để auto-update sau này chạy lại.
+        KernelModuleManager.setModuleDisabled(context, "reminminguard_zygisk", false)
+        installAllPending = thenInstallVideo
+        ZygiskBackendInstaller.install(context) { result ->
+            busy = false
+            message(
+                if (result.success) "Đã cài lõi chặn quảng cáo, hãy khởi động lại máy"
+                else result.error ?: "Cài thất bại",
+            )
+            checkModules()
+            if (installAllPending) {
+                installAllPending = false
+                installVideo()
+            }
+        }
+    }
+
+    fun deleteVideo() {
+        VideoEngineClient.uninstallCompanion(context)
+            .onSuccess { message("Đã mở trình gỡ Video Engine") }
+            .onFailure { message("Không mở được trình gỡ Video Engine") }
+    }
+
+    fun deleteZygisk(thenDeleteVideo: Boolean = false) {
+        if (busy) return
+        busy = true
+        // Ghi co "da xoa" nhu 2 module kia: tu cap nhat khong duoc dong vao
+        // nua ke ca khi sau nay ban cu duoc cai tay qua KernelSU.
+        KernelModuleManager.setModuleDisabled(context, "reminminguard_zygisk", true)
+        ZygiskBackendInstaller.uninstall(context) { result ->
+            busy = false
+            if (!result.success) {
+                KernelModuleManager.setModuleDisabled(context, "reminminguard_zygisk", false)
+            }
+            message(
+                if (result.success) "Đã đánh dấu xoá lõi chặn quảng cáo, hãy khởi động lại máy"
+                else result.error ?: "Xoá thất bại",
+            )
+            checkModules()
+            if (thenDeleteVideo) deleteVideo()
+        }
+    }
+
+    fun installBoot() {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { ScriptInstaller.installBootHelper(context) }
+            busy = false
+            message(
+                if (ok) "Đã cài/cập nhật Boot Helper theo version app, không cần khởi động lại"
+                else "Không cài được Boot Helper (cần quyền root)",
+            )
+            checkModules()
+        }
+    }
+
+    fun installCoogle() {
+        if (busy) return
+        busy = true
+        // Người dùng cài lại tay thì xoá cờ đã xoá để auto-update sau này chạy lại.
+        KernelModuleManager.setModuleDisabled(context, "coogle_companion", false)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { CompanionInstaller.installPreservingFeatures(context) }
+            }
+            busy = false
+            message(
+                if (result.isSuccess) "Đã cài/cập nhật Coogle Companion, hãy khởi động lại máy"
+                else "Không cài được Coogle Companion: ${result.exceptionOrNull()?.message ?: "lỗi không rõ"}",
+            )
+            checkModules()
+        }
+    }
+
+    fun removeModule(id: String, label: String, thenDeleteVideo: Boolean = false) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { KernelModuleManager.remove(context, id) }
+            busy = false
+            message(
+                if (ok) "Đã đánh dấu xoá $label, khởi động lại máy để gỡ hẳn"
+                else "Không xoá được $label (cần quyền root)",
+            )
+            checkModules()
+            if (thenDeleteVideo) deleteVideo()
+        }
+    }
+
+    // Cài tất cả: Boot Helper + Coogle + lõi chặn quảng cáo, xong chọn file Video Engine.
+    fun installAll() {
+        if (busy) return
+        busy = true
+        // Cài lại tay thì xoá cờ đã xoá của Coogle (installZygisk xoá cờ
+        // Zygisk, installBootHelper xoá cờ Boot Helper).
+        KernelModuleManager.setModuleDisabled(context, "coogle_companion", false)
+        scope.launch {
+            val bootOk = withContext(Dispatchers.IO) { ScriptInstaller.installBootHelper(context) }
+            val coogleOk = withContext(Dispatchers.IO) {
+                runCatching { CompanionInstaller.installPreservingFeatures(context) }.isSuccess
+            }
+            busy = false
+            message(
+                "Boot Helper: ${if (bootOk) "đã cài" else "lỗi"} · " +
+                    "Coogle Companion: ${if (coogleOk) "đã cài" else "lỗi"} · tiếp tục lõi chặn quảng cáo",
+            )
+            checkModules()
+            installZygisk(thenInstallVideo = true)
+        }
+    }
+
+    // Xoá tất cả: 3 module KernelSU + Video Engine.
+    fun deleteAll() {
+        if (busy) return
+        busy = true
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                KernelModuleManager.remove(context, ScriptInstaller.BOOT_MODULE_ID)
+                KernelModuleManager.remove(context, "coogle_companion")
+            }
+            busy = false
+            checkModules()
+            deleteZygisk(thenDeleteVideo = true)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        VideoEngineClient.refresh(context)
+        checkModules()
+    }
+
+    CouiPage(
+        title = "Companion đi kèm",
+        modifier = modifier,
+        onBack = onBack,
+        embedded = embedded,
+        snackbarHostState = snackbarHostState,
+    ) {
+        item(key = "companion_all") {
+            SmallTitle(text = "TẤT CẢ COMPANION")
+            Card(
+                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            ) {
+                BasicComponent(
+                    title = "Companion đi kèm",
+                    summary = "Video Engine tải video và 3 module KernelSU: Boot Helper, " +
+                        "Coogle Companion, lõi chặn quảng cáo. Module đều mang tên " +
+                        "OnePlus Ace3V và version theo app. Cài tất cả cài 3 module qua root " +
+                        "trước, rồi mở chọn file APK Video Engine (app không tự tải).",
+                )
+                ArrowPreference(
+                    title = if (busy) "Đang xử lý…" else "Cài / cập nhật tất cả",
+                    summary = "3 module KernelSU qua root, sau đó chọn file Video Engine",
+                    onClick = { installAll() },
+                )
+                ArrowPreference(
+                    title = "Xoá tất cả companion",
+                    summary = "Gỡ Video Engine và đánh dấu xoá cả 3 module KernelSU, " +
+                        "xong khởi động lại máy",
+                    onClick = { if (!busy) confirm = CompanionConfirm.ALL },
+                )
+                ArrowPreference(
+                    title = "Kiểm tra lại trạng thái",
+                    summary = "Đọc lại trạng thái Video Engine và 3 module KernelSU",
+                    onClick = {
+                        VideoEngineClient.refresh(context)
+                        checkModules()
+                    },
+                )
+            }
+        }
+        item(key = "companion_video") {
+            SmallTitle(text = "VIDEO ENGINE")
+            Card(
+                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            ) {
+                BasicComponent(
+                    title = "Video Engine",
+                    summary = when {
+                        !videoState.installed -> "Chưa cài. Companion riêng chứa yt-dlp/FFmpeg để tải video."
+                        !videoState.enabled ->
+                            "Đã cài v${videoState.versionName} nhưng đang bị tắt."
+                        videoState.versionCode < BuildConfig.VERSION_CODE.toLong() ->
+                            "Đã cài v${videoState.versionName}, cũ hơn app chính v${BuildConfig.VERSION_NAME} — chọn file APK bản mới đi kèm để cập nhật."
+                        !videoState.signatureMatches ->
+                            "Đã cài v${videoState.versionName}, chữ ký không khớp app chính."
+                        else -> "Đã cài v${videoState.versionName}, chữ ký khớp."
+                    },
+                )
+                ArrowPreference(
+                    title = "Cài / cập nhật từ file APK",
+                    summary = "Chọn file Video Engine đúng bản đi kèm",
+                    onClick = { installVideo() },
+                )
+                ArrowPreference(
+                    title = "Xoá Video Engine",
+                    summary = "Gỡ companion tải video khỏi máy",
+                    onClick = { if (!busy) confirm = CompanionConfirm.VIDEO },
+                )
+            }
+        }
+        item(key = "companion_boot") {
+            SmallTitle(text = "MODULE KERNELSU · BOOT HELPER")
+            Card(
+                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            ) {
+                BasicComponent(
+                    title = "OnePlus Ace3V - Boot Helper",
+                    summary = moduleState(ScriptInstaller.BOOT_MODULE_ID) +
+                        ". Áp cấu hình LSPosed đã khôi phục lúc khởi động. " +
+                        "Cập nhật ghi đè ngay, không cần khởi động lại.",
+                )
+                ArrowPreference(
+                    title = "Cài / cập nhật qua root",
+                    summary = "Ghi đè tên và version theo app",
+                    onClick = { installBoot() },
+                )
+                ArrowPreference(
+                    title = "Xoá Boot Helper",
+                    summary = "Đánh dấu xoá module, khởi động lại để gỡ hẳn; app sẽ không tự tạo lại",
+                    onClick = { if (!busy) confirm = CompanionConfirm.BOOT },
+                )
+            }
+        }
+        item(key = "companion_coogle") {
+            SmallTitle(text = "MODULE KERNELSU · COOGLE")
+            Card(
+                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            ) {
+                BasicComponent(
+                    title = "OnePlus Ace3V - Coogle Companion",
+                    summary = moduleState("coogle_companion") +
+                        ". Hỗ trợ Hey Google và Android Auto cho Coogle. " +
+                        "Cài hoặc xoá xong khởi động lại máy.",
+                )
+                ArrowPreference(
+                    title = "Cài / cập nhật qua root",
+                    summary = "Giữ nguyên cấu hình Hey Google/Android Auto hiện có",
+                    onClick = { installCoogle() },
+                )
+                ArrowPreference(
+                    title = "Xoá Coogle Companion",
+                    summary = "Đánh dấu xoá module, khởi động lại để gỡ hẳn",
+                    onClick = { if (!busy) confirm = CompanionConfirm.COOGLE },
+                )
+            }
+        }
+        item(key = "companion_zygisk") {
+            SmallTitle(text = "MODULE KERNELSU · CHẶN QUẢNG CÁO")
+            Card(
+                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            ) {
+                BasicComponent(
+                    title = "OnePlus Ace3V - Chặn quảng cáo",
+                    summary = moduleState("reminminguard_zygisk") +
+                        ". Cần một trình Zygisk đang bật (KernelSU/APatch/Magisk). " +
+                        "Cài hoặc xoá xong khởi động lại máy.",
+                )
+                ArrowPreference(
+                    title = "Cài / cập nhật qua root",
+                    summary = "App tự đóng gói và cài thành module root",
+                    onClick = { installZygisk() },
+                )
+                ArrowPreference(
+                    title = "Xoá lõi chặn quảng cáo",
+                    summary = "Đánh dấu xoá module root, khởi động lại để gỡ hẳn",
+                    onClick = { if (!busy) confirm = CompanionConfirm.ZYGISK },
+                )
+            }
+        }
+    }
+
+    confirm?.let { target ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = {
+                Text(
+                    when (target) {
+                        CompanionConfirm.VIDEO -> "Xoá Video Engine?"
+                        CompanionConfirm.BOOT -> "Xoá Boot Helper?"
+                        CompanionConfirm.COOGLE -> "Xoá Coogle Companion?"
+                        CompanionConfirm.ZYGISK -> "Xoá lõi chặn quảng cáo?"
+                        CompanionConfirm.ALL -> "Xoá tất cả companion?"
+                    },
+                )
+            },
+            text = {
+                Text(
+                    when (target) {
+                        CompanionConfirm.VIDEO ->
+                            "Tải video sẽ không dùng được cho tới khi cài lại Video Engine."
+                        CompanionConfirm.BOOT ->
+                            "Khôi phục cấu hình LSPosed lúc khởi động sẽ không áp dụng nữa. " +
+                                "Xoá xong hãy khởi động lại máy."
+                        CompanionConfirm.COOGLE ->
+                            "Hey Google và Android Auto của Coogle sẽ ngừng sau khi khởi động lại máy."
+                        CompanionConfirm.ZYGISK ->
+                            "Chặn quảng cáo trong app sẽ ngừng sau khi khởi động lại máy."
+                        CompanionConfirm.ALL ->
+                            "Video Engine và cả 3 module KernelSU sẽ bị gỡ. " +
+                                "Xoá xong hãy khởi động lại máy."
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirm = null
+                        when (target) {
+                            CompanionConfirm.VIDEO -> deleteVideo()
+                            CompanionConfirm.BOOT ->
+                                removeModule(ScriptInstaller.BOOT_MODULE_ID, "Boot Helper")
+                            CompanionConfirm.COOGLE ->
+                                removeModule("coogle_companion", "Coogle Companion")
+                            CompanionConfirm.ZYGISK -> deleteZygisk()
+                            CompanionConfirm.ALL -> deleteAll()
+                        }
+                    },
+                ) { Text("Xoá") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = null }) { Text("Huỷ") }
+            },
+        )
+    }
+}
