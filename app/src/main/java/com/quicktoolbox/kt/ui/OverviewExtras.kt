@@ -443,7 +443,7 @@ fun PremiumSheet(actions: NativeActions, onDismiss: () -> Unit) {
             ) { onDismiss(); actions.openFcmFix() }
             OvSheetRow(
                 Icons.Rounded.Shield, "Hide My Applist",
-                "Ẩn danh sách ứng dụng khỏi app đích (module Zygisk HMA-OSS)"
+                "Ẩn ứng dụng đã chọn khỏi app đích"
             ) { onDismiss(); actions.openHma() }
             OvSheetRow(
                 Icons.Filled.Search, "Coogle",

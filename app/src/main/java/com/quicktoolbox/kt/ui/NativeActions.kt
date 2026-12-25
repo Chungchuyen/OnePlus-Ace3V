@@ -169,7 +169,7 @@ class NativeActions(
     /** Tên cũ (webroot bản trước): vẫn mở màn Fluid riêng. */
     fun openGuardCustomize() = openFluid()
 
-    /** Mở màn Hide My Applist (quản lý module Zygisk HMA-OSS). */
+    /** Mở màn Hide My Applist (cấu hình ẩn danh sách ứng dụng). */
     fun openHma() {
         act.runOnUiThread {
             try {
