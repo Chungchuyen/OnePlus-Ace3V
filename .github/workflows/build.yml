@@ -52,6 +52,19 @@ jobs:
           cp /tmp/Coogle-Companion-1.6.0.zip app/src/main/assets/coogle-companion.zip
       # Nguyễn chốt 2026-12-19: v1.0.4 tạm ổn, từ v1.0.5 build cả companion
       # Video Engine đi kèm, Release hai APK.
+      - name: Tải HMA-OSS oss-179 chính thức
+        run: |
+          mkdir -p /tmp/hma app/src/main/assets
+          gh release download oss-179 -R frknkrc44/HMA-OSS -p '*.zip' -D /tmp/hma
+          FOUND=""
+          for f in /tmp/hma/*.zip; do
+            if echo "eb5b034f6b0c743625d616f73169f703ec59f978cc43132af74cb3f927bcf775  $f" | sha256sum -c - >/dev/null 2>&1; then FOUND="$f"; fi
+          done
+          [ -n "$FOUND" ] || { echo "Không thấy file HMA-OSS oss-179 khớp SHA-256"; ls -la /tmp/hma; exit 1; }
+          cp "$FOUND" app/src/main/assets/hma-oss.zip
+          ls -la app/src/main/assets/hma-oss.zip
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: chmod +x gradlew && ./gradlew :app:assembleRelease :videoengine:assembleRelease
       # Không upload-artifact: APK đã đính vào Release ngay dưới, bỏ bước
       # tải lên thừa cho nhanh.
