@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -58,7 +60,11 @@ import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import com.quicktoolbox.kt.guard.ui.theme.OneplusGuardTheme
 import com.quicktoolbox.kt.guard.ui.theme.mainTabBarGlass
 import com.quicktoolbox.kt.guard.ui.theme.rememberMainTabBackdrop
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarScrim
 import io.github.suqi8.coui.kmp.blur.layerBackdrop
+import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
+import io.github.suqi8.coui.kmp.effect.LocalPanelMaterialBlur
+import io.github.suqi8.coui.kmp.effect.LocalPopupMaterialBlur
 import com.quicktoolbox.kt.guard.ui.components.CouiFloatingTabBar
 import com.quicktoolbox.kt.guard.ui.components.CouiTabItem
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -78,7 +84,11 @@ import com.quicktoolbox.kt.ui.PowerSheet
 import com.quicktoolbox.kt.ui.PremiumSheet
 import com.quicktoolbox.kt.ui.SearchNavCallbacks
 import com.quicktoolbox.kt.ui.SettingsScreen
+import com.quicktoolbox.kt.ui.LocalPageBackdrop
 import com.quicktoolbox.kt.ui.rememberFavoritesRecentsState
+import com.quicktoolbox.kt.ui.rememberMaterialBackdropProvider
+import com.quicktoolbox.kt.ui.rememberPageBackdrop
+import com.quicktoolbox.kt.ui.rememberPopupMaterialBlur
 import com.quicktoolbox.kt.ui.swipeTabs
 
 /**
@@ -114,7 +124,9 @@ class ComposeMainActivity : ComponentActivity() {
                 darkTheme = dark,
                 amoledDark = ui["theme"] == "amoled",
                 uiStyle = ui["style"],
-                accent = ui["accent"]
+                accent = ui["accent"],
+                themeMode = ui["theme"],
+                darkStyleChoice = ui.darkStyle
             ) {
                 MainShell(actions) { uiTick++ }
             }
@@ -229,11 +241,15 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
         if (settingsOpen) settingsOpen = false else tab = "home"
     }
 
-    // Thanh tab kính như Coogle (v1.1.8): backdrop ghi nội dung trang để
-    // thanh tab lấy mẫu làm mờ thật — xem guard/ui/theme/TabBarGlass.kt.
-    // Một backdrop chung cho cả hai nhánh (COUI gắn trực tiếp vào thanh tab
-    // qua backgroundModifier, M3 lấy mẫu qua textureBlur).
-    val tabBackdrop = rememberMainTabBackdrop()
+    // Backdrop ghi nội dung trang (Skill COUI 2.3.0, scaffold.md): nhánh
+    // COUI dùng ui/CouiBlur.kt (rememberPageBackdrop + provider cho popup/
+    // panel/material), nhánh M3 giữ backdrop TabBarGlass cho textureBlur.
+    // Không hỗ trợ runtime shader thì backdrop null và mọi bề mặt giữ
+    // fallback đục của thư viện, không crash.
+    val isCoui = AquamorphicTheme.colors.isCoui
+    val tabBackdrop = if (isCoui) rememberPageBackdrop() else rememberMainTabBackdrop()
+    val popupBlur = if (isCoui) rememberPopupMaterialBlur(tabBackdrop) else null
+    val materialBackdrop = if (isCoui) rememberMaterialBackdropProvider(tabBackdrop) else null
 
     Scaffold(
         topBar = {
@@ -250,11 +266,19 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
             // gốc); M3 giữ NavigationBar. Không có nút Cài đặt ở thanh tab:
             // chỉ một nút Cài đặt phía trên (OverviewHeader).
             val idx = TABS.indexOfFirst { it.key == tab }.coerceAtLeast(0)
-            if (AquamorphicTheme.colors.isCoui) {
-                // v1.1.8: gắn backdrop TRỰC TIẾP vào thanh tab (CouiFloatingTabBar
-                // tự blur qua backgroundModifier + fill trong suốt). Cách cấp
-                // qua LocalMaterialBackdrop ở v1.1.7 không có tác dụng trên máy
-                // thật (thanh tab vẫn đen đặc) nên bỏ hẳn, tránh blur 2 lớp.
+            if (isCoui) {
+                // Slot bottomBar nằm ngoài bản ghi trang nên được cấp
+                // LocalMaterialBackdrop đúng scaffold Skill; riêng thanh
+                // tab vẫn gắn backdrop trực tiếp qua backgroundModifier
+                // (đường đã chứng minh trên máy thật từ v1.1.8) và tự tắt
+                // provider bên trong để không blur hai lớp. Không cộng
+                // navigationBarsPadding ở đây: FloatingNavigationBar tự
+                // cách thanh điều hướng hệ thống 8dp (bottomInsets 2.3),
+                // cộng thêm sẽ đội khoảng đáy hai lần.
+                CompositionLocalProvider(
+                    LocalPageBackdrop provides tabBackdrop,
+                    LocalMaterialBackdrop provides materialBackdrop
+                ) {
                 CouiFloatingTabBar(
                     items = listOf(
                         CouiTabItem("Tổng quan", COUIIcons.Home),
@@ -267,6 +291,7 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
                     onSelect = { i -> if (TABS[i].key == "premium") premiumOpen = true else { tab = TABS[i].key; settingsOpen = false; visit(tab) } },
                     backdrop = tabBackdrop
                 )
+                }
             } else {
                 Box(
                     Modifier.fillMaxWidth().navigationBarsPadding()
@@ -331,6 +356,15 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
                 }
         ) {
             val activeKey = if (settingsOpen) "settings" else tab
+            // Nội dung trang cấp backdrop cho dialog/sheet/menu mở từ trang
+            // (LocalPanelMaterialBlur/LocalPopupMaterialBlur đúng scaffold
+            // Skill). Không cấp LocalMaterialBackdrop vào nội dung: phần tử
+            // trong bản ghi không được lấy mẫu chính bản ghi đó.
+            CompositionLocalProvider(
+                LocalPageBackdrop provides tabBackdrop,
+                LocalPopupMaterialBlur provides popupBlur,
+                LocalPanelMaterialBlur provides popupBlur
+            ) {
             @Composable
             fun Pane(key: String, content: @Composable () -> Unit) {
                 if (key in visited || key == activeKey) {
@@ -366,10 +400,10 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
             Pane("home") {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    // Khoảng cách 12dp đồng bộ các thẻ trong OverviewSection,
-                    // thẻ Gần đây không dính thẻ thông tin điện thoại.
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    // Nhịp thẻ 16/16 theo COUI 17 (lề trang 16dp, thẻ cách
+                    // nhau 16dp).
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     GlobalSearchSection(
                         nav, favState,
@@ -427,6 +461,13 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
                     onConfigImported = { favState.reload(); refreshAllPanes(); onUiPrefsChanged() },
                     onScriptsUpdated = { refreshAllPanes() }
                 )
+            }
+            }
+            // Fade màu trang dưới thanh tab nổi COUI 17 (core rule 9 của
+            // Skill): nằm trong box backdrop ghi, trên nội dung, dưới thanh
+            // tab. Nhánh M3 không có thanh nổi COUI nên không vẽ.
+            if (isCoui) {
+                FloatingNavigationBarScrim(Modifier.align(Alignment.BottomCenter))
             }
         }
     }

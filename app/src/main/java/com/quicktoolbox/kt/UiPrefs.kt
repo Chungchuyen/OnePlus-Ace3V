@@ -19,21 +19,28 @@ import org.json.JSONObject
  *
  * Khoá/giá trị:
  *  - theme:  auto | light | dark | amoled
- *  - style:  m3 | coui (giá trị cũ "apple" tự chuyển thành coui)
- *  - accent: 6 ký tự hex không có '#' ("" = màu mặc định của kiểu giao diện)
+ *  - style:  m3 | coui (giá trị cũ "apple" tự chuyển thành coui; máy chưa
+ *    từng chọn kiểu thì mặc định coui, máy đã lưu m3 giữ nguyên m3)
+ *  - accent: 6 ký tự hex không có '#' ("" = màu động/mặc định của kiểu)
  *  - lang:   vi | en
  * Khoá phụ (chỉ SharedPreferences, không file ui_*): accent_custom (màu tuỳ
- * chỉnh gần nhất), favorites/recents (JSON danh sách tên tính năng). Nằm trong
- * qt_ui_shared nên đi kèm xuất/nhập cấu hình toàn app.
+ * chỉnh gần nhất), favorites/recents (JSON danh sách tên tính năng) và
+ * dark_style (kiểu tối COUI: system | enhanced | medium | gentle, mặc định
+ * system = theo hệ thống; theme=amoled luôn ép enhanced ở tầng theme).
+ * Nằm trong qt_ui_shared nên đi kèm xuất/nhập cấu hình toàn app. dark_style
+ * là khoá phụ mới, không đổi tên/giá trị bốn khoá cũ ở trên.
  */
 object UiPrefs {
     val KEYS = listOf("theme", "style", "accent", "lang")
 
     private val DEFAULTS = mapOf(
         "theme" to "auto",
-        "style" to "m3",
+        // v1.3.9: máy chưa từng chọn kiểu giao diện dùng COUI; giá trị đã
+        // lưu (kể cả "m3") vẫn đọc nguyên như cũ ở read().
+        "style" to "coui",
         "accent" to "",
-        "lang" to "vi"
+        "lang" to "vi",
+        "dark_style" to "system"
     )
 
     private val FILES = mapOf(
@@ -49,7 +56,9 @@ object UiPrefs {
     data class Snapshot(
         val values: Map<String, String>,
         val revs: Map<String, Long>,
-        val present: Set<String>
+        val present: Set<String>,
+        /** Kiểu tối COUI đã chuẩn hoá: system | enhanced | medium | gentle. */
+        val darkStyle: String = "system"
     ) {
         operator fun get(key: String): String = values[key] ?: DEFAULTS[key].orEmpty()
         fun rev(key: String): Long = revs[key] ?: 0L
@@ -57,12 +66,14 @@ object UiPrefs {
     }
 
     /** Chuẩn hoá + kiểm tra giá trị; null = không hợp lệ (không ghi). */
-    private val EXTRA_KEYS = setOf("accent_custom", "favorites", "recents")
+    private val EXTRA_KEYS = setOf("accent_custom", "favorites", "recents", "dark_style")
 
     fun normalize(key: String, raw: String?): String? {
         if (key in EXTRA_KEYS) {
             val v = raw?.trim() ?: return null
             return when (key) {
+                "dark_style" -> v.lowercase()
+                    .takeIf { it in setOf("system", "enhanced", "medium", "gentle") }
                 "accent_custom" -> v.lowercase().takeIf { Regex("^[0-9a-f]{6}$").matches(it) }
                 // JSON mảng chuỗi ngắn; chặn giá trị lạ/quá dài từ Bridge.
                 else -> v.takeIf { it.length <= 4096 && it.startsWith("[") && it.endsWith("]") }
@@ -105,8 +116,13 @@ object UiPrefs {
             }
             revs[key] = p.getLong("rev_$key", 0L)
         }
-        return Snapshot(values, revs, present)
+        val darkStyle = normalize("dark_style", p.getString("dark_style", null)) ?: "system"
+        values["dark_style"] = darkStyle
+        return Snapshot(values, revs, present, darkStyle)
     }
+
+    /** Kiểu tối COUI hiện tại (khoá phụ dark_style, mặc định theo hệ thống). */
+    fun darkStyle(context: Context): String = read(context).darkStyle
 
     /**
      * Ghi một khoá. [rev] mặc định là thời điểm hiện tại; khi nhận giá trị từ file
@@ -134,11 +150,20 @@ object UiPrefs {
             "dark", "amoled" -> true
             else -> systemDark
         }
+        // Nền cửa sổ chỉ để chống lóe khi chuyển màn: COUI lấy gần đúng
+        // backgroundWithCard của thư viện (sáng #F0F1F2; tối theo kiểu tối:
+        // enhanced đen L*0, medium/gentle xám nâng dần, system giữ xám
+        // trung bình gần đúng vì ngoài composition không đọc được kiểu tối
+        // hệ thống). AMOLED đen tuyền thật. M3 giữ nguyên màu cũ.
         return when {
             s["theme"] == "amoled" -> 0xFF000000.toInt()
-            dark && s["style"] == "coui" -> 0xFF0F1012.toInt()
+            dark && s["style"] == "coui" -> when (s.darkStyle) {
+                "enhanced" -> 0xFF000000.toInt()
+                "gentle" -> 0xFF242628.toInt()
+                else -> 0xFF16181A.toInt()
+            }
             dark -> 0xFF111318.toInt()
-            s["style"] == "coui" -> 0xFFF4F5F7.toInt()
+            s["style"] == "coui" -> 0xFFF0F1F2.toInt()
             else -> 0xFFF9F9FF.toInt()
         }
     }
@@ -148,7 +173,9 @@ object UiPrefs {
         val s = read(context)
         val o = JSONObject()
         val p = prefs(context)
-        for (key in EXTRA_KEYS) o.put(key, p.getString(key, "") ?: "")
+        for (key in EXTRA_KEYS) {
+            o.put(key, if (key == "dark_style") s.darkStyle else p.getString(key, "") ?: "")
+        }
         for (key in KEYS) {
             o.put(key, s[key])
             o.put("rev_$key", s.rev(key))
