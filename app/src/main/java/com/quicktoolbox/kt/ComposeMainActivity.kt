@@ -1,0 +1,436 @@
+package com.quicktoolbox.kt
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.quicktoolbox.kt.guard.ui.icons.rounded.Bolt
+import com.quicktoolbox.kt.guard.ui.icons.rounded.Shield
+import com.quicktoolbox.kt.guard.ui.icons.rounded.Tune
+import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
+import com.quicktoolbox.kt.guard.ui.theme.OneplusGuardTheme
+import com.quicktoolbox.kt.guard.ui.theme.mainTabBarGlass
+import com.quicktoolbox.kt.guard.ui.theme.rememberMainTabBackdrop
+import io.github.suqi8.coui.kmp.blur.layerBackdrop
+import com.quicktoolbox.kt.guard.ui.components.CouiFloatingTabBar
+import com.quicktoolbox.kt.guard.ui.components.CouiTabItem
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.GridView
+import io.github.suqi8.coui.kmp.icon.extended.Home
+import io.github.suqi8.coui.kmp.icon.extended.Layers
+import io.github.suqi8.coui.kmp.icon.extended.Search
+import com.quicktoolbox.kt.ui.AppsTabScreen
+import com.quicktoolbox.kt.ui.FavoritesRecentsCard
+import com.quicktoolbox.kt.ui.GlobalSearchSection
+import com.quicktoolbox.kt.ui.ModuleTabScreen
+import com.quicktoolbox.kt.ui.NativeActions
+import com.quicktoolbox.kt.ui.NetworkTabScreen
+import com.quicktoolbox.kt.ui.OverviewHeader
+import com.quicktoolbox.kt.ui.OverviewSection
+import com.quicktoolbox.kt.ui.PowerSheet
+import com.quicktoolbox.kt.ui.PremiumSheet
+import com.quicktoolbox.kt.ui.SearchNavCallbacks
+import com.quicktoolbox.kt.ui.SettingsScreen
+import com.quicktoolbox.kt.ui.rememberFavoritesRecentsState
+import com.quicktoolbox.kt.ui.swipeTabs
+
+/**
+ * App chính OnePlus Ace3V: Compose 100%, không WebView/Bridge/webroot.
+ * Toàn bộ tab Tổng quan/Mạng/Ứng dụng/Module/Premium + Cài đặt native.
+ * Không có tab Hệ thống (Nguyễn chốt bỏ hẳn 24/12/2026): các chức năng
+ * nhà phát triển/ADB/SystemUI/Launcher chỉ giữ ở ô Cài đặt nhanh (Tiles).
+ * Ngoại lệ WebView duy nhất trong APK là đăng nhập Facebook (trang web thật).
+ */
+class ComposeMainActivity : ComponentActivity() {
+
+    private var uiTick by mutableIntStateOf(0)
+    private val actions by lazy { NativeActions(this) { uiTick++ } }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(
+            android.graphics.drawable.ColorDrawable(UiPrefs.windowBackgroundColor(this))
+        )
+        enableEdgeToEdge()
+        actions.startScriptInstall()
+        actions.handleIntent(intent)
+        setContent {
+            val tick = uiTick
+            val ui = remember(tick) { UiPrefs.read(this) }
+            val systemDark = isSystemInDarkTheme()
+            val dark = when (ui["theme"]) {
+                "light" -> false
+                "dark", "amoled" -> true
+                else -> systemDark
+            }
+            OneplusGuardTheme(
+                darkTheme = dark,
+                amoledDark = ui["theme"] == "amoled",
+                uiStyle = ui["style"],
+                accent = ui["accent"]
+            ) {
+                MainShell(actions) { uiTick++ }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        actions.handleIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        uiTick++
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!actions.handleActivityResult(requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
+}
+
+private data class TabDef(val key: String, val label: String, val icon: ImageVector)
+
+private val TABS = listOf(
+    TabDef("home", "Tổng quan", Icons.Filled.Home),
+    TabDef("net", "Mạng", Icons.Filled.Search),
+    TabDef("ab", "Ứng dụng", Icons.Filled.Star),
+    TabDef("mr", "Module", Icons.Rounded.Bolt),
+    TabDef("premium", "Premium", Icons.Filled.Star)
+)
+
+@Composable
+private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
+    // Điều hướng giữ qua process death (xoay máy đã có configChanges, nhưng
+    // process bị giết khi picker/sheet đang mở thì remember thường mất hết).
+    var tab by rememberSaveable { mutableStateOf("home") }
+    // Tab đã lưu từ bản cũ (vd "sys" của v1.3.4, tab Hệ thống đã bỏ hẳn
+    // ở v1.3.5) không còn trong TABS thì về Tổng quan, không trắng màn.
+    LaunchedEffect(tab) {
+        if (TABS.none { it.key == tab }) tab = "home"
+    }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var powerOpen by rememberSaveable { mutableStateOf(false) }
+    var premiumOpen by rememberSaveable { mutableStateOf(false) }
+    var companionsNonce by rememberSaveable { mutableIntStateOf(0) }
+    // Làm mới chỉ nạp lại tab đang hiện, không chạy lệnh root ở mọi pane ẩn.
+    var refreshKeys by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    fun refreshKeyFor(key: String): Int = refreshKeys[key] ?: 0
+    fun refreshPane(key: String) { refreshKeys = refreshKeys + (key to refreshKeyFor(key) + 1) }
+    fun refreshAllPanes() {
+        refreshKeys = listOf("home", "net", "ab", "mr")
+            .associateWith { refreshKeyFor(it) + 1 }
+    }
+    var rooted by remember { mutableStateOf<Boolean?>(null) }
+    var logFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var logTick by rememberSaveable { mutableIntStateOf(0) }
+    // Đích tìm kiếm truyền đúng chế độ/màn con xuống tab qua nonce (tab giữ
+    // mode bằng rememberSaveable nên chỉ đổi tab là chưa đủ).
+    var appModeRequest by rememberSaveable { mutableStateOf("bk") }
+    var appModeNonce by rememberSaveable { mutableIntStateOf(0) }
+    var moduleModeRequest by rememberSaveable { mutableStateOf("bk") }
+    var moduleModeNonce by rememberSaveable { mutableIntStateOf(0) }
+    var firewallNonce by rememberSaveable { mutableIntStateOf(0) }
+    // Switch LOCAL của tìm kiếm (extSw/sysSw) do shell sở hữu để cả ô tìm
+    // kiếm lẫn tab Ứng dụng thấy cùng trạng thái thật ngay từ đầu.
+    var extSw by rememberSaveable { mutableStateOf(true) }
+    var sysSw by rememberSaveable { mutableStateOf(false) }
+    val favState = rememberFavoritesRecentsState()
+    // Tab đã mở được giữ trong composition (ẩn đi) để chuyển tab không dựng
+    // lại, không nạp lại dữ liệu root, giữ nguyên cuộn/trạng thái.
+    var visited by rememberSaveable(
+        stateSaver = listSaver(save = { it.toList() }, restore = { it.toSet() })
+    ) { mutableStateOf(setOf("home")) }
+    fun visit(key: String) { if (key !in visited) visited = visited + key }
+    fun openTab(t: String) {
+        if (t == "premium") { premiumOpen = true; return }
+        tab = if (TABS.any { it.key == t }) t else "home"
+        settingsOpen = false
+        visit(tab)
+    }
+
+    fun showLog(filter: String) {
+        tab = "home"; settingsOpen = false
+        logFilter = filter; logTick++
+    }
+    val nav = SearchNavCallbacks(
+        onOpenTab = { t -> openTab(t) },
+        onOpenAppBackup = { mode ->
+            appModeRequest = if (mode == "rs") "rs" else "bk"
+            appModeNonce++
+            openTab("ab")
+        },
+        onOpenModuleBackup = { mode ->
+            moduleModeRequest = if (mode == "rs") "rs" else "bk"
+            moduleModeNonce++
+            openTab("mr")
+        },
+        onOpenFirewall = { firewallNonce++; openTab("net") },
+        onOpenLog = { showLog(it) },
+        onOpenSettings = { settingsOpen = true; visit("settings") },
+        onOpenPower = { powerOpen = true },
+        onOpenCompanions = { settingsOpen = true; visit("settings"); companionsNonce++ }
+    )
+
+    // Back: đóng Cài đặt trước, rồi về Tổng quan, cuối cùng mới thoát app.
+    // (Pane Chặn mạng có BackHandler riêng khi đang hiện, chạy trước handler này.)
+    BackHandler(enabled = settingsOpen || tab != "home") {
+        if (settingsOpen) settingsOpen = false else tab = "home"
+    }
+
+    // Thanh tab kính như Coogle (v1.1.8): backdrop ghi nội dung trang để
+    // thanh tab lấy mẫu làm mờ thật — xem guard/ui/theme/TabBarGlass.kt.
+    // Một backdrop chung cho cả hai nhánh (COUI gắn trực tiếp vào thanh tab
+    // qua backgroundModifier, M3 lấy mẫu qua textureBlur).
+    val tabBackdrop = rememberMainTabBackdrop()
+
+    Scaffold(
+        topBar = {
+            OverviewHeader(
+                actions = actions,
+                rooted = rooted,
+                versionLabel = "v${BuildConfig.VERSION_NAME}",
+                onRefresh = { refreshPane(if (settingsOpen) "home" else tab) },
+                onOpenSettings = { settingsOpen = true; visit("settings") }
+            )
+        },
+        bottomBar = {
+            // Thanh tab dưới giống Coogle khi kiểu COUI (FloatingNavigationBar
+            // gốc); M3 giữ NavigationBar. Không có nút Cài đặt ở thanh tab:
+            // chỉ một nút Cài đặt phía trên (OverviewHeader).
+            val idx = TABS.indexOfFirst { it.key == tab }.coerceAtLeast(0)
+            if (AquamorphicTheme.colors.isCoui) {
+                // v1.1.8: gắn backdrop TRỰC TIẾP vào thanh tab (CouiFloatingTabBar
+                // tự blur qua backgroundModifier + fill trong suốt). Cách cấp
+                // qua LocalMaterialBackdrop ở v1.1.7 không có tác dụng trên máy
+                // thật (thanh tab vẫn đen đặc) nên bỏ hẳn, tránh blur 2 lớp.
+                CouiFloatingTabBar(
+                    items = listOf(
+                        CouiTabItem("Tổng quan", COUIIcons.Home),
+                        CouiTabItem("Mạng", COUIIcons.Search),
+                        CouiTabItem("Ứng dụng", COUIIcons.GridView),
+                        CouiTabItem("Module", Icons.Rounded.Bolt),
+                        CouiTabItem("Premium", Icons.Filled.Star)
+                    ),
+                    selectedIndex = if (settingsOpen) -1 else idx,
+                    onSelect = { i -> if (TABS[i].key == "premium") premiumOpen = true else { tab = TABS[i].key; settingsOpen = false; visit(tab) } },
+                    backdrop = tabBackdrop
+                )
+            } else {
+                Box(
+                    Modifier.fillMaxWidth().navigationBarsPadding()
+                        .padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 10.dp)
+                ) {
+                    // Nhánh M3: NavigationBar không đọc LocalMaterialBackdrop
+                    // nên blur bằng textureBlur như IosGlass.kt v1.1.6 (đã
+                    // pass build #33), containerColor trong suốt.
+                    NavigationBar(
+                        modifier = Modifier.fillMaxWidth().height(64.dp)
+                            .mainTabBarGlass(tabBackdrop, RoundedCornerShape(28.dp)),
+                        containerColor = Color.Transparent,
+                        tonalElevation = 0.dp
+                    ) {
+                        val aqua = AquamorphicTheme.colors
+                        TABS.forEach { t ->
+                            val selected = !settingsOpen && tab == t.key
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { if (t.key == "premium") premiumOpen = true else { tab = t.key; settingsOpen = false; visit(t.key) } },
+                                // Phục hồi thanh tab như trước v1.0.9, chỉ tab
+                                // đang mở sáng màu accent hơn.
+                                icon = {
+                                    Icon(
+                                        t.icon, null,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        t.label, fontSize = 11.sp, maxLines = 1,
+                                        fontWeight = FontWeight.Normal
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = aqua.primary,
+                                    selectedTextColor = aqua.primary,
+                                    indicatorColor = aqua.primary.copy(alpha = 0.16f),
+                                    unselectedIconColor = aqua.textSecondary,
+                                    unselectedTextColor = aqua.textSecondary
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    ) { pad ->
+        val idx = TABS.indexOfFirst { it.key == tab }.coerceAtLeast(0)
+        // Nội dung TRÀN xuống dưới thanh tab (như Coogle: pager fillMaxSize,
+        // không chừa bottom padding ngoài): backdrop mới ghi được nội dung
+        // sau thanh tab để blur lấy mẫu. Chỉ giữ padding trên cho header;
+        // khoảng chừa dưới nằm BÊN TRONG nội dung cuộn của từng tab
+        // (bottomPadding) để item cuối không bị che.
+        val bottomInset = pad.calculateBottomPadding()
+        Box(
+            Modifier.fillMaxSize()
+                .padding(top = pad.calculateTopPadding())
+                .then(if (tabBackdrop != null) Modifier.layerBackdrop(tabBackdrop) else Modifier)
+                .swipeTabs(canSwipe = { dir -> !settingsOpen && idx + dir in TABS.indices && TABS[idx + dir].key != "premium" }) { dir ->
+                    tab = TABS[idx + dir].key; visit(tab)
+                }
+        ) {
+            val activeKey = if (settingsOpen) "settings" else tab
+            @Composable
+            fun Pane(key: String, content: @Composable () -> Unit) {
+                if (key in visited || key == activeKey) {
+                    val visible = key == activeKey
+                    Box(
+                        Modifier.fillMaxSize()
+                            // Pane ẩn không được TalkBack/focus chạm tới.
+                            .then(
+                                if (visible) Modifier
+                                else Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                            )
+                            .zIndex(if (visible) 1f else 0f)
+                            .alpha(if (visible) 1f else 0f)
+                            .background(AquamorphicTheme.colors.background)
+                            // Tab ẩn đặt ngoài màn hình: giữ nguyên trạng thái/
+                            // cuộn, không nhận chạm, không chớp nội dung cũ.
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                layout(placeable.width, placeable.height) {
+                                    placeable.place(if (visible) 0 else placeable.width + 100, 0)
+                                }
+                            }
+                    ) {
+                        // v1.1.9: KHÔNG chừa padding dưới ở đây nữa — nội dung
+                        // tràn xuống dưới thanh tab như pager Coogle, backdrop
+                        // mới ghi được nội dung sau thanh tab. Khoảng chừa cho
+                        // thanh tab nằm bên trong nội dung cuộn của từng tab
+                        // (bottomPadding), item cuối vẫn cuộn lên được.
+                        Box(Modifier.fillMaxSize()) { content() }
+                    }
+                }
+            }
+            Pane("home") {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    // Khoảng cách 12dp đồng bộ các thẻ trong OverviewSection,
+                    // thẻ Gần đây không dính thẻ thông tin điện thoại.
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    GlobalSearchSection(
+                        nav, favState,
+                        localToggles = mapOf("extSw" to extSw, "sysSw" to sysSw),
+                        onLocalToggle = { key, value ->
+                            if (key == "extSw") extSw = value else if (key == "sysSw") sysSw = value
+                        }
+                    )
+                    FavoritesRecentsCard(nav, favState)
+                    OverviewSection(
+                        actions = actions,
+                        refreshKey = refreshKeyFor("home"),
+                        logFilterRequest = logFilter,
+                        logFilterTick = logTick,
+                        onRootStatus = { rooted = it },
+                        onOpenTab = { t -> openTab(t) }
+                    )
+                    // Khoảng trống cuối bên trong nội dung cuộn (bù cho việc
+                    // bỏ padding dưới của Pane): item cuối cuộn lên được
+                    // khỏi thanh tab, nội dung vẫn tràn dưới thanh tab.
+                    Spacer(Modifier.height(bottomInset + 16.dp))
+                }
+            }
+            Pane("net") {
+                NetworkTabScreen(
+                    Modifier.fillMaxSize(), refreshKeyFor("net"),
+                    onShowLog = { showLog(it) }, bottomPadding = bottomInset + 16.dp,
+                    active = activeKey == "net", firewallNonce = firewallNonce
+                )
+            }
+            Pane("ab") {
+                AppsTabScreen(
+                    Modifier.fillMaxSize(), refreshKeyFor("ab"),
+                    onShowLog = { showLog(it) }, bottomPadding = bottomInset + 16.dp,
+                    modeRequest = appModeRequest, modeNonce = appModeNonce,
+                    extOn = extSw, sysOn = sysSw,
+                    onExtChange = { extSw = it }, onSysChange = { sysSw = it }
+                )
+            }
+            Pane("mr") {
+                ModuleTabScreen(
+                    Modifier.fillMaxSize(), refreshKeyFor("mr"),
+                    onShowLog = { showLog(it) }, bottomPadding = bottomInset + 16.dp,
+                    modeRequest = moduleModeRequest, modeNonce = moduleModeNonce
+                )
+            }
+            Pane("settings") {
+                SettingsScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    bottomPadding = bottomInset + 16.dp,
+                    active = settingsOpen,
+                    companionsNonce = companionsNonce,
+                    favoritesState = favState,
+                    onUiPrefsChanged = onUiPrefsChanged,
+                    onConfigImported = { favState.reload(); refreshAllPanes(); onUiPrefsChanged() },
+                    onScriptsUpdated = { refreshAllPanes() }
+                )
+            }
+        }
+    }
+    if (powerOpen) PowerSheet(actions) { powerOpen = false }
+    if (premiumOpen) PremiumSheet(actions) { premiumOpen = false }
+}
+
