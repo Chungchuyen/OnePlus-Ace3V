@@ -11,6 +11,8 @@ public final class ConfigSnapshot {
     public static final String AUTO_ALLOW_FCM = "autoAllowFcm";
     /** Master switch; absent in old configs means on, preserving pre-switch behavior. */
     public static final String ENABLED = "enabled";
+    /** Adaptive Wi-Fi heartbeat (ByteJuno 13.4); absent means off. */
+    public static final String ADAPTIVE_WIFI_HEARTBEAT = "adaptiveWifiHeartbeat";
 
     /** Apps the user ticked by hand. */
     public final Set<String> allowList;
@@ -22,7 +24,7 @@ public final class ConfigSnapshot {
         allowList = packageSet(values, "allowList");
         excludeList = packageSet(values, "excludeList");
         Map<String, Boolean> flags = new HashMap<>();
-        for (String key : new String[]{"disableAutoCleanNotification", "includeIceBoxDisableApp", AUTO_ALLOW_FCM, ENABLED}) {
+        for (String key : new String[]{"disableAutoCleanNotification", "includeIceBoxDisableApp", AUTO_ALLOW_FCM, ENABLED, ADAPTIVE_WIFI_HEARTBEAT}) {
             Object value = values.get(key);
             if (value != null && !(value instanceof Boolean)) throw new IllegalArgumentException("Invalid " + key);
             // enabled defaults to true when the key is absent (configs written before the switch existed).
@@ -37,6 +39,10 @@ public final class ConfigSnapshot {
 
     public boolean enabled() {
         return options.get(ENABLED);
+    }
+
+    public boolean adaptiveWifiHeartbeat() {
+        return options.get(ADAPTIVE_WIFI_HEARTBEAT);
     }
 
     /** Whether a push to this package is let through; fcmPackages are the installed FCM apps. */
