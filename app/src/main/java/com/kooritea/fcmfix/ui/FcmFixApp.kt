@@ -119,6 +119,7 @@ interface AppActions {
     fun setMasterEnabled(enabled: Boolean)
     fun setKeepNotifications(enabled: Boolean)
     fun setIceBox(enabled: Boolean)
+    fun setAdaptiveWifiHeartbeat(enabled: Boolean)
     fun allowAllFcm()
     fun requestScope(scopes: List<String>)
     fun copyText(): String?
@@ -134,6 +135,7 @@ interface AppActions {
         override fun setMasterEnabled(enabled: Boolean) = Unit
         override fun setKeepNotifications(enabled: Boolean) = Unit
         override fun setIceBox(enabled: Boolean) = Unit
+        override fun setAdaptiveWifiHeartbeat(enabled: Boolean) = Unit
         override fun allowAllFcm() = Unit
         override fun requestScope(scopes: List<String>) = Unit
         override fun copyText(): String? = null

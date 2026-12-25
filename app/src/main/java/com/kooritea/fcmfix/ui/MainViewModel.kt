@@ -247,6 +247,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     override fun setIceBox(enabled: Boolean) = updateConfig { it.copy(iceBox = enabled) }
 
+    override fun setAdaptiveWifiHeartbeat(enabled: Boolean) =
+        updateConfig { it.copy(adaptiveWifiHeartbeat = enabled) }
+
     override fun allowAllFcm() {
         val fcm = apps.value?.filter { it.includeFcm }?.map { it.packageName } ?: return
         updateConfig { it.copy(allowList = it.allowList + fcm) }

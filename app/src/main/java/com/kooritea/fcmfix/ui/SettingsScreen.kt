@@ -85,6 +85,14 @@ fun SettingsScreen(
                         stringResource(R.string.icebox_hint),
                         config?.iceBox == true, editable, actions::setIceBox,
                     )
+                    RowDivider()
+                    SwitchRow(
+                        R.drawable.ic_refresh, "Nhịp tim Wi-Fi thích ứng",
+                        "Chỉ bật khi FCM hay rớt âm thầm trên Wi-Fi này: app tự rút ngắn " +
+                            "nhịp giữ kết nối GMS khi phát hiện rớt lặp lại. Có thể tốn thêm pin.",
+                        config?.adaptiveWifiHeartbeat == true, editable,
+                        actions::setAdaptiveWifiHeartbeat,
+                    )
                 }
             }
             item { SectionHeader(stringResource(R.string.tab_apps)) }
