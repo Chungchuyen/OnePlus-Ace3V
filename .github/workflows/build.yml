@@ -1,5 +1,9 @@
 name: Build APK
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
   workflow_dispatch:
 permissions:
   contents: write
@@ -56,7 +60,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=$(sed -n 's/^version=//p' app/src/main/assets/scripts/module.prop | tr -d '\r')
+          TAG=$(sed -n 's/^version=//p' app/src/main/assets/scripts/module.prop | tr -d '')
           [ -n "$TAG" ] || { echo "Không đọc được version"; exit 1; }
           mapfile -t MAIN_APKS < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | sort)
           mapfile -t ENGINE_APKS < <(find videoengine/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | sort)
