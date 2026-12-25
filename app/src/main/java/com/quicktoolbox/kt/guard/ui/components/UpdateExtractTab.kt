@@ -317,11 +317,7 @@ fun PartitionExtractPickerSheet(
         else picker.partitions.filter { it.name.contains(searchQuery.trim(), ignoreCase = true) }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = colors.sheetRadius, topEnd = colors.sheetRadius),
-        containerColor = colors.cardSurface
-    ) {
+    GuardSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

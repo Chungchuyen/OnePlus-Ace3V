@@ -87,6 +87,19 @@ import androidx.compose.ui.unit.sp
 import com.quicktoolbox.kt.BuildConfig
 import com.quicktoolbox.kt.guard.data.AppLanguage
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
+import io.github.suqi8.coui.kmp.basic.Card as CouiCard
+import io.github.suqi8.coui.kmp.basic.Chip as CouiChip
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarDefaults
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
+import io.github.suqi8.coui.kmp.blur.LayerBackdrop
+import io.github.suqi8.coui.kmp.blur.ViewBlurStyle
+import io.github.suqi8.coui.kmp.blur.couiViewBlur
+import io.github.suqi8.coui.kmp.effect.MaterialBackdropSpec
+import io.github.suqi8.coui.kmp.preference.ArrowPreference
+import io.github.suqi8.coui.kmp.preference.SliderPreference
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import shop.terramoor.github.io.settings.ColorLyricBridge
 import shop.terramoor.github.io.settings.FluidLyricsUiState
 import shop.terramoor.github.io.settings.ManualLyricCandidate
@@ -107,7 +120,8 @@ fun CustomizeTabContent(
     onRestartSystemUi: () -> Unit,
     onResetLyricsDefaults: () -> Unit,
     onShowMessage: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    backdrop: LayerBackdrop? = null
 ) {
     val colors = AquamorphicTheme.colors
     val isVi = true // Tab Tùy biến/Fluid Cloud chỉ dùng tiếng Việt (chốt của Nguyễn)
@@ -325,17 +339,43 @@ fun CustomizeTabContent(
         // 3. PINNED 4-WAY CATEGORY BAR (Lyrics | Display | Effects | Sources)
         // ─────────────────────────────────────────────────────────────────────
         if (colors.isCoui) {
-            // Thanh tab con COUI chuẩn Coogle (FloatingNavigationBar gốc).
-            CouiFloatingTabBar(
-                items = listOf(
-                    CouiTabItem("Lời bài", Icons.Rounded.MusicNote),
-                    CouiTabItem("Hiển thị", Icons.Rounded.Tune),
-                    CouiTabItem("Hiệu ứng", Icons.Rounded.GraphicEq),
-                    CouiTabItem("Nguồn", Icons.Rounded.Storage)
-                ),
-                selectedIndex = activeSection,
-                onSelect = { activeSection = it }
-            )
+            // Thanh tab con COUI gốc, nền kính blur backdrop trang; nằm giữa
+            // trang nên tắt defaultWindowInsetsPadding, không đội khoảng
+            // đáy thanh điều hướng như thanh tab đáy thật.
+            val tabBackground = if (backdrop != null) {
+                Modifier.couiViewBlur(
+                    backdrop = backdrop,
+                    style = FloatingNavigationBarDefaults
+                        .backdropSpec(COUITheme.colorScheme.isDark)
+                        .toFluidViewBlurStyle(),
+                    shape = RoundedCornerShape(FloatingNavigationBarDefaults.CornerRadius),
+                )
+            } else {
+                Modifier
+            }
+            FloatingNavigationBar(
+                backgroundModifier = tabBackground,
+                defaultWindowInsetsPadding = false,
+                color = if (backdrop != null) Color.Transparent
+                else FloatingNavigationBarDefaults.color(),
+            ) {
+                listOf(
+                    "Lời bài" to Icons.Rounded.MusicNote,
+                    "Hiển thị" to Icons.Rounded.Tune,
+                    "Hiệu ứng" to Icons.Rounded.GraphicEq,
+                    "Nguồn" to Icons.Rounded.Storage,
+                ).forEachIndexed { index, (label, icon) ->
+                    FloatingNavigationBarItem(
+                        selected = activeSection == index,
+                        onClick = { activeSection = index },
+                        icon = icon,
+                        label = label,
+                        colors = FloatingNavigationBarDefaults.itemColors(
+                            selectedColor = colors.primary
+                        ),
+                    )
+                }
+            }
         } else Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -384,72 +424,58 @@ fun CustomizeTabContent(
         // ─────────────────────────────────────────────────────────────────────
         // 4. BOUNDED SCROLLABLE CONTENT CARD (Fits cleanly above NavBar!)
         // ─────────────────────────────────────────────────────────────────────
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = colors.cardSurface,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .swipeTabs(canSwipe = { dir -> activeSection + dir in 0..3 }) { dir ->
-                    activeSection = (activeSection + dir).coerceIn(0, 3)
-                }
-        ) {
-            when (activeSection) {
-                0 -> LyricsHomeSection(
-                    isVi = isVi,
-                    state = lyricsState,
-                    onOpenManualSearch = {
-                        ColorLyricBridge.requestNowPlayingSnapshot()
-                        showManualSearchSheet = true
-                    },
-                    onOpenPlayers = {
-                        ColorLyricBridge.loadInstalledPlayers()
-                        showPlayersSheet = true
-                    },
-                    onOpenSourceOrder = { showSourceOrderSheet = true }
-                )
-
-                1 -> Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    DisplaySettingsSection(isVi = isVi, enabled = isReady, state = lyricsState)
-                }
-
-                2 -> Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    EffectsSettingsSection(isVi = isVi, enabled = isReady, state = lyricsState)
-                }
-
-                else -> Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    SourcesAndBehaviorSection(
+        // Vùng nội dung ghi vào backdrop (thanh tab con + sheet blur lấy mẫu
+        // ở đây, thanh tab nằm ngoài vùng ghi nên không tự lấy mẫu).
+        val contentModifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
+            .couiRecord(backdrop)
+            .swipeTabs(canSwipe = { dir -> activeSection + dir in 0..3 }) { dir ->
+                activeSection = (activeSection + dir).coerceIn(0, 3)
+            }
+        if (colors.isCoui) {
+            CouiCard(modifier = contentModifier) {
+                Box(Modifier.fillMaxSize()) {
+                    CustomizeSectionContent(
+                        activeSection = activeSection,
                         isVi = isVi,
-                        enabled = isReady,
-                        state = lyricsState,
+                        isReady = isReady,
+                        lyricsState = lyricsState,
+                        onOpenManualSearch = {
+                            ColorLyricBridge.requestNowPlayingSnapshot()
+                            showManualSearchSheet = true
+                        },
                         onOpenPlayers = {
                             ColorLyricBridge.loadInstalledPlayers()
                             showPlayersSheet = true
                         },
                         onOpenSourceOrder = { showSourceOrderSheet = true },
-                        onResetDefaults = onResetLyricsDefaults
+                        onResetDefaults = onResetLyricsDefaults,
                     )
                 }
             }
+        } else Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = colors.cardSurface,
+            border = BorderStroke(1.dp, colors.cardBorder),
+            modifier = contentModifier
+        ) {
+            CustomizeSectionContent(
+                activeSection = activeSection,
+                isVi = isVi,
+                isReady = isReady,
+                lyricsState = lyricsState,
+                onOpenManualSearch = {
+                    ColorLyricBridge.requestNowPlayingSnapshot()
+                    showManualSearchSheet = true
+                },
+                onOpenPlayers = {
+                    ColorLyricBridge.loadInstalledPlayers()
+                    showPlayersSheet = true
+                },
+                onOpenSourceOrder = { showSourceOrderSheet = true },
+                onResetDefaults = onResetLyricsDefaults,
+            )
         }
     }
 
@@ -1244,6 +1270,84 @@ private fun SourcesAndBehaviorSection(
     }
 }
 
+/** Nội dung 4 mục con Fluid; thẻ chứa là COUI Card hoặc Surface M3 theo kiểu. */
+@Composable
+private fun CustomizeSectionContent(
+    activeSection: Int,
+    isVi: Boolean,
+    isReady: Boolean,
+    lyricsState: FluidLyricsUiState,
+    onOpenManualSearch: () -> Unit,
+    onOpenPlayers: () -> Unit,
+    onOpenSourceOrder: () -> Unit,
+    onResetDefaults: () -> Unit,
+) {
+    when (activeSection) {
+        0 -> LyricsHomeSection(
+            isVi = isVi,
+            state = lyricsState,
+            onOpenManualSearch = {
+                ColorLyricBridge.requestNowPlayingSnapshot()
+                showManualSearchSheet = true
+            },
+            onOpenPlayers = {
+                ColorLyricBridge.loadInstalledPlayers()
+                showPlayersSheet = true
+            },
+            onOpenSourceOrder = onOpenSourceOrder
+        )
+
+        1 -> Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            DisplaySettingsSection(isVi = isVi, enabled = isReady, state = lyricsState)
+        }
+
+        2 -> Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            EffectsSettingsSection(isVi = isVi, enabled = isReady, state = lyricsState)
+        }
+
+        else -> Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SourcesAndBehaviorSection(
+                isVi = isVi,
+                enabled = isReady,
+                state = lyricsState,
+                onOpenPlayers = {
+                    ColorLyricBridge.loadInstalledPlayers()
+                    showPlayersSheet = true
+                },
+                onOpenSourceOrder = onOpenSourceOrder,
+                onResetDefaults = onResetLyricsDefaults
+            )
+        }
+    }
+}
+
+/** Đổi spec backdrop của thư viện sang style blur coui-blur (như CouiTabBar). */
+private fun MaterialBackdropSpec.toFluidViewBlurStyle(): ViewBlurStyle = ViewBlurStyle(
+    blurRadiusPx = blurRadiusPx,
+    layer1 = layer1,
+    mode1 = mode1,
+    layer2 = layer2,
+    mode2 = mode2,
+)
+
 @Composable
 private fun CustomizeActionRow(
     icon: ImageVector,
@@ -1252,6 +1356,23 @@ private fun CustomizeActionRow(
     onClick: () -> Unit
 ) {
     val colors = AquamorphicTheme.colors
+    if (colors.isCoui) {
+        ArrowPreference(
+            title = title,
+            summary = subtitle,
+            startAction = {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = COUITheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            },
+            insideMargin = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
+            onClick = onClick,
+        )
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1372,12 +1493,7 @@ private fun ManualLyricsSearchBottomSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = colors.cardSurface
-    ) {
+    GuardSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1573,12 +1689,7 @@ private fun LyricsSourceOrderBottomSheet(
         enabledSources + allSources.filterNot { it in enabledSources }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = colors.cardSurface
-    ) {
+    GuardSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1676,12 +1787,7 @@ private fun MusicPlayersBottomSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = colors.cardSurface
-    ) {
+    GuardSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1786,6 +1892,17 @@ private fun CustomizeToggleRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val colors = AquamorphicTheme.colors
+    if (colors.isCoui) {
+        SwitchPreference(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            title = title,
+            summary = subtitle,
+            insideMargin = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
+            enabled = enabled,
+        )
+        return
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1823,6 +1940,29 @@ private fun CustomizeChipSelector(
     onSelect: (String) -> Unit
 ) {
     val colors = AquamorphicTheme.colors
+    if (colors.isCoui) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = label,
+                style = COUITheme.textStyles.bodyS,
+                color = COUITheme.colorScheme.labelSecondary,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                options.forEach { (key, title) ->
+                    CouiChip(
+                        selected = selectedKey.equals(key, ignoreCase = true),
+                        onClick = { onSelect(key) },
+                        label = title,
+                        enabled = enabled && key !in disabledKeys,
+                    )
+                }
+            }
+        }
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = label,
@@ -1883,6 +2023,18 @@ private fun CustomizeSliderRow(
     onValueChange: (Int) -> Unit
 ) {
     val colors = AquamorphicTheme.colors
+    if (colors.isCoui) {
+        SliderPreference(
+            value = value.toFloat().coerceIn(range.first.toFloat(), range.last.toFloat()),
+            onValueChange = { onValueChange(it.roundToInt()) },
+            title = label,
+            valueText = valueLabel,
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            enabled = enabled,
+            insideMargin = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
+        )
+        return
+    }
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),

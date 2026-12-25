@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +30,7 @@ import io.github.suqi8.coui.kmp.basic.SegmentButtonDefaults
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.ViewBlurStyle
 import io.github.suqi8.coui.kmp.blur.couiViewBlur
+import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
 import io.github.suqi8.coui.kmp.effect.MaterialBackdropSpec
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -52,7 +54,15 @@ data class CouiTabItem(val label: String, val icon: ImageVector)
  * được LocalMaterialBackdrop hay không — cách cấp qua provider ở v1.1.7 đã
  * chứng minh trên máy thật là không có tác dụng (thanh tab vẫn đen đặc).
  * Không truyền backdrop (máy cũ không có RuntimeShader, hoặc các màn khác
- * chưa dùng blur) thì giữ nguyên nền đặc như v1.1.5, không crash.
+ * chưa dùng blur) thì giữ nguyên nền đặc như v1.1.5, không crash; nếu
+ * shell đã cấp LocalMaterialBackdrop (đúng scaffold Skill) thì thanh tab
+ * lấy kính qua provider đó. Có backdrop trực tiếp thì tắt provider bên
+ * trong để không blur hai lớp.
+ *
+ * [defaultWindowInsetsPadding]: thanh tab đáy thật giữ true (capsule cách
+ * thanh điều hướng hệ thống 8dp qua bottomInsets của thư viện, shell
+ * không cộng navigationBarsPadding nữa tránh đội khoảng đáy hai lần);
+ * thanh tab con nằm trong trang truyền false.
  */
 @Composable
 fun CouiFloatingTabBar(
@@ -60,9 +70,10 @@ fun CouiFloatingTabBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    backdrop: LayerBackdrop? = null
+    backdrop: LayerBackdrop? = null,
+    defaultWindowInsetsPadding: Boolean = true
 ) {
-    val colors = com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme.colors
+    val materialProvider = LocalMaterialBackdrop.current
     // Blur trực tiếp trên thanh tab, đúng spec backdrop của thư viện
     // (FloatingNavigationBarDefaults.backdropSpec, 25px + 2 lớp pha màu);
     // shape là bo góc đầy của thanh tab (72dp, kẹp thành viên nang).
@@ -76,24 +87,35 @@ fun CouiFloatingTabBar(
         Modifier
     }
     Box(modifier) {
-        FloatingNavigationBar(
-            backgroundModifier = backgroundModifier,
-            // Có blur thì fill trong suốt để blur lộ ra (như Coogle khi
-            // provider có tác dụng); không blur thì giữ fill đặc gốc.
-            color = if (backdrop != null) Color.Transparent else FloatingNavigationBarDefaults.color()
+        CompositionLocalProvider(
+            LocalMaterialBackdrop provides if (backdrop != null) null else materialProvider
         ) {
-            items.forEachIndexed { index, item ->
-                FloatingNavigationBarItem(
-                    selected = index == selectedIndex,
-                    onClick = { onSelect(index) },
-                    icon = item.icon,
-                    label = item.label,
-                    // Phục hồi thanh tab như trước v1.0.9, chỉ tab đang mở
-                    // sáng màu accent hơn (Nguyễn chốt 2026-12-20).
-                    colors = FloatingNavigationBarDefaults.itemColors(
-                        selectedColor = colors.primary
+            FloatingNavigationBar(
+                backgroundModifier = backgroundModifier,
+                // Có blur (trực tiếp hoặc qua provider) thì fill trong suốt
+                // để kính lộ ra; không blur thì giữ fill đặc gốc (fallback
+                // đục khi máy không hỗ trợ runtime shader).
+                color = if (backdrop != null || materialProvider != null) {
+                    Color.Transparent
+                } else {
+                    FloatingNavigationBarDefaults.color()
+                },
+                defaultWindowInsetsPadding = defaultWindowInsetsPadding
+            ) {
+                items.forEachIndexed { index, item ->
+                    FloatingNavigationBarItem(
+                        selected = index == selectedIndex,
+                        onClick = { onSelect(index) },
+                        icon = item.icon,
+                        label = item.label,
+                        // Chỉ tab đang mở sáng màu accent (Nguyễn chốt
+                        // 2026-12-20): token primary của COUITheme (accent/
+                        // màu động đang áp), mục còn lại giữ màu gốc.
+                        colors = FloatingNavigationBarDefaults.itemColors(
+                            selectedColor = COUITheme.colorScheme.primary
+                        )
                     )
-                )
+                }
             }
         }
     }
@@ -193,10 +215,19 @@ fun AppSegmentedRow(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    label,
+                    // Nhánh COUI: chữ theo textStyles + fontFamily hệ thống;
+                    // nhánh M3 giữ cỡ/đậm cũ.
+                    style = if (colors.isCoui) {
+                        COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.SemiBold)
+                    } else {
+                        androidx.compose.ui.text.TextStyle(
+                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                        )
+                    },
                     color = when {
                         on -> colors.onPrimary
-                        segColors != null -> segColors.unselectedTextColor
+                        segColors != null -> COUITheme.colorScheme.labelSecondary
                         else -> colors.textSecondary
                     },
                     maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -218,16 +249,35 @@ fun AppChoiceChip(
     onClick: () -> Unit
 ) {
     val colors = com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme.colors
+    // Nhánh COUI lấy token thư viện (primary/container8/labelSecondary +
+    // textStyles); nhánh M3 giữ bảng màu cũ.
+    val chipBackground = when {
+        selected -> if (colors.isCoui) COUITheme.colorScheme.primary else colors.primary
+        colors.isCoui -> COUITheme.colorScheme.container8
+        else -> colors.secondarySurface
+    }
+    val chipText = when {
+        selected -> if (colors.isCoui) COUITheme.colorScheme.onPrimary else colors.onPrimary
+        colors.isCoui -> COUITheme.colorScheme.labelSecondary
+        else -> colors.textSecondary
+    }
     Box(
         modifier.clip(RoundedCornerShape(99.dp))
-            .background(if (selected) colors.primary else colors.secondarySurface)
+            .background(chipBackground)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
-            label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            color = if (selected) colors.onPrimary else colors.textSecondary,
+            label,
+            style = if (colors.isCoui) {
+                COUITheme.textStyles.buttonS.copy(fontWeight = FontWeight.SemiBold)
+            } else {
+                androidx.compose.ui.text.TextStyle(
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                )
+            },
+            color = chipText,
             maxLines = 1
         )
     }

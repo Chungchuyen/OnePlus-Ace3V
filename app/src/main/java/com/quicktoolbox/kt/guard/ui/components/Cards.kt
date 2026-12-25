@@ -99,8 +99,10 @@ fun AquamorphicCard(
     val colors = AquamorphicTheme.colors
     if (colors.isCoui) {
         // Kiểu COUI: thẻ COUI gốc như module Coogle/ColorTweaks.
-        CouiCard(modifier = modifier.fillMaxWidth()) {
-            Box(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+        // COUI 2.3: Card gốc bo 24dp (CardDefaults), nhịp trong 16/16
+        // theo Skill; lề trang 16dp do cột chứa thẻ đảm nhiệm.
+        CouiCard(modifier = modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
                 content()
             }
         }
@@ -214,7 +216,7 @@ fun DeviceDashboardContent(
     val heroGradient = Brush.linearGradient(
         colors = listOf(
             colors.primary.copy(alpha = 0.12f),
-            Color(0xFF00C6FF).copy(alpha = 0.05f)
+            colors.primary.copy(alpha = 0.05f)
         )
     )
 
@@ -681,7 +683,7 @@ fun PostOtaFlashCard(
                 )
             }
 
-            HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
+            HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
 
             // 3 Compact Partition Cards (fits cleanly above Floating NavBar)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -993,7 +995,7 @@ fun BackupScannerCard(
                 }
             }
 
-            HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
+            HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
 
             // ── SCROLLABLE PARTITION LIST BOX ────────────────────────────────
             Box(
@@ -1165,7 +1167,7 @@ fun BackupScannerCard(
                 }
             }
 
-            HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
+            HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
 
             // ── PINNED BOTTOM ACTIONS (Always above Floating NavBar) ─────────
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

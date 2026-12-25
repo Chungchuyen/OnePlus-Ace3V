@@ -123,12 +123,7 @@ fun SettingsBottomSheet(
     val isVi = language == AppLanguage.VI
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = colors.sheetRadius, topEnd = colors.sheetRadius),
-        containerColor = colors.background
-    ) {
+    GuardSheet(onDismiss = onDismiss, containerColor = colors.background) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -206,7 +201,7 @@ fun SettingsBottomSheet(
                         }
                     }
 
-                    HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
+                    HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
 
                     // Kiểu giao diện + màu accent: dùng chung với app chính,
                     // đổi ở đây thì app chính theo và ngược lại.
@@ -287,6 +282,7 @@ fun SettingsBottomSheet(
                             accentPresets.forEach { (hex, name) ->
                                 val selected = accent.equals(hex, ignoreCase = true)
                                 val swatch = if (hex.isEmpty()) {
+                                    // Swatch mau mac dinh: hex mau mau (ngoai le Skill).
                                     if (colors.isCoui) Color(0xFF3482FF) else Color(0xFF3D5BA9)
                                 } else {
                                     Color(0xFF000000L or hex.toLong(16))
@@ -327,7 +323,7 @@ fun SettingsBottomSheet(
                         )
                     }
 
-                    HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
+                    HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
 
                     // Language Selector
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -415,7 +411,7 @@ fun SettingsBottomSheet(
                         onCheckedChange = onToggleAutoArb
                     )
 
-                    HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
+                    HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
 
                     SettingsToggleRow(
                         icon = Icons.Rounded.Vibration,
@@ -443,7 +439,7 @@ fun SettingsBottomSheet(
                     StoragePathRow("Firmware OTA", "/sdcard/OnePlus Guard/Firmware/")
                     StoragePathRow(if (isVi) "Bản sao lưu" else "Backups", "/sdcard/OnePlus Guard/Backup/")
                     StoragePathRow(if (isVi) "Trích xuất" else "Extracted", "/sdcard/OnePlus Guard/Extracted/")
-                    HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
+                    HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -552,12 +548,7 @@ fun ExtraPartitionsBottomSheet(
     val strings = AppI18n.strings
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = colors.sheetRadius, topEnd = colors.sheetRadius),
-        containerColor = colors.cardSurface
-    ) {
+    GuardSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -666,12 +657,7 @@ fun PowerMenuBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var confirmEdl by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = colors.sheetRadius, topEnd = colors.sheetRadius),
-        containerColor = colors.cardSurface
-    ) {
+    GuardSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -792,7 +778,18 @@ fun PowerMenuBottomSheet(
                     )
                 }
 
-                Row(
+                if (colors.isCoui) {
+                    io.github.suqi8.coui.kmp.layout.DialogButtonBar(
+                        negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.back) {
+                            confirmEdl = false
+                        },
+                        neutral = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.enterEdlNow) {
+                            onDismiss()
+                            onExecutePower(PowerAction.EDL)
+                        },
+                        positive = null
+                    )
+                } else Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -841,11 +838,7 @@ fun PartitionPickerBottomSheet(
     val isCustomDenied = GuardSafety.isDeniedManualPartition(customTrimmed)
     val isCustomValid = RootUtils.isValidPartitionName(customTrimmed) && !isCustomDenied
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = colors.sheetRadius, topEnd = colors.sheetRadius),
-        containerColor = colors.cardSurface
-    ) {
+    GuardSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -959,11 +952,7 @@ fun ConfirmFlashBottomSheet(
     val strings = AppI18n.strings
     val hasDangerous = jobs.any { it.isDangerous }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = colors.sheetRadius, topEnd = colors.sheetRadius),
-        containerColor = colors.cardSurface
-    ) {
+    GuardSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1067,7 +1056,19 @@ fun ConfirmFlashBottomSheet(
                 }
             }
 
-            Row(
+            if (colors.isCoui) {
+                io.github.suqi8.coui.kmp.layout.DialogButtonBar(
+                    negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.cancel) { onDismiss() },
+                    neutral = if (hasDangerous) {
+                        io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.confirmAndFlash) { onConfirm() }
+                    } else null,
+                    positive = if (hasDangerous) null else {
+                        io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
+                            strings.confirmAndFlash, recommended = true
+                        ) { onConfirm() }
+                    }
+                )
+            } else Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -1141,22 +1142,9 @@ fun FlashLogBottomSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = { if (!state.isRunning) onDismiss() },
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = colors.sheetRadius, topEnd = colors.sheetRadius),
-        containerColor = colors.cardSurface,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(vertical = 12.dp)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .alpha(if (state.isRunning) 0f else 1f)
-                    .clip(RoundedCornerShape(50))
-                    .background(colors.cardBorder)
-            )
-        }
+    GuardSheet(
+        onDismiss = { if (!state.isRunning) onDismiss() },
+        allowDismiss = !state.isRunning,
     ) {
         val showDiagnosis = !state.isRunning && !state.isSuccess && state.errorDiagnosis != null
         Column(
@@ -1305,7 +1293,19 @@ fun FlashLogBottomSheet(
             }
 
             if (!state.isRunning) {
-                if (confirmReboot) {
+                if (confirmReboot && colors.isCoui) {
+                    // Khởi động lại là hành động nguy hiểm: nút ở neutral
+                    // (COUI vẽ màu error), vẫn giữ bước xác nhận riêng.
+                    io.github.suqi8.coui.kmp.layout.DialogButtonBar(
+                        negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.cancel) {
+                            confirmReboot = false
+                        },
+                        positive = null,
+                        neutral = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
+                            strings.confirmReboot
+                        ) { onRebootNow() }
+                    )
+                } else if (confirmReboot) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)

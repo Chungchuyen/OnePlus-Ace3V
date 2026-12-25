@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quicktoolbox.kt.guard.data.MainTab
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
+import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 
 data class FloatingNavTabItem(
     val tab: MainTab,
@@ -78,7 +79,8 @@ fun AquamorphicFloatingNavBar(
     items: List<FloatingNavTabItem>,
     selectedTab: MainTab,
     onSelectTab: (MainTab) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    backdrop: LayerBackdrop? = null
 ) {
     val colors = AquamorphicTheme.colors
     val navBarsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -89,7 +91,8 @@ fun AquamorphicFloatingNavBar(
             items = items.map { CouiTabItem(it.label, it.selectedIcon) },
             selectedIndex = items.indexOfFirst { it.tab == selectedTab }.coerceAtLeast(0),
             onSelect = { onSelectTab(items[it].tab) },
-            modifier = modifier
+            modifier = modifier,
+            backdrop = backdrop
         )
     } else {
         Column(
