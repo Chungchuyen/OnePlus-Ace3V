@@ -108,7 +108,7 @@
             android:theme="@style/GuardTheme"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Hide My Applist: màn quản lý module Zygisk HMA-OSS đóng gói kèm. -->
+        <!-- Hide My Applist: màn cấu hình ẩn danh sách ứng dụng. -->
         <activity
             android:name=".HmaActivity"
             android:enableOnBackInvokedCallback="true"
