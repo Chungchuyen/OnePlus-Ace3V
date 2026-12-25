@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.kooritea.fcmfix.util.SelfCheck.EventKind
 import com.kooritea.fcmfix.util.SelfCheck.Level
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import com.quicktoolbox.kt.guard.ui.theme.OneplusGuardTheme
@@ -62,3 +63,14 @@ fun levelColor(level: Level): Color {
 }
 
 @Composable
+fun eventColor(kind: EventKind?): Color {
+    val colors = LocalStatusColors.current
+    return when (kind) {
+        EventKind.FCM_UP -> colors.ok
+        EventKind.FCM_RECONNECT -> colors.warn
+        EventKind.FCM_DOWN -> colors.fail
+        EventKind.NETWORK -> AquamorphicTheme.colors.primary
+        EventKind.PUSH -> colors.ok
+        else -> colors.neutral
+    }
+}
