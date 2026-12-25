@@ -292,10 +292,13 @@ public class OplusStartupFix extends XposedModule {
                         if (!targetIsAllow(target)) return;
                         int callerUid = (Integer) XposedHelpers.getObjectField(callerApp, "uid");
                         boolean gms = isGmsUid(callerUid);
-                        boolean selfInWindow = callerUid == appInfo.uid && OplusProxyFix.isInFcmDeliveryWindow(callerUid);
+                        boolean selfInWindow = callerUid == appInfo.uid && OplusProxyFix.isInFcmDeliveryWindow(callerUid, target);
                         boolean gcmBind = "bind".equals(type) && gms;
                         if (FcmTrust.allowsService(intent.getAction(), gms, selfInWindow, gcmBind)) {
                             if (gms) OplusProxyFix.beginFcmDeliveryWindow(target);
+                            else if (selfInWindow) {
+                                OplusProxyFix.extendFcmDeliveryWindowIfActive(target, callerUid);
+                            }
                             printLog("Oplus malicious service bypass: pkg=" + target
                                     + ", action=" + intent.getAction(), true);
                             param.setResult(false);

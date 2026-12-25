@@ -15,7 +15,6 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.concurrent.ConcurrentHashMap;
 
 import static com.kooritea.fcmfix.util.HookResults.findEnumConstant;
 import static com.kooritea.fcmfix.xposed.OplusHooks.*;
@@ -37,7 +36,8 @@ public class OplusProxyFix extends XposedModule {
             "com.android.server.am.BroadcastProxyAction";
     private static final String OPLUS_HANS_MANAGER =
             "com.android.server.am.OplusHansManager";
-    private static final long FCM_DELIVERY_WINDOW_MS = 20_000L;
+    private static final long FCM_DELIVERY_WINDOW_MS =
+            com.kooritea.fcmfix.util.FcmDeliveryWindow.INITIAL_MS;
 
     /**
      * ColorOS can unfreeze an FCM target, deliver the broadcast and freeze it again about
@@ -48,8 +48,6 @@ public class OplusProxyFix extends XposedModule {
      */
     private static final com.kooritea.fcmfix.util.FcmDeliveryWindow sFcmDeliveryWindows =
             new com.kooritea.fcmfix.util.FcmDeliveryWindow();
-    private static final ConcurrentHashMap<Integer, String> sFcmDeliveryPackages =
-            new ConcurrentHashMap<>();
 
     private static final String[] PROXY_BROADCAST_CLASSES = new String[]{
             "com.android.server.am.OplusProxyBroadcast",
@@ -291,22 +289,36 @@ public class OplusProxyFix extends XposedModule {
         int uid = getTargetUidFromPackageName(target);
         if (uid < 0) return;
 
-        sFcmDeliveryWindows.begin(uid, SystemClock.elapsedRealtime());
-        sFcmDeliveryPackages.put(uid, target);
+        sFcmDeliveryWindows.begin(uid, target, SystemClock.elapsedRealtime());
         printLog("Oplus FCM delivery window: pkg=" + target + ", uid=" + uid
                 + ", duration=" + FCM_DELIVERY_WINDOW_MS + "ms", true);
     }
 
+    /** ByteJuno 13.4: renew an active window (max 60 s) when the woken app starts its
+     *  own messaging service during FCM handling. */
+    static void extendFcmDeliveryWindowIfActive(String target, int uid) {
+        if (!fcmEnabled() || uid < 0) return;
+        if (sFcmDeliveryWindows.extendIfActive(uid, SystemClock.elapsedRealtime())) {
+            printLog("Oplus FCM delivery window extended: pkg="
+                    + (target != null ? target : getFcmDeliveryPackage(uid))
+                    + ", uid=" + uid, true);
+        }
+    }
+
     static boolean isInFcmDeliveryWindow(int uid) {
         if (!fcmEnabled()) return false;
-        if (sFcmDeliveryWindows.contains(uid, SystemClock.elapsedRealtime())) return true;
-        sFcmDeliveryPackages.remove(uid);
-        return false;
+        return sFcmDeliveryWindows.contains(uid, SystemClock.elapsedRealtime());
+    }
+
+    /** Shared-UID isolation: the window only exempts the package it was opened for. */
+    static boolean isInFcmDeliveryWindow(int uid, String target) {
+        if (!fcmEnabled()) return false;
+        return sFcmDeliveryWindows.contains(uid, target, SystemClock.elapsedRealtime());
     }
 
     static String getFcmDeliveryPackage(int uid) {
-        String packageName = sFcmDeliveryPackages.get(uid);
-        return packageName == null ? "uid:" + uid : packageName;
+        String packageName = sFcmDeliveryWindows.packageName(uid, SystemClock.elapsedRealtime());
+        return packageName == null || packageName.isEmpty() ? "uid:" + uid : packageName;
     }
 
     /** Prevent ColorOS background-network control from closing the target socket mid-push. */

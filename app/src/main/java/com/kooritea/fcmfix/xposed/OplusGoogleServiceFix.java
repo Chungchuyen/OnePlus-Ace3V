@@ -8,6 +8,7 @@ import com.kooritea.fcmfix.libxposed.XposedBridge;
 import com.kooritea.fcmfix.libxposed.XposedHelpers;
 import com.kooritea.fcmfix.util.GoogleNetworkCompat;
 import com.kooritea.fcmfix.util.NightNetworkWhitelist;
+import com.kooritea.fcmfix.util.NightReconnectScheduler;
 
 import java.lang.reflect.Method;
 
@@ -42,6 +43,30 @@ public class OplusGoogleServiceFix extends XposedModule {
     };
     private static final int FIREWALL_RULE_REJECT = 2;
     private static final String GOOGLE_RESTRICT_CHANGE = "oplus.intent.action.google_restrict_change";
+    private static final long NIGHT_RECONNECT_DELAY_MS = 3_000L;
+    private volatile android.os.Handler mainHandler;
+    // ByteJuno 13.4: cancel the delayed reconnect when Battery immediately
+    // re-disables the deep-sleep network whitelist, avoiding a false recovery.
+    private final NightReconnectScheduler nightReconnect = new NightReconnectScheduler(
+            new NightReconnectScheduler.Timer() {
+                @Override
+                public void schedule(Runnable task, long delayMs) {
+                    mainHandler().postDelayed(task, delayMs);
+                }
+
+                @Override
+                public void cancel(Runnable task) {
+                    android.os.Handler handler = mainHandler;
+                    if (handler != null) handler.removeCallbacks(task);
+                }
+            },
+            NIGHT_RECONNECT_DELAY_MS,
+            OplusGoogleServiceFix::requestGmsReconnect);
+
+    private synchronized android.os.Handler mainHandler() {
+        if (mainHandler == null) mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        return mainHandler;
+    }
     private static final String OSENSE_RES_MANAGER_SERVICE =
             "com.android.server.oplus.osense.OsenseResManagerService";
 
@@ -242,13 +267,16 @@ public class OplusGoogleServiceFix extends XposedModule {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     if (!fcmEnabled()) return;
-                    if ((Integer) param.args[1] != 1 || !(param.getResult() instanceof Integer)
+                    if (!(param.getResult() instanceof Integer)
                             || (Integer) param.getResult() != 0 || context == null) {
                         return;
                     }
-                    // Give netd a moment to drop the whitelist chain before GMS reconnects.
-                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                            OplusGoogleServiceFix::requestGmsReconnect, 3000);
+                    if ((Integer) param.args[1] == 1) {
+                        // Give netd a moment to drop the whitelist chain before GMS reconnects.
+                        nightReconnect.onRestored();
+                    } else if (nightReconnect.onDisabled()) {
+                        printLog("GCM_RECONNECT cancelled (night network re-disabled)", true);
+                    }
                 }
             });
             hooks++;

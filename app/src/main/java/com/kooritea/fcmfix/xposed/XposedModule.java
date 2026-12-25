@@ -219,6 +219,7 @@ public abstract class XposedModule {
                     config = loaded;
                     if ("android".equals(getSelfPackageName())) {
                         FcmConnectionMonitor.onConfigChanged(loaded.enabled());
+                        WifiHeartbeatFix.onConfigUpdated(loaded);
                     }
                     if (loaded.autoAllowFcm() && "android".equals(getSelfPackageName())) {
                         FcmPackages.ensureScanned(context);
@@ -423,11 +424,14 @@ public abstract class XposedModule {
                     boolean gms = isGmsUid(callerUid);
                     String[] packages = context.getPackageManager().getPackagesForUid(callerUid);
                     boolean selfInWindow = packages != null && java.util.Arrays.asList(packages).contains(target)
-                            && OplusProxyFix.isInFcmDeliveryWindow(callerUid);
+                            && OplusProxyFix.isInFcmDeliveryWindow(callerUid, target);
                     boolean gcmBind = "isAllowStartFromBindService".equals(methodName)
                             && "bsgcm".equals(param.args[5]);
                     boolean trusted = FcmTrust.allowsService(intent.getAction(), gms, selfInWindow, gcmBind);
                     if (trusted && gms) OplusProxyFix.beginFcmDeliveryWindow(target);
+                    else if (trusted && selfInWindow) {
+                        OplusProxyFix.extendFcmDeliveryWindowIfActive(target, callerUid);
+                    }
                     if (!trusted) logOnce("FCM rejected: untrusted service sender uid=" + callerUid
                             + ", target=" + target + ", method=" + methodName);
                     return trusted;
