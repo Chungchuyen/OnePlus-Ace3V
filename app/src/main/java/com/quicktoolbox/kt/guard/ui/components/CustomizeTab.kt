@@ -1288,11 +1288,11 @@ private fun CustomizeSectionContent(
             state = lyricsState,
             onOpenManualSearch = {
                 ColorLyricBridge.requestNowPlayingSnapshot()
-                showManualSearchSheet = true
+                onOpenManualSearch()
             },
             onOpenPlayers = {
                 ColorLyricBridge.loadInstalledPlayers()
-                showPlayersSheet = true
+                onOpenPlayers()
             },
             onOpenSourceOrder = onOpenSourceOrder
         )
@@ -1330,10 +1330,10 @@ private fun CustomizeSectionContent(
                 state = lyricsState,
                 onOpenPlayers = {
                     ColorLyricBridge.loadInstalledPlayers()
-                    showPlayersSheet = true
+                    onOpenPlayers()
                 },
                 onOpenSourceOrder = onOpenSourceOrder,
-                onResetDefaults = onResetLyricsDefaults
+                onResetDefaults = onResetDefaults
             )
         }
     }
