@@ -140,6 +140,9 @@ object ColorLyricBridge : XposedServiceHelper.OnServiceListener {
     @Volatile private var appContext: Application? = null
     @Volatile private var service: XposedService? = null
     @Volatile private var remotePrefs: SharedPreferences? = null
+    // Giá trị ô Cài đặt nhanh đặt khi LSPosed chưa bind xong: áp vào
+    // remote prefs ngay lần refresh đầu tiên đọc được prefs.
+    @Volatile private var pendingTileEnabled: Boolean? = null
     private var diagnostics: DiagnosticLog? = null
 
     fun install(app: Application) {
@@ -211,7 +214,16 @@ object ColorLyricBridge : XposedServiceHelper.OnServiceListener {
             result.onSuccess { (inScope, apiVer, settings) ->
                 val conn = if (inScope) XposedConnectionState.READY else XposedConnectionState.NO_SCOPE
                 _uiState.update { it.copy(lastError = null) }
-                applyCapsuleSettingsToState(conn, apiVer, settings)
+                val pending = pendingTileEnabled
+                if (pending != null && pending != settings.enabled) {
+                    // Ô nhanh đã đổi trạng thái trước khi bind: ghi thật vào
+                    // remote prefs thay vì để refresh ghi đè mirror về cũ.
+                    pendingTileEnabled = null
+                    setBooleanPref(CapsuleSettings.ENABLED, pending)
+                } else {
+                    pendingTileEnabled = null
+                    applyCapsuleSettingsToState(conn, apiVer, settings)
+                }
             }.onFailure { err ->
                 diagnostics?.failure("Read LSPosed preferences", err)
                 _uiState.update {
@@ -330,6 +342,22 @@ object ColorLyricBridge : XposedServiceHelper.OnServiceListener {
                 hdrBrightness = s[CapsuleTuning.HDR_LYRIC_BRIGHTNESS],
                 lyricDelayMs = s[CapsuleTuning.LYRIC_DELAY]
             )
+        }
+    }
+
+    /**
+     * Bật/tắt lời bài hát từ ô Cài đặt nhanh: cùng đường với công tắc trong
+     * app (remote prefs ENABLED + mirror BuiltinLyricsConfig). LSPosed chưa
+     * bind thì lưu mirror + uiState ngay và xếp hàng ghi remote khi bind.
+     */
+    fun setEnabledFromTile(app: Application, value: Boolean) {
+        install(app)
+        pendingTileEnabled = value
+        BuiltinLyricsConfig.setFluidEnabled(app, value)
+        _uiState.update { it.copy(enabled = value) }
+        if (remotePrefs != null) {
+            pendingTileEnabled = null
+            setBooleanPref(CapsuleSettings.ENABLED, value)
         }
     }
 

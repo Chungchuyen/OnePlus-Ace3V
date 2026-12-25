@@ -319,3 +319,45 @@ class SoftResetConfirmActivity : Activity() {
         }.start()
     }
 }
+
+/**
+ * Ô Cài đặt nhanh bật/tắt lời bài hát Fluid Cloud (v1.4.2, Nguyễn yêu cầu).
+ * Không dùng root: đọc mirror BuiltinLyricsConfig.fluidEnabled (đồng bộ với
+ * công tắc trong app mỗi lần bridge refresh), bấm thì ghi qua
+ * ColorLyricBridge.setEnabledFromTile — cùng remote prefs ENABLED + mirror
+ * như công tắc trong thẻ đầu trang Fluid, nên hai chiều luôn khớp.
+ */
+class FluidLyricsTile : TileService() {
+
+    override fun onStartListening() {
+        super.onStartListening()
+        paint(currentEnabled())
+    }
+
+    override fun onClick() {
+        super.onClick()
+        val target = !(qsTile?.state == Tile.STATE_ACTIVE)
+        paint(target)
+        val app = applicationContext as? android.app.Application ?: return
+        shop.terramoor.github.io.settings.ColorLyricBridge.setEnabledFromTile(app, target)
+        ActivityLog.record(
+            applicationContext, ActivityLog.SRC_APP,
+            "Lời bài hát Fluid Cloud (ô nhanh) — " + if (target) "đã bật" else "đã tắt",
+            false
+        )
+    }
+
+    private fun currentEnabled(): Boolean =
+        runCatching {
+            shop.terramoor.github.io.settings.BuiltinLyricsConfig.read(this).fluidEnabled
+        }.getOrDefault(true)
+
+    private fun paint(on: Boolean) {
+        val t = qsTile ?: return
+        t.label = "Lời bài hát"
+        t.icon = Icon.createWithResource(this, R.drawable.ic_tile_lyrics)
+        t.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        if (Build.VERSION.SDK_INT >= 29) t.subtitle = if (on) "Đang bật" else "Đã tắt"
+        t.updateTile()
+    }
+}

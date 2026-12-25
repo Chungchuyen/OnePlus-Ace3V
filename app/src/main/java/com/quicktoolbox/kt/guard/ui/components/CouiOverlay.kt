@@ -215,7 +215,7 @@ fun GuardSheet(
                 topStart = colors.sheetRadius,
                 topEnd = colors.sheetRadius,
             ),
-            containerColor = containerColor ?: colors.cardSurface,
+            containerColor = (containerColor ?: colors.cardSurface).copy(alpha = 1f),
         ) {
             content()
         }

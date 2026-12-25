@@ -310,9 +310,11 @@ private fun OvSheetShell(onDismiss: () -> Unit, content: @Composable () -> Unit)
             topStart = if (colors.isCoui) 45.dp else colors.sheetRadius,
             topEnd = if (colors.isCoui) 45.dp else colors.sheetRadius
         ),
-        containerColor = if (colors.isCoui) {
-            io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.cardBackground
-        } else colors.cardSurface
+        // cardBackground COUI là lớp trắng mờ (alpha thấp) chỉ để phủ lên
+        // nền trang trong thẻ; dùng làm nền sheet thì chữ phía sau xuyên
+        // qua chồng lên chữ trong sheet (ảnh Premium v1.4.1). cardSurface
+        // đã composite đặc trên nền trang, ép alpha 1 cho cả nhánh M3.
+        containerColor = colors.cardSurface.copy(alpha = 1f)
     ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())

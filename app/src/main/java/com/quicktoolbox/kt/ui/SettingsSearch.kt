@@ -260,6 +260,7 @@ object GlobalSearchIndex {
         SearchItem("Kiểm tra cập nhật khi mở mục", "Tải xuống & Cập nhật", "Mở Tải xuống & Cập nhật thì kiểm tra GitHub nếu dữ liệu đã cũ", "check updates on open kiem tra cap nhat khi mo", "ct", "downloads", "settings"),
         SearchItem("Lời bài hát Fluid Cloud", "Premium", "Hiện lời đồng bộ trên viên nang Fluid Cloud gốc", "fluid cloud lyrics color lyric loi bai hat dynamic island nhac tuy bien customize", "fluid", "", ""),
         SearchItem("Hiện lời trên Fluid Cloud", "Premium", "Bật hiện lời bài hát khi đang phát nhạc", "show lyrics fluid cloud bat loi bai hat", "fluid", "", ""),
+        SearchItem("Ô cài đặt nhanh lời bài hát", "Premium", "Thêm ô Lời bài hát vào Cài đặt nhanh để bật/tắt lời Fluid Cloud", "quick settings tile lyrics o cai dat nhanh bat tat loi bai hat fluid", "fluid", "", ""),
         SearchItem("Màu lời theo bìa album", "Premium", "Tô màu dòng lời hiện tại theo bìa bài hát", "album art tint color mau bia album", "fluid", "", ""),
         SearchItem("Tìm lời bài hát thủ công", "Lời bài hát Fluid Cloud", "Tự tìm và gắn lời cho bài đang phát khi nguồn tự động không có lời", "manual lyric search tim loi thu cong gan loi", "fluid", "", ""),
         SearchItem("Hiển thị 2 dòng lời bài hát", "Lời bài hát Fluid Cloud", "Hiện thêm câu tiếp theo hoặc phiên âm dưới dòng lời hiện tại", "double line two lines hien thi 2 dong cau tiep theo phien am", "fluid", "", ""),

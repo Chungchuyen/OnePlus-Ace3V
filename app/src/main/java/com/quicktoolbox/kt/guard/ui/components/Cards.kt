@@ -1384,7 +1384,11 @@ fun ManualFlashCard(
                 SlotTarget.entries.forEach { target ->
                     val selected = slotTarget == target
                     val bgColor by animateColorAsState(
-                        targetValue = if (selected) colors.cardSurface else Color.Transparent,
+                        // Nền đoạn đang chọn phải tách rõ khỏi rãnh
+                        // secondarySurface: cardSurface gần trùng màu rãnh
+                        // ở tối/AMOLED nên đoạn chọn như không có nền
+                        // (ảnh Guard Thủ công v1.4.1).
+                        targetValue = if (selected) colors.primaryContainer else Color.Transparent,
                         label = "segment_bg"
                     )
                     val txtColor by animateColorAsState(

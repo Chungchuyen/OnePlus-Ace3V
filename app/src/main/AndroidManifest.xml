@@ -317,6 +317,10 @@
         <service android:name=".LauncherTile" android:exported="true" android:icon="@drawable/ic_tile_launcher" android:label="Reset Launcher" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>
+        <service android:name=".FluidLyricsTile" android:exported="true" android:icon="@drawable/ic_tile_lyrics" android:label="Lời bài hát" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
         <service android:name=".SoftResetTile" android:exported="true" android:icon="@drawable/ic_tile_softreset" android:label="Khởi động lại mềm" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>

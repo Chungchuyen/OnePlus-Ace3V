@@ -265,43 +265,6 @@ fun CustomizeTabContent(
                     }
                 }
 
-                Text(
-                    text = buildString {
-                        append("Chẩn đoán tìm lời: đã chọn ")
-                        append(lyricsState.boundPlayers.size)
-                        append(" ứng dụng · nguồn ")
-                        append(lyricsState.enabledSources.joinToString(", "))
-                        append(" · ")
-                        if (lyricsState.nowPlayingTitle.isNotBlank()) {
-                            append("đang phát: ")
-                            append(lyricsState.nowPlayingTitle)
-                            if (lyricsState.nowPlayingArtist.isNotBlank()) {
-                                append(" — ")
-                                append(lyricsState.nowPlayingArtist)
-                            }
-                        } else {
-                            append("chưa nhận bài đang phát (phát nhạc trong ứng dụng đã chọn, hoặc kiểm tra phạm vi system + khởi động lại máy)")
-                        }
-                    },
-                    fontSize = 10.sp,
-                    color = colors.textSecondary,
-                    lineHeight = 14.sp
-                )
-                Text(
-                    text = "Đổi công tắc, nguồn và ứng dụng nghe nhạc áp dụng ngay. Chỉ khởi động lại SystemUI khi vừa cài bản mới; đổi phạm vi LSPosed cần khởi động lại máy.",
-                    fontSize = 10.sp,
-                    color = colors.textSecondary,
-                    lineHeight = 14.sp
-                )
-                if (!lyricsState.enabled) {
-                    Text(
-                        text = "Đang tắt: hệ thống dừng tìm lời trên mạng, dừng ghi cache và không gắn lời lên Fluid Cloud.",
-                        fontSize = 10.sp,
-                        color = colors.textSecondary,
-                        lineHeight = 14.sp
-                    )
-                }
-
                 if (!isReady) {
                     Column(
                         modifier = Modifier
