@@ -806,7 +806,7 @@ private fun OvTileGrid(tiles: List<OvTile>) {
 }
 
 @Composable
-private fun OvTeleGroup(title: String, icon: ImageVector, tiles: List<OvTile>) {
+private fun OvTeleGroup(title: String, icon: ImageVector, tiles: List<OvTile>, guide: String? = null) {
     val colors = AquamorphicTheme.colors
     AquamorphicCard {
         Column {
@@ -820,6 +820,11 @@ private fun OvTeleGroup(title: String, icon: ImageVector, tiles: List<OvTile>) {
                     title, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                     color = colors.primary
                 )
+                if (!guide.isNullOrBlank()) {
+                    com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
+                        title = title, guide = guide,
+                    )
+                }
             }
             OvTileGrid(tiles)
         }
@@ -828,6 +833,29 @@ private fun OvTeleGroup(title: String, icon: ImageVector, tiles: List<OvTile>) {
 
 private fun ovHas(info: Map<String, String>, key: String): Boolean =
     !info[key].isNullOrEmpty()
+
+/** Thời gian rút sạc thật từ dữ liệu unplug, cho icon i cạnh tiêu đề. */
+private fun ovUnplugGuide(info: Map<String, String>, unplug: Map<String, String>?): String {
+    if (unplug == null) return "Đang đọc lịch sử pin…"
+    val plugged = unplug["plugged"] == "1" || info["status"] == "Charging" || info["status"] == "Full"
+    if (plugged) return "Máy đang cắm sạc. Rút sạc rồi bấm Làm mới để xem thời gian rút sạc."
+    val elapsed = unplug["elapsed"]?.toDoubleOrNull()
+    val ts = unplug["unplug_ts"]?.toLongOrNull()?.times(1000)
+        ?: elapsed?.let { System.currentTimeMillis() - (it * 1000).toLong() }
+        ?: return "Chưa đọc được thời gian rút sạc từ lịch sử pin."
+    val cal = Calendar.getInstance().apply { timeInMillis = ts }
+    val whenText = ovP2(cal.get(Calendar.HOUR_OF_DAY)) + ":" + ovP2(cal.get(Calendar.MINUTE)) +
+        " · " + ovP2(cal.get(Calendar.DAY_OF_MONTH)) + "/" + ovP2(cal.get(Calendar.MONTH) + 1)
+    val level = unplug["unplug_level"]?.toDoubleOrNull()
+    val fallback = unplug["fallback"] == "1"
+    return buildString {
+        append(if (fallback) "Chưa có lần rút sạc nào trong lịch sử pin, số liệu tính từ đầu bản ghi lúc " else "Rút sạc lúc ")
+        append(whenText)
+        if (level != null) append(", pin lúc rút " + ovNum(level) + "%")
+        if (elapsed != null && elapsed > 0) append(", đã trôi qua " + ovFmtDur(elapsed))
+        append(".")
+    }
+}
 
 /** actGroup của app.js: Hoạt động từ lần rút sạc cuối. */
 private fun ovActivityTiles(
@@ -1154,7 +1182,7 @@ private fun OvTelemetry(info: Map<String, String>, unplug: Map<String, String>?)
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OvTeleGroup("Hoạt động từ lần rút sạc cuối", Icons.Rounded.Refresh, ovActivityTiles(info, unplug))
+        OvTeleGroup("Hoạt động từ lần rút sạc cuối", Icons.Rounded.Refresh, ovActivityTiles(info, unplug), guide = ovUnplugGuide(info, unplug))
         OvTeleGroup("Pin", Icons.Rounded.Bolt, pinTiles)
         OvTeleGroup("Thiết bị & lưu trữ", Icons.Rounded.Storage, deviceTiles)
     }
