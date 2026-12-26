@@ -1,7 +1,6 @@
 package com.quicktoolbox.kt.volume
 
 import android.app.Dialog
-import android.app.NotificationManager
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color
@@ -386,7 +385,8 @@ class VolumePanelModule : XposedModule() {
 
 
     /** Nút icon tròn như ô Cài đặt nhanh (Nguyễn chốt v1.4.8): chuông /
-     *  rung / im lặng / Không làm phiền, đang chọn nền trắng icon tối. */
+     *  rung / im lặng phía trên nút phụ đề, đang chọn nền trắng icon tối.
+     *  Không có nút Không làm phiền (Nguyễn chốt bỏ v1.4.8). */
     private class IconBtn(
         ctx: android.content.Context,
         val kind: Int, // 0 chuông, 1 rung, 2 im lặng, 3 không làm phiền
@@ -449,33 +449,27 @@ class VolumePanelModule : XposedModule() {
                         )
                     }
                 }
-                else -> { // trăng khuyết Không làm phiền
-                    val path = Path().apply {
-                        addArc(
-                            RectF(cx - 11 * u, cy - 11 * u, cx + 11 * u, cy + 11 * u),
-                            60f, 240f,
-                        )
-                        arcTo(
-                            RectF(cx - 3 * u, cy - 11 * u, cx + 15 * u, cy + 11 * u),
-                            -60f, -240f, false,
-                        )
-                        close()
-                    }
-                    canvas.drawPath(path, fill)
-                }
+                else -> Unit
             }
         }
+    }
+
+    private fun findCaptionButton(view: View): View? {
+        val cd = view.contentDescription?.toString()?.lowercase().orEmpty()
+        if (cd.contains("phụ đề") || cd.contains("caption")) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findCaptionButton(view.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun showQuickButtons(root: View, panel: View, cfg: VolumePanelPrefs.Config) {
         val host = root as? FrameLayout ?: return
         val ctx = panel.context
         val audio = ctx.getSystemService(AudioManager::class.java) ?: return
-        val notif = ctx.getSystemService(NotificationManager::class.java)
 
-        fun dndOn(): Boolean = notif != null &&
-            notif.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL &&
-            notif.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
 
         var container = host.findViewWithTag<LinearLayout>(QUICK_TAG)
         if (container == null) {
@@ -487,13 +481,13 @@ class VolumePanelModule : XposedModule() {
             }
             val size = dp(panel, 48)
             val gap = dp(panel, 8)
-            val buttons = (0..3).map { kind ->
+            val buttons = (0..2).map { kind ->
                 IconBtn(ctx, kind).apply {
                     contentDescription = when (kind) {
                         0 -> "Chuông"
                         1 -> "Rung"
                         2 -> "Im lặng"
-                        else -> "Không làm phiền"
+                        else -> "Im lặng"
                     }
                 }
             }
@@ -501,7 +495,6 @@ class VolumePanelModule : XposedModule() {
                 buttons[0].selected = audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
                 buttons[1].selected = audio.ringerMode == AudioManager.RINGER_MODE_VIBRATE
                 buttons[2].selected = audio.ringerMode == AudioManager.RINGER_MODE_SILENT
-                buttons[3].selected = dndOn()
             }
             buttons[0].setOnClickListener {
                 runCatching { audio.ringerMode = AudioManager.RINGER_MODE_NORMAL }
@@ -513,16 +506,6 @@ class VolumePanelModule : XposedModule() {
             }
             buttons[2].setOnClickListener {
                 runCatching { audio.ringerMode = AudioManager.RINGER_MODE_SILENT }
-                refresh()
-            }
-            buttons[3].setOnClickListener {
-                runCatching {
-                    val nm = notif ?: return@runCatching
-                    nm.setInterruptionFilter(
-                        if (dndOn()) NotificationManager.INTERRUPTION_FILTER_ALL
-                        else NotificationManager.INTERRUPTION_FILTER_NONE
-                    )
-                }
                 refresh()
             }
             buttons.forEachIndexed { i, btn ->
@@ -543,25 +526,40 @@ class VolumePanelModule : XposedModule() {
                     0 -> audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
                     1 -> audio.ringerMode == AudioManager.RINGER_MODE_VIBRATE
                     2 -> audio.ringerMode == AudioManager.RINGER_MODE_SILENT
-                    else -> dndOn()
+                    else -> audio.ringerMode == AudioManager.RINGER_MODE_SILENT
                 }
             }
         }
-        // Cột icon ở phía trong panel, không che thanh trượt/nút phụ đề.
+        // Cột icon chuông/rung/im lặng phía TRÊN nút phụ đề (Nguyễn
+        // chốt v1.4.8): tìm nút phụ đề theo mô tả, căn giữa cột theo
+        // nút đó; không tìm thấy thì đặt phía trong panel như trước.
         val lp = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         )
-        val sideMargin = panel.width + dp(panel, 28)
-        if (cfg.side == 1) {
-            lp.gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
-            lp.rightMargin = sideMargin
+        val caption = findCaptionButton(root)
+        val capLoc = IntArray(2)
+        caption?.getLocationOnScreen(capLoc)
+        val colW = dp(panel, 48)
+        val colH = dp(panel, 48 * 3 + 8 * 2)
+        if (caption != null && caption.width > 0 && capLoc[1] > colH) {
+            lp.gravity = Gravity.TOP or Gravity.LEFT
+            lp.leftMargin = (capLoc[0] + caption.width / 2 - colW / 2)
+                .coerceAtLeast(dp(panel, 4))
+            lp.topMargin = capLoc[1] - colH - dp(panel, 10)
+            container.translationY = 0f
         } else {
-            lp.gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
-            lp.leftMargin = sideMargin
+            val sideMargin = panel.width + dp(panel, 28)
+            if (cfg.side == 1) {
+                lp.gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                lp.rightMargin = sideMargin
+            } else {
+                lp.gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
+                lp.leftMargin = sideMargin
+            }
+            container.translationY = panel.translationY
         }
         container.layoutParams = lp
-        container.translationY = panel.translationY
         container.bringToFront()
     }
 

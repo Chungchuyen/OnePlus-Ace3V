@@ -386,9 +386,9 @@ private fun VolumePanelScreen(
                             },
                             title = "Nút cạnh thanh âm lượng",
                             summary = if (config.quickButtons) {
-                                "Đang bật. Cạnh thanh âm lượng có nút đổi Chuông / Rung / Im lặng và nút Không làm phiền, ấn trực tiếp khi bảng đang hiện."
+                                "Đang bật. Cạnh thanh âm lượng có nút icon Chuông / Rung / Im lặng phía trên nút phụ đề, ấn trực tiếp khi bảng đang hiện."
                             } else {
-                                "Đang tắt. Bật lên để cạnh thanh âm lượng có nút đổi Chuông / Rung / Im lặng và nút Không làm phiền."
+                                "Đang tắt. Bật lên để cạnh thanh âm lượng có nút icon Chuông / Rung / Im lặng phía trên nút phụ đề."
                             },
                             enabled = editable && config.enabled,
                         )
