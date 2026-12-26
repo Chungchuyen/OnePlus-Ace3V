@@ -97,22 +97,23 @@ fun AppSearchCard(
     onShowSystemChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier = modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            // Ô tìm kiếm theo Skill COUI (v1.4.3): InputField gốc + nút
-            // Huỷ khi đã ấn vào thanh tìm kiếm, dùng chung toàn app.
-            com.quicktoolbox.kt.guard.ui.components.AppSearchField(
-                query = query,
-                onQueryChange = onQueryChange,
-                placeholder = "Tìm ứng dụng…",
-                modifier = Modifier.fillMaxWidth(),
+    Column(modifier = modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+        // Ô tìm kiếm theo Skill COUI: InputField gốc dạng viên + nút Huỷ
+        // khi đã ấn vào thanh tìm kiếm, đứng riêng như mẫu Coogle, không
+        // nằm trong thẻ khung viền chữ nhật (Nguyễn báo v1.4.3).
+        com.quicktoolbox.kt.guard.ui.components.AppSearchField(
+            query = query,
+            onQueryChange = onQueryChange,
+            placeholder = "Tìm ứng dụng…",
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Card(modifier = Modifier.padding(top = 12.dp)) {
+            SwitchPreference(
+                title = "Hiện ứng dụng hệ thống",
+                summary = "Hiện cả app hệ thống trong danh sách chọn",
+                checked = showSystem,
+                onCheckedChange = onShowSystemChange,
             )
         }
-        SwitchPreference(
-            title = "Hiện ứng dụng hệ thống",
-            summary = "Hiện cả app hệ thống trong danh sách chọn",
-            checked = showSystem,
-            onCheckedChange = onShowSystemChange,
-        )
     }
 }

@@ -196,11 +196,18 @@ fun splitGuideSummary(summary: String?): Pair<String?, String?> {
         text.matches(Regex("""\d+([.,]\d+)?\s*(%|giây|phút|MB|GB|KB|app|ứng dụng|bản).*""")) ||
         text.contains("Download/")
     if (valueLike && text.length <= 60) return text to null
+    // Tên gói ứng dụng là giá trị thật, giữ hiện (vd hàng trình cài đặt
+    // InxLocker: summary là package, ẩn sau icon i làm chấm trạng thái
+    // đè lên icon i).
+    if (text.matches(Regex("""[a-z][a-z0-9_]*(\.[a-z0-9_]+){2,}.*""")) && text.length <= 80) {
+        return text to null
+    }
     // Vế trạng thái đứng đầu, cách phần giải thích bằng " · " hoặc ". ".
     val statusHeads = listOf(
         "Đang bật", "Đang tắt", "Đang chạy", "Đang chờ", "Đang đọc", "Đang tải",
         "Đã bật", "Đã tắt", "Đã cài", "Đã chọn", "Chưa cài", "Chưa bật",
         "Cần cập nhật", "Hoạt động", "Không hoạt động", "Sẵn sàng",
+        "Đang chọn", "Selected",
     )
     for (head in statusHeads) {
         if (text.startsWith(head)) {
@@ -541,17 +548,21 @@ fun GuideOverlayDropdownPreference(
         title = title,
         modifier = modifier,
         summary = visible,
-        // Dropdown không có endActions (giá trị + mũi tên ở cuối hàng):
-        // icon i đặt cạnh tên mục ở đầu hàng.
-        startAction = if (guide == null && startAction == null) null else {
+        // Dropdown không có endActions (giá trị + mũi tên ở cuối hàng).
+        // Icon i KHÔNG đứng đầu mục (Nguyễn chốt 2026-12-26): đặt ở cuối
+        // hàng phụ phía phải, sau tên mục như các hàng khác.
+        startAction = startAction,
+        bottomAction = if (guide == null && bottomAction == null) null else {
             {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.weight(1f)) { bottomAction?.invoke() }
                     if (guide != null) InfoIconButton(title = title, guide = guide)
-                    startAction?.invoke()
                 }
             }
         },
-        bottomAction = bottomAction,
         insideMargin = insideMargin,
         enabled = enabled,
         onSelectedIndexChange = onSelectedIndexChange,

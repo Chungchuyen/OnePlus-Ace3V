@@ -199,26 +199,32 @@ fun InxLockerScreen(
                 } else {
                     installers.forEach { (label, pkg, activity) ->
                         val selected = pkg == installerPkg && activity == installerActivity
-                        Box {
-                            ArrowPreference(
-                                title = label,
-                                summary = if (selected) {
-                                    stringResource(R.string.ct_inx_installer_selected, pkg)
-                                } else {
-                                    pkg
-                                },
-                                onClick = { selectInstaller(pkg, activity) },
-                            )
-                            if (selected) {
+                        ArrowPreference(
+                            title = label,
+                            summary = if (selected) {
+                                stringResource(R.string.ct_inx_installer_selected, pkg)
+                            } else {
+                                pkg
+                            },
+                            // Chấm trạng thái ở vị trí chuẩn đầu hàng
+                            // (ô giữ chỗ cố định), không phủ cuối hàng
+                            // đè lên icon i/mũi tên (Nguyễn báo v1.4.3).
+                            startAction = {
                                 Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .padding(end = 36.dp)
-                                        .size(10.dp)
-                                        .background(Color(0xFF2ECC71), CircleShape),
-                                )
-                            }
-                        }
+                                    modifier = Modifier.size(18.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (selected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .background(Color(0xFF2ECC71), CircleShape),
+                                        )
+                                    }
+                                }
+                            },
+                            onClick = { selectInstaller(pkg, activity) },
+                        )
                     }
                 }
             }
