@@ -1,6 +1,6 @@
 id=oneplus_ace3v
 name=OnePlus Ace3V
-version=v1.4.6
-versionCode=47
+version=v1.4.7
+versionCode=48
 author=Nguyễn Chung
 description=Pin, bootloader, giữ sáng màn hình, dọn cache • DNS riêng, chặn mạng theo app • Sao lưu/khôi phục app + quyền • Backup module root • Tích hợp OnePlus Guard, FCMfix, ColorTweaks, Coogle

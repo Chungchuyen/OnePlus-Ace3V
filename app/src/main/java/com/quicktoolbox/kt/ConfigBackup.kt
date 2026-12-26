@@ -44,6 +44,7 @@ object ConfigBackup {
         "config",                     // FCMfix
         "coogle",                     // Coogle
         "capsule",                    // Fluid Cloud
+        "volume_panel",               // Bảng âm lượng
         "colorlyric_hle_providers",   // Fluid Cloud nhà cung cấp lời
     )
     // File cấu hình root của app chính trong /data/adb/quick_toolbox (nội dung text/flag).

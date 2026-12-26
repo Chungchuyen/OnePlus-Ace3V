@@ -169,6 +169,21 @@ class NativeActions(
     /** Tên cũ (webroot bản trước): vẫn mở màn Fluid riêng. */
     fun openGuardCustomize() = openFluid()
 
+    /** Mở màn Bảng âm lượng riêng (trong Premium, cạnh Fluid Cloud). */
+    fun openVolumePanel() {
+        act.runOnUiThread {
+            try {
+                val intent = Intent()
+                    .setClassName(act.packageName, "com.quicktoolbox.kt.volume.VolumePanelActivity")
+                act.startActivity(intent)
+                GuardActivity.applyQtOpenTransition(act)
+            } catch (e: Exception) {
+                ActivityLog.record(act, ActivityLog.SRC_APP, "Không mở được Bảng âm lượng: ${e.message}", true)
+                Toast.makeText(act, "Không mở được Bảng âm lượng: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     /** Mở màn Coogle (module LSPosed gộp trong app) bằng cùng hiệu ứng như Guard. */
     fun openCoogle() {
         act.runOnUiThread {

@@ -70,6 +70,7 @@ import com.quicktoolbox.kt.guard.ui.components.AquamorphicCard
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Bolt
 import com.quicktoolbox.kt.guard.ui.icons.rounded.ContentCopy
 import com.quicktoolbox.kt.guard.ui.icons.rounded.DeleteOutline
+import com.quicktoolbox.kt.guard.ui.icons.rounded.GraphicEq
 import com.quicktoolbox.kt.guard.ui.icons.rounded.DeveloperBoard
 import com.quicktoolbox.kt.guard.ui.icons.rounded.MusicNote
 import com.quicktoolbox.kt.guard.ui.icons.rounded.PowerSettingsNew
@@ -482,6 +483,10 @@ fun PremiumSheet(actions: NativeActions, onDismiss: () -> Unit) {
                 Icons.Rounded.MusicNote, "Lời bài hát Fluid Cloud",
                 "Hiện lời bài hát đồng bộ trên viên nang Fluid Cloud"
             ) { onDismiss(); actions.openFluid() }
+            OvSheetRow(
+                Icons.Rounded.GraphicEq, "Bảng âm lượng",
+                "Tùy biến bảng âm lượng: vị trí, độ dài, bo góc, nút Chuông/Rung/Im lặng và Không làm phiền"
+            ) { onDismiss(); actions.openVolumePanel() }
             OvSheetRow(
                 Icons.Rounded.Shield, "OnePlus Guard",
                 "OTA, phân vùng, sao lưu và flash sau OTA"

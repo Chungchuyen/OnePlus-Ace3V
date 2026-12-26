@@ -107,6 +107,16 @@
             android:theme="@style/GuardTheme"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Bảng âm lượng (Premium, v1.4.7): tùy biến bảng âm lượng SystemUI,
+             chỉ phạm vi com.android.systemui đã có, không thêm phạm vi. -->
+        <activity
+            android:name=".volume.VolumePanelActivity"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="true"
+            android:label="Bảng âm lượng"
+            android:theme="@style/GuardTheme"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- FCMfix ColorOS (gộp từ ByteJuno/fcmfix-coloros v13.3, cập nhật chọn lọc v13.4, MIT): sửa ColorOS chặn FCM.
              App đồng thời là module LSPosed: xem resources/META-INF/xposed (scope system + com.oplus.battery). -->
         <activity

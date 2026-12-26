@@ -278,6 +278,11 @@ object GlobalSearchIndex {
         SearchItem("Ứng dụng nghe nhạc áp dụng", "Lời bài hát Fluid Cloud", "Chọn các app nghe nhạc được hiện lời Fluid Cloud", "music player apps bound ung dung nghe nhac ap dung chon app phat nhac", "fluid", "", ""),
         SearchItem("Thứ tự ưu tiên nguồn lời", "Lời bài hát Fluid Cloud", "Sắp xếp và bật tắt các nguồn tìm lời bài hát", "lyric source priority order thu tu uu tien nguon loi", "fluid", "", ""),
         SearchItem("Tự tìm lời trực tuyến dự phòng", "Lời bài hát Fluid Cloud", "Khi SuperLyric/Lyricon không có lời sẽ tự tìm trên mạng", "online lyric fallback search tu tim loi truc tuyen du phong", "fluid", "", ""),
+        SearchItem("Bảng âm lượng", "Premium", "Tùy biến bảng âm lượng SystemUI: vị trí trái/phải, vị trí dọc, độ dài, bo góc", "volume panel slider bang am luong tuy bien vi tri do dai bo goc", "volume", "", ""),
+        SearchItem("Vị trí bảng âm lượng", "Bảng âm lượng", "Đưa bảng âm lượng sang bên trái hoặc bên phải màn hình", "volume panel side left right vi tri trai phai bang am luong", "volume", "", ""),
+        SearchItem("Độ dài bảng âm lượng", "Bảng âm lượng", "Co giãn độ dài thanh âm lượng 80–120% riêng khi dọc và ngang màn hình", "volume panel length percent do dai thanh am luong doc ngang", "volume", "", ""),
+        SearchItem("Ẩn tên âm lượng", "Bảng âm lượng", "Ẩn dòng chữ tên loại âm lượng trên bảng, giữ số phần trăm", "hide volume name label an ten am luong", "volume", "", ""),
+        SearchItem("Nút Chuông Rung Im lặng cạnh thanh âm lượng", "Bảng âm lượng", "Nút tắt nhanh đổi chế độ chuông và Không làm phiền ngay cạnh thanh âm lượng", "ringer silent vibrate dnd do not disturb chuong rung im lang khong lam phien nut tat nhanh", "volume", "", ""),
         SearchItem("Coogle", "Premium", "Tính năng Google cho ColorOS 17 bản Trung Quốc", "coogle google coloros china trung quoc", "coogle", "", ""),
         SearchItem("Hey Google", "Coogle", "Bật trợ lý Google và gọi bằng giọng nói", "hey google assistant voice tro ly giong noi", "coogle", "", ""),
         SearchItem("Khoanh để tìm kiếm", "Coogle", "Circle to Search: khoanh vùng trên màn hình để tìm kiếm", "circle to search khoanh de tim kiem", "coogle", "", ""),
@@ -706,7 +711,7 @@ fun openSearchDestination(ctx: Context, item: SearchItem, nav: SearchNavCallback
         "log" -> nav.onOpenLog(item.arg.ifBlank { "all" })
         "settings" -> if (item.arg == "companions") nav.onOpenCompanions() else nav.onOpenSettings()
         "power" -> nav.onOpenPower()
-        "guard", "fcm", "coogle", "fluid", "ct" -> {
+        "guard", "fcm", "coogle", "fluid", "ct", "volume" -> {
             if (nav.onOpenModule?.invoke(item) != true) openModuleDestination(ctx, item)
         }
         else -> Toast.makeText(ctx, "Bản app hiện tại chưa hỗ trợ mở trực tiếp mục này", Toast.LENGTH_LONG).show()
@@ -720,6 +725,7 @@ private fun openModuleDestination(ctx: Context, item: SearchItem) {
         "fcm" -> "com.kooritea.fcmfix.MainActivity" to "FCMfix ColorOS"
         "coogle" -> "io.github.zopulus.coogle.MainActivity" to "Coogle"
         "fluid" -> "com.quicktoolbox.kt.guard.FluidActivity" to "Lời bài hát Fluid Cloud"
+        "volume" -> "com.quicktoolbox.kt.volume.VolumePanelActivity" to "Bảng âm lượng"
         else -> "net.rainview.colortweaks.MainActivity" to "ColorTweaks"
     }
     try {
