@@ -1,6 +1,11 @@
 package com.quicktoolbox.kt.guard.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -336,6 +340,65 @@ fun InfoIconButton(
             }
         }
     }
+}
+
+/**
+ * Ô nhập liệu dùng chung theo Skill COUI: kiểu COUI là viên bo tròn nền
+ * phụ không khung viền chữ nhật (như InputField của thư viện), kiểu
+ * Material 3 giữ OutlinedTextField theo bảng màu chung. Dùng cho dialog
+ * Thêm link, nhập URL, định dạng đồng hồ... thay OutlinedTextField M3
+ * còn sót làm ô nhập/nút dialog tím lệch theme (Nguyễn báo v1.4.3).
+ */
+@Composable
+fun AppTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+) {
+    val colors = AquamorphicTheme.colors
+    if (!colors.isCoui) {
+        androidx.compose.material3.OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = { Text(label) },
+            modifier = modifier,
+            singleLine = singleLine,
+            minLines = minLines,
+            maxLines = if (singleLine) 1 else 4,
+            shape = RoundedCornerShape(16.dp),
+        )
+        return
+    }
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = if (singleLine) 1 else 4,
+        textStyle = androidx.compose.ui.text.TextStyle(
+            color = colors.textPrimary,
+            fontSize = 14.sp,
+            fontFamily = io.github.suqi8.coui.kmp.theme.COUITheme.fontFamily,
+        ),
+        cursorBrush = SolidColor(colors.primary),
+        decorationBox = { inner ->
+            Box(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.secondarySurface)
+                    .padding(horizontal = 16.dp, vertical = 13.dp)
+            ) {
+                if (value.isEmpty()) {
+                    Text(label, fontSize = 14.sp, color = colors.textSecondary)
+                }
+                inner()
+            }
+        }
+    )
 }
 
 /**

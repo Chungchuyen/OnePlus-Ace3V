@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text as MaterialText
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -519,18 +517,12 @@ private fun ClockFormatDialog(
                     lineHeight = 20.sp,
                 )
                 Spacer(Modifier.height(14.dp))
-                OutlinedTextField(
+                com.quicktoolbox.kt.guard.ui.components.AppTextField(
                     value = format,
                     onValueChange = { format = it },
+                    label = stringResource(R.string.ct_lt_clock_format),
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
-                    maxLines = 4,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = colors.labelPrimary,
-                        unfocusedTextColor = colors.labelPrimary,
-                        focusedBorderColor = colors.primary,
-                        unfocusedBorderColor = colors.labelSecondary,
-                    ),
                 )
             }
         },

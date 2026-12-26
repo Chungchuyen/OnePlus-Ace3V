@@ -40,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -125,42 +124,31 @@ fun UpdateAndExtractTabContent(
                     }
                 }
 
-                OutlinedTextField(
-                    value = payloadUrlInput,
-                    onValueChange = { payloadUrlInput = it },
-                    label = {
-                        Text(
-                            if (isVi) "Đường dẫn URL gói OTA (.zip)" else "Direct OTA ZIP URL",
-                            fontSize = 12.sp
-                        )
-                    },
-                    placeholder = { Text("https://gauss-componentotacostmanual...", fontSize = 12.sp) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Link,
-                            contentDescription = null,
-                            tint = colors.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        if (payloadUrlInput.isNotBlank()) {
-                            IconButton(onClick = { payloadUrlInput = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                            }
-                        } else {
-                            IconButton(onClick = {
-                                val clip = onPasteFromClipboard()
-                                if (clip.isNotBlank()) payloadUrlInput = clip
-                            }) {
-                                Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
-                            }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppTextField(
+                        value = payloadUrlInput,
+                        onValueChange = { payloadUrlInput = it },
+                        label = if (isVi) "Đường dẫn URL gói OTA (.zip)" else "Direct OTA ZIP URL",
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (payloadUrlInput.isNotBlank()) {
+                        IconButton(onClick = { payloadUrlInput = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    } else {
+                        IconButton(onClick = {
+                            val clip = onPasteFromClipboard()
+                            if (clip.isNotBlank()) payloadUrlInput = clip
+                        }) {
+                            Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
 
                 if (payloadUrlInput.trim().startsWith("http://", ignoreCase = true)) {
                     Text(

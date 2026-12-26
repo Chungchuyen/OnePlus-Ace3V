@@ -56,7 +56,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -1517,17 +1516,14 @@ private fun ManualLyricsSearchBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
+                AppTextField(
                     value = query,
                     onValueChange = {
                         query = it
                         userEdited = true
                     },
-                    placeholder = {
-                        Text("Tên bài hát, ca sĩ...", fontSize = 13.sp)
-                    },
+                    label = "Tên bài hát, ca sĩ...",
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.weight(1f)
                 )
                 AppButton(

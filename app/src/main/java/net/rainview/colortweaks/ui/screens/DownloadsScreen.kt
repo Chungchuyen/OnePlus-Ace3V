@@ -55,8 +55,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import io.github.suqi8.coui.kmp.basic.Switch as CouiSwitch
 import androidx.compose.material3.Text as MaterialText
 import androidx.compose.material3.TextButton
@@ -2586,22 +2584,12 @@ private fun InputDialog(
         },
         text = {
             Column {
-                OutlinedTextField(
+                com.quicktoolbox.kt.guard.ui.components.AppTextField(
                     value = value,
                     onValueChange = onValueChange,
-                    label = { MaterialText(label) },
+                    label = label,
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
-                    maxLines = 4,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = colors.labelPrimary,
-                        unfocusedTextColor = colors.labelPrimary,
-                        focusedBorderColor = colors.primary,
-                        unfocusedBorderColor = colors.labelSecondary,
-                        focusedLabelColor = colors.primary,
-                        unfocusedLabelColor = colors.labelSecondary,
-                        cursorColor = colors.primary,
-                    ),
                 )
                 if (extra != null) {
                     Spacer(Modifier.height(14.dp))
@@ -2670,21 +2658,12 @@ private fun LinkAppDialog(
         },
         text = {
             Column {
-                OutlinedTextField(
+                com.quicktoolbox.kt.guard.ui.components.AppTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { MaterialText(stringResource(R.string.ct_dl_search_app)) },
+                    label = stringResource(R.string.ct_dl_search_app),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = colors.labelPrimary,
-                        unfocusedTextColor = colors.labelPrimary,
-                        focusedBorderColor = colors.primary,
-                        unfocusedBorderColor = colors.labelSecondary,
-                        focusedLabelColor = colors.primary,
-                        unfocusedLabelColor = colors.labelSecondary,
-                        cursorColor = colors.primary,
-                    ),
                 )
                 Spacer(Modifier.height(10.dp))
                 if (loading) {

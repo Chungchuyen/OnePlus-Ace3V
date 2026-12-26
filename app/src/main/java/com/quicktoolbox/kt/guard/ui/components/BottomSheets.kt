@@ -59,7 +59,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -850,12 +849,11 @@ fun PartitionPickerBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
+                AppTextField(
                     value = customInput,
                     onValueChange = { customInput = it },
-                    placeholder = { Text(strings.customPartitionPlaceholder, fontSize = 14.sp) },
+                    label = strings.customPartitionPlaceholder,
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.weight(1f)
                 )
                 com.quicktoolbox.kt.guard.ui.components.AppButton(
