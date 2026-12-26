@@ -7,6 +7,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +53,7 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         mutableStateOf(prefs.getString(Common.KEY_MODE, Common.VALUE_MODE_BLACKLIST)
             ?: Common.VALUE_MODE_BLACKLIST)
     }
-    var companionState by remember { mutableStateOf("Chưa kiểm tra") }
+    var companionState by remember { mutableStateOf("Đang kiểm tra…") }
     var confirmApply by remember { mutableStateOf<List<String>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var refreshTick by remember { mutableStateOf(0) }
@@ -103,6 +104,11 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
+    // Tự kiểm tra companion ngay khi mở trang để hàng Companion hiện
+    // trạng thái thật (đang chờ khởi động lại/đã cài/hoạt động), không
+    // đứng "Chưa kiểm tra" khi trạng thái đã biết (Nguyễn báo v1.4.5).
+    LaunchedEffect(Unit) { checkCompanion() }
+
     CouiPage(
         title = "Chặn quảng cáo trong app",
         modifier = modifier,
@@ -122,7 +128,6 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 )
                 ArrowPreference(
                     title = if (busy) "Đang xử lý…" else "Kiểm tra companion",
-                    summary = "Kiểm tra module root đã cài và đang hoạt động chưa",
                     onClick = { if (!busy) checkCompanion() },
                 )
                 ArrowPreference(
@@ -186,7 +191,6 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 )
                 ArrowPreference(
                     title = "Áp dụng ngay",
-                    summary = "Buộc dừng app đã chọn để áp dụng cấu hình mới",
                     onClick = {
                         val targets = apps.map { it.pkg }.filter { pkg ->
                             when (mode) {

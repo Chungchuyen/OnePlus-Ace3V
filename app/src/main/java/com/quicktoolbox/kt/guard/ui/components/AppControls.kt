@@ -230,22 +230,22 @@ fun splitGuideSummary(summary: String?): Pair<String?, String?> {
     if (dot > 0) {
         val first = text.substring(0, dot + 1)
         val rest = text.substring(dot + 2)
-        if (rest.length >= 40 &&
+        if (rest.length >= 25 &&
             (statusSignal.containsMatchIn(first) || valueSignal.containsMatchIn(first))
         ) {
             return first to text
         }
     }
-    // Hướng dẫn ngắn/trung bình hiện như cũ, không icon i thừa; chỉ
-    // hướng dẫn dài nhiều câu, không dấu hiệu trạng thái/giá trị ở đầu,
-    // mới ẩn sau i.
-    if (text.length < 110) return text to null
+    // Hướng dẫn thuần dài từ ~2 dòng trở lên ẩn sau i chọn lọc (v1.4.6:
+    // ngưỡng cũ 110 ký tự làm phụ đề hướng dẫn 2 dòng hiện hết, phình
+    // hàng — Nguyễn báo ở Chặn quảng cáo). Phụ đề ngắn tự rõ hiện như
+    // cũ, không icon i thừa. Có dấu hiệu trạng thái/giá trị ở đầu thì
+    // luôn hiện, không bao giờ ẩn trạng thái.
     val head = text.take(90)
     if (statusSignal.containsMatchIn(head) || valueSignal.containsMatchIn(head)) {
         return text to null
     }
-    val sentences = text.count { it == '.' || it == '\n' }
-    return if (sentences >= 2) null to text else text to null
+    return if (text.length >= 65) null to text else text to null
 }
 
 /**
@@ -614,31 +614,68 @@ fun GuideOverlayDropdownPreference(
     onSelectedIndexChange: ((Int) -> Unit)? = null,
 ) {
     val (visible, guide) = splitGuideSummary(summary)
-    io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference(
-        items = items,
-        selectedIndex = selectedIndex,
-        title = title,
-        modifier = modifier,
-        summary = visible,
-        // Dropdown không có endActions (giá trị + mũi tên ở cuối hàng).
-        // Icon i KHÔNG đứng đầu mục (Nguyễn chốt 2026-12-26): đặt ở cuối
-        // hàng phụ phía phải, sau tên mục như các hàng khác.
-        startAction = startAction,
-        bottomAction = if (guide == null && bottomAction == null) null else {
-            {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.weight(1f)) { bottomAction?.invoke() }
-                    if (guide != null) InfoIconButton(title = title, guide = guide)
+    // Hàng chọn tự dựng một hàng duy nhất (v1.4.6, Nguyễn báo ảnh Chặn
+    // quảng cáo): component dropdown gốc không có endActions nên bản cũ
+    // nhét icon i vào bottomAction, i rơi xuống hàng riêng và để khoảng
+    // trống lớn giữa hai mục. Nay tên mục bên trái, icon i (nếu có
+    // hướng dẫn thật) + giá trị đang chọn + mũi chọn cùng hàng bên
+    // phải; ấn hàng ra menu con thả xuống tại chỗ có dấu tích.
+    val colors = AquamorphicTheme.colors
+    var expanded by remember { mutableStateOf(false) }
+    val anchor = io.github.suqi8.coui.kmp.basic.rememberPreciseClickState()
+    Box(modifier.preciseClickAnchor(anchor)) {
+        io.github.suqi8.coui.kmp.basic.BasicComponent(
+            title = title,
+            summary = visible,
+            startAction = startAction,
+            endActions = {
+                if (guide != null) {
+                    InfoIconButton(title = title, guide = guide)
                 }
-            }
-        },
-        insideMargin = insideMargin,
-        enabled = enabled,
-        onSelectedIndexChange = onSelectedIndexChange,
-    )
+                Text(
+                    items.getOrNull(selectedIndex).orEmpty(),
+                    fontSize = 14.sp,
+                    color = if (enabled) colors.textSecondary
+                    else colors.textSecondary.copy(alpha = 0.5f),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    "▾",
+                    fontSize = 14.sp,
+                    color = if (enabled) colors.textSecondary
+                    else colors.textSecondary.copy(alpha = 0.5f),
+                )
+            },
+            bottomAction = bottomAction,
+            insideMargin = insideMargin,
+            onClick = if (enabled) ({ expanded = true }) else null,
+            enabled = enabled,
+        )
+        io.github.suqi8.coui.kmp.popup.OverlayDropdownPopup(
+            show = expanded,
+            entry = io.github.suqi8.coui.kmp.basic.DropdownEntry(
+                items.mapIndexed { index, item ->
+                    io.github.suqi8.coui.kmp.basic.DropdownItem(
+                        text = item,
+                        selected = index == selectedIndex,
+                        onClick = {
+                            expanded = false
+                            if (index != selectedIndex) {
+                                onSelectedIndexChange?.invoke(index)
+                            }
+                        },
+                    )
+                }
+            ),
+            preciseClickState = anchor,
+            maxHeight = null,
+            dropdownColors =
+                io.github.suqi8.coui.kmp.basic.DropdownDefaults.dropdownColors(),
+            renderInRootScaffold = true,
+            onDismiss = { expanded = false },
+            onDismissFinished = {},
+        )
+    }
 }
 
 /**
