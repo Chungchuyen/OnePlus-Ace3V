@@ -391,7 +391,7 @@ class VolumePanelModule : XposedModule() {
         ctx: android.content.Context,
         val kind: Int, // 0 chuông, 1 rung, 2 im lặng, 3 không làm phiền
     ) : View(ctx) {
-        var selected: Boolean = false
+        var chosen: Boolean = false
             set(v) { field = v; invalidate() }
         private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
         private val fg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -411,9 +411,9 @@ class VolumePanelModule : XposedModule() {
             val cx = width / 2f
             val cy = height / 2f
             val r = minOf(width, height) / 2f
-            bg.color = if (selected) Color.WHITE else 0xCC2C2C2E.toInt()
+            bg.color = if (chosen) Color.WHITE else 0xCC2C2C2E.toInt()
             canvas.drawCircle(cx, cy, r, bg)
-            val ink = if (selected) 0xFF1C1C1E.toInt() else Color.WHITE
+            val ink = if (chosen) 0xFF1C1C1E.toInt() else Color.WHITE
             fg.color = ink
             fg.strokeWidth = 2f * d
             fill.color = ink
@@ -492,9 +492,9 @@ class VolumePanelModule : XposedModule() {
                 }
             }
             fun refresh() {
-                buttons[0].selected = audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
-                buttons[1].selected = audio.ringerMode == AudioManager.RINGER_MODE_VIBRATE
-                buttons[2].selected = audio.ringerMode == AudioManager.RINGER_MODE_SILENT
+                buttons[0].chosen = audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
+                buttons[1].chosen = audio.ringerMode == AudioManager.RINGER_MODE_VIBRATE
+                buttons[2].chosen = audio.ringerMode == AudioManager.RINGER_MODE_SILENT
             }
             buttons[0].setOnClickListener {
                 runCatching { audio.ringerMode = AudioManager.RINGER_MODE_NORMAL }
@@ -522,7 +522,7 @@ class VolumePanelModule : XposedModule() {
             // Đồng bộ trạng thái chọn thật mỗi lần bảng hiện.
             for (i in 0 until container.childCount) {
                 val btn = container.getChildAt(i) as? IconBtn ?: continue
-                btn.selected = when (btn.kind) {
+                btn.chosen = when (btn.kind) {
                     0 -> audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
                     1 -> audio.ringerMode == AudioManager.RINGER_MODE_VIBRATE
                     2 -> audio.ringerMode == AudioManager.RINGER_MODE_SILENT
