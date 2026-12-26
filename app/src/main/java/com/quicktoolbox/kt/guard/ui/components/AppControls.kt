@@ -208,6 +208,21 @@ fun splitGuideSummary(summary: String?): Pair<String?, String?> {
             return if (rest.length <= 24) text to null else head to text
         }
     }
+    // Trạng thái thật giữ hiện, không ẩn, không icon i thừa (Nguyễn chốt
+    // 2026-12-26): có bản cập nhật, đang hoạt động, đã lưu, lần cuối,
+    // số lượng kèm danh từ trạng thái, rỗng/không có file.
+    val statusLike = text.matches(Regex("""Có \d+ .*""")) ||
+        text.contains("bản cập nhật mới") ||
+        text.contains("đang hoạt động", ignoreCase = true) ||
+        text.contains("không hoạt động", ignoreCase = true) ||
+        text.startsWith("Đã lưu") || text.startsWith("Đã sao lưu") ||
+        text.startsWith("Lần cuối") || text.startsWith("Hiện tại") ||
+        text.startsWith("Trạng thái") ||
+        text.startsWith("Chưa có file") || text.startsWith("Không có file") ||
+        text.startsWith("Chưa có bản ghi") || text.startsWith("Không có bản ghi") ||
+        text.matches(Regex("""\d+ (module|gói|mục|file|bản ghi|ứng dụng|app).*""")) ||
+        text.contains("LSPosed") && text.length <= 60
+    if (statusLike && text.length <= 90) return text to null
     // Cảnh báo thiếu điều kiện phải thấy ngay, không giấu sau icon.
     val warningHeads = listOf(
         "Chưa có", "Chưa được", "Không khả dụng", "Thiếu", "Không tìm thấy",

@@ -274,6 +274,9 @@ class MainActivity : ComponentActivity() {
             // nối với activity làm BackHandler trang con không nhận cử chỉ hệ thống.
             run {
                 COUITheme(controller = controller) {
+                  com.quicktoolbox.kt.guard.ui.theme.SharedCouiThemeBridge(
+                      amoledDark = uiSettings.isAmoled
+                  ) {
                     val view = LocalView.current
                     val isLightTheme = COUITheme.colorScheme.background.luminance() > 0.5f
                     if (!view.isInEditMode) {
@@ -407,6 +410,7 @@ class MainActivity : ComponentActivity() {
                         }
                         }
                     }
+                  }
                 }
             }
         }

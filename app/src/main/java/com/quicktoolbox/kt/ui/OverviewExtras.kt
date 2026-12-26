@@ -39,8 +39,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import com.quicktoolbox.kt.guard.ui.components.AppChoiceChip
 import com.quicktoolbox.kt.guard.ui.components.AppSwitch
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Phone
+import com.quicktoolbox.kt.guard.ui.icons.rounded.Smartphone
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -975,8 +974,10 @@ private fun ovDeviceName(info: Map<String, String>): String {
 private fun OvDeviceHero(info: Map<String, String>, infoLoaded: Boolean) {
     val colors = AquamorphicTheme.colors
     // v1.4.3 (Nguyễn chốt): bỏ lớp nền phủ màu nổi bật xanh, nền xám
-    // trung tính như các thẻ khác; icon điện thoại COUIIcons.Phone của
-    // thư viện COUI icons (đã kiểm chứng tồn tại ở COUI 2.3.0).
+    // trung tính như các thẻ khác. v1.4.4: icon điện thoại di động
+    // (smartphone, chép material-icons Apache-2.0 vào guard/ui/icons vì
+    // COUI icons 2.3.0 chỉ có Phone ống nghe), dòng mã bản dựng căn
+    // thẳng lề hai dòng trên, không viên nền thụt lề.
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(colors.cardRadius),
@@ -994,7 +995,7 @@ private fun OvDeviceHero(info: Map<String, String>, infoLoaded: Boolean) {
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    COUIIcons.Phone, null, tint = colors.textPrimary,
+                    Icons.Rounded.Smartphone, null, tint = colors.textPrimary,
                     modifier = Modifier.size(26.dp)
                 )
             }
@@ -1013,19 +1014,13 @@ private fun OvDeviceHero(info: Map<String, String>, infoLoaded: Boolean) {
                     fontSize = 13.sp, color = colors.textSecondary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(6.dp))
-                Box(
-                    Modifier.clip(RoundedCornerShape(99.dp))
-                        .background(colors.secondarySurface)
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        if (infoLoaded) info["build"]?.takeIf { it.isNotEmpty() } ?: "—" else "—",
-                        fontSize = 11.sp, fontFamily = FontFamily.Monospace,
-                        color = colors.textPrimary,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (infoLoaded) info["build"]?.takeIf { it.isNotEmpty() } ?: "—" else "—",
+                    fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                    color = colors.textSecondary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

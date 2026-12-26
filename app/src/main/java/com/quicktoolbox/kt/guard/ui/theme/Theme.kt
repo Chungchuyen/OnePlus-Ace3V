@@ -440,6 +440,49 @@ private fun GuardMaterialTheme(
  * Nhánh COUI bọc COUITheme ngoài cùng rồi suy Aquamorphic/Material từ
  * token đang áp; nhánh M3 không có COUITheme và giữ nguyên bảng màu cũ.
  */
+/**
+ * Cầu theme cho module tự bọc COUITheme riêng (ColorTweaks, Coogle):
+ * suy AquamorphicColors + MaterialTheme từ token COUI đang áp, để ruột
+ * dùng chung (sheet hướng dẫn icon i, AppButton, AppSearchField) nhận
+ * đúng sáng/tối/Kiểu tối/AMOLED như app chính. Thiếu cầu này,
+ * LocalAquamorphicColors rơi về mặc định sáng M3 nên sheet trắng, nút
+ * Đóng tím lệch theme tối (lỗi ColorTweaks v1.4.3). Gọi BÊN TRONG
+ * COUITheme của module.
+ */
+@Composable
+fun SharedCouiThemeBridge(
+    amoledDark: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val scheme = COUITheme.colorScheme
+    val aquaColors = remember(scheme, amoledDark) { aquaFromCoui(scheme, amoledDark) }
+    GuardMaterialTheme(
+        aquaColors = aquaColors,
+        darkTheme = scheme.isDark,
+        typography = couiTypography(),
+        content = content
+    )
+}
+
+/**
+ * Cầu theme cho nhánh Material 3 của module tự bọc theme riêng (Coogle):
+ * chỉ cấp AquamorphicColors đúng sáng/tối/AMOLED cho ruột dùng chung,
+ * không đè MaterialTheme/MaterialExpressiveTheme của module.
+ */
+@Composable
+fun ProvideAquamorphicM3(
+    darkTheme: Boolean,
+    amoledDark: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val aquaColors = remember(darkTheme, amoledDark) {
+        buildColors(darkTheme, amoledDark, "m3")
+    }
+    CompositionLocalProvider(LocalAquamorphicColors provides aquaColors) {
+        content()
+    }
+}
+
 @Composable
 fun OneplusGuardTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),

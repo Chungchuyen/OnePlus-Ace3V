@@ -91,7 +91,12 @@ fun CoogleTheme(
                     )
                 }
             }
-            COUITheme(controller, content = content)
+            COUITheme(controller) {
+                com.quicktoolbox.kt.guard.ui.theme.SharedCouiThemeBridge(
+                    amoledDark = amoled,
+                    content = content
+                )
+            }
         } else {
             val base = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             MaterialExpressiveTheme(
@@ -100,8 +105,13 @@ fun CoogleTheme(
                     surface = if (amoled) Color.Black else base.surface,
                 ),
                 motionScheme = MotionScheme.expressive(),
-                content = content
-            )
+            ) {
+                com.quicktoolbox.kt.guard.ui.theme.ProvideAquamorphicM3(
+                    darkTheme = dark,
+                    amoledDark = amoled,
+                    content = content
+                )
+            }
         }
     }
 }
