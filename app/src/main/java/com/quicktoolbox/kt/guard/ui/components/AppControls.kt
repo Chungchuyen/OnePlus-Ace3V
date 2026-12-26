@@ -230,22 +230,22 @@ fun splitGuideSummary(summary: String?): Pair<String?, String?> {
     if (dot > 0) {
         val first = text.substring(0, dot + 1)
         val rest = text.substring(dot + 2)
-        if (rest.length >= 25 &&
+        if (rest.length >= 40 &&
             (statusSignal.containsMatchIn(first) || valueSignal.containsMatchIn(first))
         ) {
             return first to text
         }
     }
-    // Hướng dẫn thuần dài từ ~2 dòng trở lên ẩn sau i chọn lọc (v1.4.6:
-    // ngưỡng cũ 110 ký tự làm phụ đề hướng dẫn 2 dòng hiện hết, phình
-    // hàng — Nguyễn báo ở Chặn quảng cáo). Phụ đề ngắn tự rõ hiện như
-    // cũ, không icon i thừa. Có dấu hiệu trạng thái/giá trị ở đầu thì
-    // luôn hiện, không bao giờ ẩn trạng thái.
+    // Hướng dẫn ngắn/trung bình hiện như cũ, không icon i thừa; chỉ
+    // hướng dẫn dài nhiều câu, không dấu hiệu trạng thái/giá trị ở đầu,
+    // mới ẩn sau i.
+    if (text.length < 110) return text to null
     val head = text.take(90)
     if (statusSignal.containsMatchIn(head) || valueSignal.containsMatchIn(head)) {
         return text to null
     }
-    return if (text.length >= 65) null to text else text to null
+    val sentences = text.count { it == '.' || it == '\n' }
+    return if (sentences >= 2) null to text else text to null
 }
 
 /**

@@ -110,6 +110,7 @@ fun AppSearchCard(
         Card(modifier = Modifier.padding(top = 12.dp)) {
             SwitchPreference(
                 title = "Hiện ứng dụng hệ thống",
+                summary = "Hiện cả app hệ thống trong danh sách chọn",
                 checked = showSystem,
                 onCheckedChange = onShowSystemChange,
             )
