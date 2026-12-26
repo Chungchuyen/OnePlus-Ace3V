@@ -83,3 +83,22 @@ fun OverlayDropdownPreference(
     items, selectedIndex, title, modifier, summary, startAction,
     bottomAction, insideMargin, enabled, onSelectedIndexChange,
 )
+
+/** Overload nội dung tuỳ biến (trailing lambda) của BasicComponent gốc. */
+@Composable
+fun BasicComponent(
+    modifier: Modifier = Modifier,
+    startAction: @Composable (() -> Unit)? = null,
+    endActions: @Composable (RowScope.() -> Unit)? = null,
+    bottomAction: (@Composable () -> Unit)? = null,
+    insideMargin: PaddingValues = BasicComponentDefaults.InsideMargin,
+    cardListPosition: CardListPosition = LocalCardListPosition.current,
+    onClick: (() -> Unit)? = null,
+    role: Role? = null,
+    holdDownState: Boolean = false,
+    enabled: Boolean = true,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) = GuideBasicComponent(
+    modifier, startAction, endActions, bottomAction, insideMargin,
+    cardListPosition, onClick, role, holdDownState, enabled, content,
+)

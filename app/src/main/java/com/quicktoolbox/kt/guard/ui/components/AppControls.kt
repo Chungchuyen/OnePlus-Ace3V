@@ -469,6 +469,42 @@ fun GuideBasicComponent(
     )
 }
 
+/**
+ * Bản BasicComponent nội dung tuỳ biến (trailing lambda) của thư viện:
+ * không có title/summary nên không có phụ đề để ẩn; giữ nguyên hành vi,
+ * chỉ bổ sung cho wrapper đủ cả hai overload gốc (build #50 đỏ vì thiếu).
+ */
+@Composable
+fun GuideBasicComponent(
+    modifier: Modifier = Modifier,
+    startAction: @Composable (() -> Unit)? = null,
+    endActions: @Composable (androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
+    bottomAction: (@Composable () -> Unit)? = null,
+    insideMargin: androidx.compose.foundation.layout.PaddingValues =
+        io.github.suqi8.coui.kmp.basic.BasicComponentDefaults.InsideMargin,
+    cardListPosition: io.github.suqi8.coui.kmp.basic.CardListPosition =
+        io.github.suqi8.coui.kmp.basic.LocalCardListPosition.current,
+    onClick: (() -> Unit)? = null,
+    role: Role? = null,
+    holdDownState: Boolean = false,
+    enabled: Boolean = true,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    io.github.suqi8.coui.kmp.basic.BasicComponent(
+        modifier = modifier,
+        startAction = startAction,
+        endActions = endActions,
+        bottomAction = bottomAction,
+        insideMargin = insideMargin,
+        cardListPosition = cardListPosition,
+        onClick = onClick,
+        role = role,
+        holdDownState = holdDownState,
+        enabled = enabled,
+        content = content,
+    )
+}
+
 @Composable
 fun GuideOverlayDropdownPreference(
     items: List<String>,

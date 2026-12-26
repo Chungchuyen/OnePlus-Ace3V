@@ -1654,13 +1654,13 @@ fun SettingsScreen(
                     enabled = !healthBusy,
                 )
                 com.quicktoolbox.kt.guard.ui.components.AppButton(
-                    label = if (cb == null) "Dọn cache lời" else {
+                    label = cacheBytes?.let { cb ->
                             val mb = cb / 1048576.0
                             val size = if (mb >= 0.1) {
                                 String.format(Locale.US, "%.1f MB", mb)
                             } else "${(cb / 1024.0).roundToInt()} KB"
                             "Dọn cache lời ($size)"
-                        },
+                        } ?: "Dọn cache lời",
                     onClick = {
                         scope.launch {
                             withContext(Dispatchers.IO) { AppHealth.clearLyricCache(ctx) }
