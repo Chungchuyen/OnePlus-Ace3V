@@ -1,0 +1,163 @@
+Starting a Gradle Daemon (subsequent builds will be faster)
+Calculating task graph as configuration cache cannot be reused because file 'app/build.gradle.kts' has changed.
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:protobufDummy UP-TO-DATE
+> Task :videoengine:preBuild UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:generateReleaseBuildConfig
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:extractProto
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:extractReleaseProto
+> Task :app:generateReleaseResources FROM-CACHE
+> Task :app:packageReleaseResources FROM-CACHE
+> Task :app:javaPreCompileRelease FROM-CACHE
+> Task :app:processReleaseNavigationResources FROM-CACHE
+> Task :app:mergeReleaseArtProfile
+> Task :app:parseReleaseLocalResources FROM-CACHE
+> Task :app:generateReleaseRFile FROM-CACHE
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:compileReleaseNavigationResources FROM-CACHE
+> Task :app:checkReleaseAarMetadata
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease FROM-CACHE
+> Task :app:extractIncludeReleaseProto
+> Task :app:generateReleaseProto FROM-CACHE
+> Task :app:mergeReleaseResources FROM-CACHE
+> Task :app:extractProguardFiles
+> Task :app:mergeReleaseStartupProfile
+> Task :app:processReleaseMainManifest
+> Task :app:mergeReleaseAssets
+> Task :app:compressReleaseAssets
+> Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:collectReleaseDependencies
+> Task :app:sdkReleaseDependencyData
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :videoengine:preReleaseBuild UP-TO-DATE
+> Task :videoengine:mergeReleaseJniLibFolders
+> Task :app:processReleaseResources
+> Task :videoengine:mergeReleaseNativeLibs
+
+> Task :videoengine:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libffmpeg.so, libffmpeg.zip.so, libffprobe.so, libpython.so, libpython.zip.so, libqjs.so. Run with --info option to learn more.
+
+> Task :videoengine:checkReleaseDuplicateClasses
+> Task :videoengine:extractReleaseNativeSymbolTables FROM-CACHE
+> Task :videoengine:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :videoengine:generateReleaseBuildConfig
+> Task :videoengine:generateReleaseResources FROM-CACHE
+> Task :videoengine:packageReleaseResources FROM-CACHE
+> Task :videoengine:javaPreCompileRelease FROM-CACHE
+> Task :videoengine:processReleaseNavigationResources FROM-CACHE
+> Task :videoengine:mergeReleaseArtProfile
+> Task :videoengine:parseReleaseLocalResources FROM-CACHE
+> Task :videoengine:generateReleaseRFile FROM-CACHE
+> Task :videoengine:checkReleaseAarMetadata
+> Task :videoengine:mapReleaseSourceSetPaths
+> Task :videoengine:compileReleaseNavigationResources FROM-CACHE
+> Task :videoengine:mergeReleaseResources FROM-CACHE
+> Task :videoengine:createReleaseCompatibleScreenManifests
+> Task :videoengine:extractDeepLinksRelease FROM-CACHE
+
+> Task :videoengine:processReleaseMainManifest
+/home/runner/work/OnePlus-Ace3V/OnePlus-Ace3V/videoengine/src/main/AndroidManifest.xml:21:9-41 Warning:
+	android:extractNativeLibs should not be specified in this source AndroidManifest.xml file. See https://d.android.com/guide/topics/manifest/application-element#extractNativeLibs for more information.
+The AGP Upgrade Assistant can remove the attribute from the AndroidManifest.xml file and update the build file accordingly. See https://d.android.com/studio/build/agp-upgrade-assistant for more information.
+
+> Task :videoengine:processReleaseManifest
+> Task :videoengine:processReleaseManifestForPackage
+> Task :videoengine:processReleaseResources
+> Task :videoengine:extractProguardFiles
+> Task :videoengine:mergeReleaseStartupProfile
+> Task :videoengine:generateReleaseAssets UP-TO-DATE
+> Task :videoengine:mergeReleaseAssets
+> Task :videoengine:compressReleaseAssets FROM-CACHE
+> Task :videoengine:extractReleaseVersionControlInfo
+> Task :videoengine:collectReleaseDependencies
+> Task :videoengine:sdkReleaseDependencyData
+> Task :videoengine:validateSigningRelease
+> Task :videoengine:writeReleaseAppMetadata
+> Task :videoengine:writeReleaseSigningConfigVersions
+> Task :app:configureCMakeRelWithDebInfo[arm64-v8a]
+
+> Task :videoengine:compileReleaseKotlin
+w: file:///home/runner/work/OnePlus-Ace3V/OnePlus-Ace3V/videoengine/src/main/java/com/quicktoolbox/kt/videoengine/VideoEngineService.kt:222:88 Unnecessary non-null assertion (!!) on a non-null receiver of type 'VideoEngineService.TerminalResult'.
+w: file:///home/runner/work/OnePlus-Ace3V/OnePlus-Ace3V/videoengine/src/main/java/com/quicktoolbox/kt/videoengine/VideoEngineService.kt:223:62 Unnecessary non-null assertion (!!) on a non-null receiver of type 'VideoEngineService.DownloadTask'.
+
+> Task :videoengine:processReleaseJavaRes
+> Task :videoengine:mergeReleaseJavaResource
+> Task :videoengine:compileReleaseJavaWithJavac
+> Task :videoengine:mergeReleaseGeneratedProguardFiles
+> Task :videoengine:expandReleaseArtProfileWildcards
+> Task :videoengine:generateReleaseLintVitalReportModel
+> Task :app:compileReleaseKotlin
+
+> Task :app:buildCMakeRelWithDebInfo[arm64-v8a]
+C/C++: ninja: Entering directory `/home/runner/work/OnePlus-Ace3V/OnePlus-Ace3V/app/.cxx/RelWithDebInfo/2d342t1b/arm64-v8a'
+C/C++: In file included from /home/runner/work/OnePlus-Ace3V/OnePlus-Ace3V/app/.cxx/RelWithDebInfo/2d342t1b/arm64-v8a/_deps/lsplant_upstream-src/lsplant/src/main/jni/include/utils/hook_helper.ixx:3:
+C/C++: /home/runner/work/OnePlus-Ace3V/OnePlus-Ace3V/app/.cxx/RelWithDebInfo/2d342t1b/arm64-v8a/_deps/lsplant_upstream-src/lsplant/src/main/jni/include/utils/hook_helper.hpp:319:16: warning: string literal operator templates are a GNU extension [-Wgnu-string-literal-operator-template]
+C/C++:   319 | consteval auto operator""_sym() {
+C/C++:       |                ^
+C/C++: 1 warning generated.
+C/C++: /home/runner/work/OnePlus-Ace3V/OnePlus-Ace3V/zygisk-backend/src/lsplant_runtime.cpp:241:46: warning: unused parameter 'where' [-Wunused-parameter]
+C/C++:   241 | void clearException(JNIEnv *env, const char *where) {
+C/C++:       |                                              ^
+C/C++: /home/runner/work/OnePlus-Ace3V/OnePlus-Ace3V/zygisk-backend/src/lsplant_runtime.cpp:700:21: warning: unused parameter 'displaySignature' [-Wunused-parameter]
+C/C++:   700 |         const char *displaySignature) {
+C/C++:       |                     ^
+C/C++: /home/runner/work/OnePlus-Ace3V/OnePlus-Ace3V/zygisk-backend/src/lsplant_runtime.cpp:23:16: warning: unused variable 'kTag' [-Wunused-const-variable]
+C/C++:    23 | constexpr char kTag[] = "ReMinMinGuard-LSPlant";
+C/C++:       |                ^~~~
+C/C++: 3 warnings generated.
+
+> Task :videoengine:minifyReleaseWithR8
+> Task :videoengine:lintVitalAnalyzeRelease
+
+> Task :app:buildCMakeRelWithDebInfo[arm64-v8a]
+C/C++: /home/runner/work/OnePlus-Ace3V/OnePlus-Ace3V/app/.cxx/RelWithDebInfo/2d342t1b/arm64-v8a/_deps/lsplant_upstream-src/lsplant/src/main/jni/lsplant.cc:59:23: warning: string literal operator templates are a GNU extension [-Wgnu-string-literal-operator-template]
+C/C++:    59 | inline consteval auto operator""_uarr() {
+C/C++:       |                       ^
+C/C++: 1 warning generated.
+
+> Task :app:mergeReleaseNativeLibs
+> Task :app:stripReleaseDebugSymbols
+> Task :app:extractReleaseNativeSymbolTables FROM-CACHE
+> Task :app:mergeReleaseNativeDebugMetadata
+> Task :videoengine:lintVitalReportRelease
+> Task :videoengine:lintVitalRelease
+> Task :videoengine:compileReleaseArtProfile
+> Task :videoengine:convertShrunkResourcesToBinaryRelease
+> Task :videoengine:optimizeReleaseResources
+> Task :videoengine:packageRelease
+> Task :videoengine:assembleRelease
+> Task :videoengine:createReleaseApkListingFileRedirect
+
+> Task :app:compileReleaseKotlin FAILED
+e: file:///home/runner/work/OnePlus-Ace3V/OnePlus-Ace3V/app/src/main/java/com/quicktoolbox/kt/volume/VolumePanelModule.kt:395:13 Accidental override: The following declarations have the same JVM signature (setSelected(Z)V):
+    fun `<set-selected>`(v: Boolean): Unit defined in com.quicktoolbox.kt.volume.VolumePanelModule.IconBtn
+    fun setSelected(p0: Boolean): Unit defined in com.quicktoolbox.kt.volume.VolumePanelModule.IconBtn
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798287853477.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/OnePlus-Ace3V/OnePlus-Ace3V/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileReleaseKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.btapi.BuildToolsApiCompilationWork
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 2m 32s
+90 actionable tasks: 68 executed, 22 from cache
+Configuration cache entry stored.
