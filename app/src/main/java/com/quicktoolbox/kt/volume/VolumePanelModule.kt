@@ -17,10 +17,11 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.Window
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.PackageLoadedParam
+import io.github.zopulus.coogle.FeatureConfig
+import io.github.zopulus.coogle.FeaturePolicy
 import java.util.WeakHashMap
 
 /**
@@ -244,11 +245,37 @@ class VolumePanelModule : XposedModule() {
         // tuyệt đối không làm mất thanh âm lượng/nút phụ đề.
         if (panel.width > screenW * 45 / 100) return
         val cfg = config()
+        // Nút Phụ đề trực tiếp là của hệ thống/Coogle, module này không
+        // được làm nó biến mất (v1.4.7/v1.4.8 Nguyễn báo mất nút phụ đề
+        // cả thu gọn lẫn mở rộng). Bảo vệ nó trước và sau mọi thay đổi.
+        ensureCaptionVisible(root)
         if (!cfg.enabled) {
             restore(panel)
             restore(seek)
             restoreTexts(panel)
             removeQuickButtons(root)
+            ensureCaptionVisible(root)
+            return
+        }
+        val landscape0 = root.resources.configuration.orientation ==
+            Configuration.ORIENTATION_LANDSCAPE
+        val len0 = if (landscape0) cfg.lenLandscape else cfg.lenPortrait
+        // Cấu hình mặc định (phải/giữa/100%/bo gốc/không ẩn tên) thì
+        // KHÔNG động vào panel/thanh trượt chút nào: mọi lần relayout,
+        // đổi gravity/margin/clip đều có thể làm nút phụ đề (view anh em
+        // hoặc con tràn ngoài panel) bị cắt/mất. Chỉ thêm nút chuyển
+        // chế độ và bảo vệ nút phụ đề.
+        if (cfg.side == 1 && cfg.vertical == 50 && len0 == 100 &&
+            cfg.corner == 0 && !cfg.hideName
+        ) {
+            restore(panel)
+            restore(seek)
+            restoreTexts(panel)
+            runCatching {
+                if (cfg.quickButtons) showQuickButtons(root, panel, cfg)
+                else removeQuickButtons(root)
+            }
+            ensureCaptionVisible(root)
             return
         }
         val panelOrig = origOf(panel)
@@ -300,9 +327,23 @@ class VolumePanelModule : XposedModule() {
                 (cfg.vertical - 50) / 50f * maxShift
         }
 
-        // Bo góc: 0 = giữ gốc.
+        // Không cắt con tràn ngoài panel: nút phụ đề có thể nằm dưới
+        // thanh trượt, tràn khỏi khung panel hẹp; clipChildren/clipToOutline
+        // mặc định của ViewGroup cắt mất nó khi panel bị relayout.
         runCatching {
-            if (cfg.corner > 0) {
+            var anc: View? = panel
+            while (anc != null && anc !== root) {
+                (anc as? ViewGroup)?.clipChildren = false
+                (anc as? ViewGroup)?.clipToPadding = false
+                anc = anc.parent as? View
+            }
+        }
+
+        // Bo góc: 0 = giữ gốc. Nút phụ đề nằm trong panel thì không
+        // clipToOutline, kẻo outline bo góc cắt mất nút.
+        runCatching {
+            val captionInPanel = findCaptionButton(panel) != null
+            if (cfg.corner > 0 && !captionInPanel) {
                 val radius = dp(panel, cfg.corner).toFloat()
                 panel.outlineProvider = object : ViewOutlineProvider() {
                     override fun getOutline(view: View, outline: Outline) {
@@ -336,12 +377,16 @@ class VolumePanelModule : XposedModule() {
                 val onScreen = seek.visibility == View.VISIBLE &&
                     loc[0] + seek.width > 0 && loc[0] < screenW &&
                     loc[1] + seek.height > 0 && loc[1] < screenH
-                if (!onScreen) {
+                val caption = findCaptionButton(root)
+                val captionLost = caption != null && liveCaptionOn() &&
+                    caption.visibility != View.VISIBLE
+                if (!onScreen || captionLost) {
                     restore(panel)
                     restore(seek)
                     restoreTexts(panel)
                     removeQuickButtons(root)
                 }
+                ensureCaptionVisible(root)
             }
         }
     }
@@ -354,17 +399,31 @@ class VolumePanelModule : XposedModule() {
     }
 
     private fun applyHideName(panel: View, hide: Boolean) {
+        // Không ẩn tên thì không động vào chữ nào: bản cũ ghi lại
+        // visibility lúc đầu (có thể đang GONE trong lúc panel dựng/
+        // hoạt ảnh) rồi ép lại mỗi lần áp, làm nhãn/nút biến mất vĩnh
+        // viễn. Chỉ khôi phục đúng những chữ mình đã ẩn.
+        if (!hide) {
+            restoreTexts(panel)
+            return
+        }
         val texts = mutableListOf<TextView>()
         collectTexts(panel, texts)
         for (tv in texts) {
-            synchronized(textOriginals) {
-                if (!textOriginals.containsKey(tv)) textOriginals[tv] = tv.visibility
+            if (tv.visibility != View.VISIBLE) continue
+            // Không ẩn chữ trong view bấm được (nút phụ đề/nút ...).
+            var anc: View? = tv
+            var inClickable = false
+            while (anc != null && anc !== panel) {
+                if (anc.isClickable) { inClickable = true; break }
+                anc = anc.parent as? View
             }
+            if (inClickable) continue
             val text = tv.text?.toString()?.trim().orEmpty()
             val numeric = text.isEmpty() || text.all { it.isDigit() || it == '%' || it == '.' }
             if (numeric) continue
-            tv.visibility = if (hide) View.GONE
-            else synchronized(textOriginals) { textOriginals[tv] } ?: View.VISIBLE
+            synchronized(textOriginals) { textOriginals[tv] = tv.visibility }
+            tv.visibility = View.GONE
         }
     }
 
@@ -372,7 +431,7 @@ class VolumePanelModule : XposedModule() {
         val texts = mutableListOf<TextView>()
         collectTexts(panel, texts)
         for (tv in texts) {
-            val orig = synchronized(textOriginals) { textOriginals[tv] }
+            val orig = synchronized(textOriginals) { textOriginals.remove(tv) }
             if (orig != null) tv.visibility = orig
         }
     }
@@ -384,16 +443,81 @@ class VolumePanelModule : XposedModule() {
     }
 
 
-    /** Nút icon tròn như ô Cài đặt nhanh (Nguyễn chốt v1.4.8): chuông /
-     *  rung / im lặng phía trên nút phụ đề, đang chọn nền trắng icon tối.
-     *  Không có nút Không làm phiền (Nguyễn chốt bỏ v1.4.8). */
-    private class IconBtn(
-        ctx: android.content.Context,
-        val kind: Int, // 0 chuông, 1 rung, 2 im lặng, 3 không làm phiền
-    ) : View(ctx) {
-        var chosen: Boolean = false
+    private fun liveCaptionOn(): Boolean =
+        runCatching { FeatureConfig.enabled(FeaturePolicy.LIVE_CAPTION) }
+            .getOrDefault(false)
+
+    /**
+     * Tìm nút Phụ đề trực tiếp theo nhiều dấu hiệu: mô tả nội dung,
+     * tên id resource, tên lớp chứa caption/odi. Bản cũ chỉ xét mô tả
+     * nên thường không tìm thấy, nút chuyển chế độ rơi vào vị trí dự
+     * phòng và nút phụ đề không được bảo vệ.
+     */
+    private fun findCaptionButton(view: View): View? {
+        val out = mutableListOf<View>()
+        collectCaptionButtons(view, out)
+        // Ưu tiên view đang hiện và bấm được.
+        return out.firstOrNull { it.visibility == View.VISIBLE && it.isClickable }
+            ?: out.firstOrNull { it.visibility == View.VISIBLE }
+            ?: out.firstOrNull()
+    }
+
+    private fun collectCaptionButtons(view: View, out: MutableList<View>) {
+        if (view.tag == QUICK_TAG) return
+        val cd = view.contentDescription?.toString()?.lowercase().orEmpty()
+        val cls = view.javaClass.name.lowercase()
+        val entry = if (view.id != View.NO_ID) {
+            runCatching {
+                view.resources.getResourceEntryName(view.id).lowercase()
+            }.getOrDefault("")
+        } else ""
+        val hit = cd.contains("phụ đề") || cd.contains("caption") ||
+            entry.contains("caption") || entry.contains("odi") ||
+            cls.contains("caption") || cls.contains("odi")
+        if (hit) out += view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                collectCaptionButtons(view.getChildAt(i), out)
+            }
+        }
+    }
+
+    /**
+     * Giữ nút phụ đề hiện khi tính năng Phụ đề trực tiếp đang bật:
+     * chỉ ép chính nút (visibility + alpha), không ép view cha để
+     * tránh hiện nhầm panel mở rộng. Tính năng tắt thì không động.
+     */
+    private fun ensureCaptionVisible(root: View) {
+        if (!liveCaptionOn()) return
+        val caption = findCaptionButton(root) ?: return
+        if (caption.visibility != View.VISIBLE) caption.visibility = View.VISIBLE
+        if (caption.alpha < 1f) caption.alpha = 1f
+    }
+
+    private fun countSeekBars(view: View): Int {
+        var n = if (view.javaClass.name.contains("VolumeSeekBar") ||
+            view.javaClass.simpleName.contains("SeekBar")
+        ) 1 else 0
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) n += countSeekBars(view.getChildAt(i))
+        }
+        return n
+    }
+
+    /**
+     * MỘT nút chuyển chế độ âm thanh duy nhất (Nguyễn chốt v1.4.9):
+     * icon tròn nền kính mờ giống nút phụ đề, đặt phía trên nút phụ
+     * đề ở panel thu gọn, ấn xoay vòng Chuông -> Rung -> Im lặng,
+     * icon đổi theo trạng thái thật. Không còn cột 3 icon ở panel
+     * mở rộng, không nút Không làm phiền.
+     */
+    private class ModeBtn(ctx: android.content.Context) : View(ctx) {
+        var kind: Int = 0 // 0 chuông, 1 rung, 2 im lặng
             set(v) { field = v; invalidate() }
         private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+        }
         private val fg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
@@ -411,15 +535,18 @@ class VolumePanelModule : XposedModule() {
             val cx = width / 2f
             val cy = height / 2f
             val r = minOf(width, height) / 2f
-            bg.color = if (chosen) Color.WHITE else 0xCC2C2C2E.toInt()
+            // Kính mờ như nút phụ đề: nền tối trong mờ + viền sáng mảnh.
+            bg.color = 0x803A3A3C.toInt()
             canvas.drawCircle(cx, cy, r, bg)
-            val ink = if (chosen) 0xFF1C1C1E.toInt() else Color.WHITE
-            fg.color = ink
+            rim.color = 0x40FFFFFF
+            rim.strokeWidth = 1f * d
+            canvas.drawCircle(cx, cy, r - rim.strokeWidth / 2f, rim)
+            fg.color = Color.WHITE
             fg.strokeWidth = 2f * d
-            fill.color = ink
-            val u = r / 24f // đơn vị vẽ theo lưới 48
+            fill.color = Color.WHITE
+            val u = r / 24f
             when (kind) {
-                0, 2 -> { // chuông
+                0, 2 -> { // chuông (2 = chuông gạch chéo, im lặng)
                     val path = Path().apply {
                         moveTo(cx - 9 * u, cy + 8 * u)
                         cubicTo(cx - 9 * u, cy - 2 * u, cx - 7 * u, cy - 9 * u, cx, cy - 11 * u)
@@ -433,7 +560,7 @@ class VolumePanelModule : XposedModule() {
                         canvas.drawLine(cx - 12 * u, cy + 12 * u, cx + 12 * u, cy - 12 * u, fg)
                     }
                 }
-                1 -> { // rung: điện thoại + sóng hai bên
+                else -> { // rung: điện thoại + sóng hai bên
                     canvas.drawRoundRect(
                         RectF(cx - 5 * u, cy - 11 * u, cx + 5 * u, cy + 11 * u),
                         2.5f * u, 2.5f * u, fg,
@@ -449,106 +576,71 @@ class VolumePanelModule : XposedModule() {
                         )
                     }
                 }
-                else -> Unit
             }
         }
-    }
-
-    private fun findCaptionButton(view: View): View? {
-        val cd = view.contentDescription?.toString()?.lowercase().orEmpty()
-        if (cd.contains("phụ đề") || cd.contains("caption")) return view
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                findCaptionButton(view.getChildAt(i))?.let { return it }
-            }
-        }
-        return null
     }
 
     private fun showQuickButtons(root: View, panel: View, cfg: VolumePanelPrefs.Config) {
         val host = root as? FrameLayout ?: return
+        // Panel mở rộng (nhiều thanh trượt) không hiện nút chuyển:
+        // nút chỉ ở panel thu gọn, phía trên nút phụ đề.
+        if (countSeekBars(root) > 1) {
+            removeQuickButtons(root)
+            return
+        }
         val ctx = panel.context
         val audio = ctx.getSystemService(AudioManager::class.java) ?: return
+        ensureCaptionVisible(root)
+        val caption = findCaptionButton(root)
 
-
-        var container = host.findViewWithTag<LinearLayout>(QUICK_TAG)
-        if (container == null) {
-            container = LinearLayout(ctx).apply {
-                tag = QUICK_TAG
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                elevation = 24f * resources.displayMetrics.density
+        var btn = host.findViewWithTag<View>(QUICK_TAG) as? ModeBtn
+        if (btn == null) {
+            // Gỡ view cũ cùng tag (cột 3 icon bản trước) nếu còn.
+            host.findViewWithTag<View>(QUICK_TAG)?.let { host.removeView(it) }
+            btn = ModeBtn(ctx).apply { tag = QUICK_TAG }
+            host.addView(btn)
+        }
+        val button = btn
+        fun refresh() {
+            button.kind = when (audio.ringerMode) {
+                AudioManager.RINGER_MODE_VIBRATE -> 1
+                AudioManager.RINGER_MODE_SILENT -> 2
+                else -> 0
             }
-            val size = dp(panel, 48)
-            val gap = dp(panel, 8)
-            val buttons = (0..2).map { kind ->
-                IconBtn(ctx, kind).apply {
-                    contentDescription = when (kind) {
-                        0 -> "Chuông"
-                        1 -> "Rung"
-                        2 -> "Im lặng"
-                        else -> "Im lặng"
-                    }
-                }
-            }
-            fun refresh() {
-                buttons[0].chosen = audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
-                buttons[1].chosen = audio.ringerMode == AudioManager.RINGER_MODE_VIBRATE
-                buttons[2].chosen = audio.ringerMode == AudioManager.RINGER_MODE_SILENT
-            }
-            buttons[0].setOnClickListener {
-                runCatching { audio.ringerMode = AudioManager.RINGER_MODE_NORMAL }
-                refresh()
-            }
-            buttons[1].setOnClickListener {
-                runCatching { audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE }
-                refresh()
-            }
-            buttons[2].setOnClickListener {
-                runCatching { audio.ringerMode = AudioManager.RINGER_MODE_SILENT }
-                refresh()
-            }
-            buttons.forEachIndexed { i, btn ->
-                container.addView(
-                    btn,
-                    LinearLayout.LayoutParams(size, size).apply {
-                        if (i > 0) topMargin = gap
-                    },
-                )
-            }
-            host.addView(container)
-            refresh()
-        } else {
-            // Đồng bộ trạng thái chọn thật mỗi lần bảng hiện.
-            for (i in 0 until container.childCount) {
-                val btn = container.getChildAt(i) as? IconBtn ?: continue
-                btn.chosen = when (btn.kind) {
-                    0 -> audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
-                    1 -> audio.ringerMode == AudioManager.RINGER_MODE_VIBRATE
-                    2 -> audio.ringerMode == AudioManager.RINGER_MODE_SILENT
-                    else -> audio.ringerMode == AudioManager.RINGER_MODE_SILENT
-                }
+            button.contentDescription = when (button.kind) {
+                1 -> "Chế độ âm thanh: Rung. Ấn để chuyển Im lặng"
+                2 -> "Chế độ âm thanh: Im lặng. Ấn để chuyển Chuông"
+                else -> "Chế độ âm thanh: Chuông. Ấn để chuyển Rung"
             }
         }
-        // Cột icon chuông/rung/im lặng phía TRÊN nút phụ đề (Nguyễn
-        // chốt v1.4.8): tìm nút phụ đề theo mô tả, căn giữa cột theo
-        // nút đó; không tìm thấy thì đặt phía trong panel như trước.
-        val lp = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        )
-        val caption = findCaptionButton(root)
+        button.setOnClickListener {
+            runCatching {
+                audio.ringerMode = when (audio.ringerMode) {
+                    AudioManager.RINGER_MODE_NORMAL -> AudioManager.RINGER_MODE_VIBRATE
+                    AudioManager.RINGER_MODE_VIBRATE -> AudioManager.RINGER_MODE_SILENT
+                    else -> AudioManager.RINGER_MODE_NORMAL
+                }
+            }
+            refresh()
+        }
+        refresh()
+
+        // Kích thước bằng nút phụ đề nếu đo được, không thì 48dp;
+        // căn giữa theo nút phụ đề, đặt ngay phía trên nó.
+        val size = caption?.width?.takeIf { it > 0 } ?: dp(panel, 48)
+        val lp = FrameLayout.LayoutParams(size, size)
         val capLoc = IntArray(2)
         caption?.getLocationOnScreen(capLoc)
-        val colW = dp(panel, 48)
-        val colH = dp(panel, 48 * 3 + 8 * 2)
-        if (caption != null && caption.width > 0 && capLoc[1] > colH) {
+        val rootLoc = IntArray(2)
+        root.getLocationOnScreen(rootLoc)
+        if (caption != null && caption.width > 0 && capLoc[1] - rootLoc[1] > size) {
             lp.gravity = Gravity.TOP or Gravity.LEFT
-            lp.leftMargin = (capLoc[0] + caption.width / 2 - colW / 2)
+            lp.leftMargin = (capLoc[0] - rootLoc[0] + caption.width / 2 - size / 2)
                 .coerceAtLeast(dp(panel, 4))
-            lp.topMargin = capLoc[1] - colH - dp(panel, 10)
-            container.translationY = 0f
+            lp.topMargin = capLoc[1] - rootLoc[1] - size - dp(panel, 10)
         } else {
+            // Không tìm thấy nút phụ đề: đặt cạnh panel phía trong,
+            // không che thanh trượt.
             val sideMargin = panel.width + dp(panel, 28)
             if (cfg.side == 1) {
                 lp.gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
@@ -557,10 +649,11 @@ class VolumePanelModule : XposedModule() {
                 lp.gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
                 lp.leftMargin = sideMargin
             }
-            container.translationY = panel.translationY
         }
-        container.layoutParams = lp
-        container.bringToFront()
+        button.layoutParams = lp
+        button.translationY = 0f
+        button.bringToFront()
+        ensureCaptionVisible(root)
     }
 
     companion object {
