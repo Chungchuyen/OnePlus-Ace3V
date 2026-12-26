@@ -5,8 +5,11 @@ import android.app.NotificationManager
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Canvas
 import android.graphics.Outline
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.media.AudioManager
 import android.util.Log
 import android.view.Gravity
@@ -153,9 +156,9 @@ class VolumePanelModule : XposedModule() {
         var panel: View = seek
         var parent = seek.parent as? View
         while (parent != null && parent !== root) {
-            if (parent.width in 1..(screenW * 3 / 5)) {
+            if (parent.width in 1..(screenW * 45 / 100)) {
                 panel = parent
-            } else if (parent.width > screenW * 3 / 5) {
+            } else if (parent.width > screenW * 45 / 100) {
                 break
             }
             parent = parent.parent as? View
@@ -173,6 +176,8 @@ class VolumePanelModule : XposedModule() {
         val clip: Boolean,
         val outline: ViewOutlineProvider?,
         val measuredHeight: Int,
+        val locX: Int,
+        val locY: Int,
     )
 
     private val originals = WeakHashMap<View, Orig>()
@@ -182,6 +187,8 @@ class VolumePanelModule : XposedModule() {
         originals.getOrPut(view) {
             val lp = view.layoutParams
             val mlp = lp as? ViewGroup.MarginLayoutParams
+            val loc = IntArray(2)
+            view.getLocationOnScreen(loc)
             Orig(
                 lpWidth = lp?.width ?: ViewGroup.LayoutParams.WRAP_CONTENT,
                 lpHeight = lp?.height ?: ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -194,6 +201,8 @@ class VolumePanelModule : XposedModule() {
                 clip = view.clipToOutline,
                 outline = view.outlineProvider,
                 measuredHeight = view.measuredHeight,
+                locX = loc[0],
+                locY = loc[1],
             )
         }
     }
@@ -219,13 +228,22 @@ class VolumePanelModule : XposedModule() {
     private fun dp(view: View, value: Int): Int =
         (value * view.resources.displayMetrics.density).toInt()
 
-    private fun applyToRoot(root: View) {
+
+    private fun applyToRoot(root: View, attempt: Int = 0) {
         val seek = findSeekBar(root) ?: return
-        if (seek.width == 0 && seek.height == 0) {
-            root.postDelayed({ runCatching { applyToRoot(root) } }, 60L)
+        // Chưa layout xong thì chờ tối đa vài nhịp, không áp mù khi kích
+        // thước/vị trí còn 0 (v1.4.7 áp lúc này đẩy thanh khỏi màn hình).
+        if (seek.width == 0 || seek.height == 0 || seek.visibility != View.VISIBLE) {
+            if (attempt < 5) {
+                root.postDelayed({ runCatching { applyToRoot(root, attempt + 1) } }, 60L)
+            }
             return
         }
         val panel = findPanel(seek, root)
+        val screenW = root.resources.displayMetrics.widthPixels
+        // Nhận diện không chắc chắn (panel quá rộng) thì bỏ qua về gốc,
+        // tuyệt đối không làm mất thanh âm lượng/nút phụ đề.
+        if (panel.width > screenW * 45 / 100) return
         val cfg = config()
         if (!cfg.enabled) {
             restore(panel)
@@ -240,29 +258,27 @@ class VolumePanelModule : XposedModule() {
             Configuration.ORIENTATION_LANDSCAPE
         val lenPct = if (landscape) cfg.lenLandscape else cfg.lenPortrait
 
-        // Độ dài: co/giãn chiều cao thanh trượt (và panel nếu cao cố định).
+        // Độ dài: chỉ khi khác 100% và chiều cao gốc cố định (>0).
+        // Không dùng measuredHeight làm gốc (có thể là chiều cao tạm).
         runCatching {
-            val baseSeekH = if (seekOrig.lpHeight > 0) seekOrig.lpHeight
-            else seekOrig.measuredHeight
-            if (baseSeekH > 0) {
-                val lp = seek.layoutParams
-                if (lp != null) {
-                    lp.height = baseSeekH * lenPct / 100
+            if (lenPct != 100 && seekOrig.lpHeight > 0) {
+                seek.layoutParams?.let { lp ->
+                    lp.height = seekOrig.lpHeight * lenPct / 100
                     seek.layoutParams = lp
                 }
             }
-            if (panelOrig.lpHeight > 0) {
-                val lp = panel.layoutParams
-                if (lp != null) {
+            if (lenPct != 100 && panelOrig.lpHeight > 0) {
+                panel.layoutParams?.let { lp ->
                     lp.height = panelOrig.lpHeight * lenPct / 100
                     panel.layoutParams = lp
                 }
             }
         }
 
-        // Vị trí trái/phải + dọc.
+        // Vị trí: tính TUYỆT ĐỐI từ vị trí gốc đã lưu, áp bao nhiêu lần
+        // cũng một kết quả (v1.4.7 cộng dồn translation mỗi lần áp nên
+        // thanh bị đẩy dần ra khỏi màn hình). Luôn kẹp trong màn hình.
         runCatching {
-            val screenW = root.resources.displayMetrics.widthPixels
             val screenH = root.resources.displayMetrics.heightPixels
             val margin = dp(panel, 12)
             val lp = panel.layoutParams
@@ -274,11 +290,11 @@ class VolumePanelModule : XposedModule() {
                 panel.layoutParams = lp
                 panel.translationX = panelOrig.tx
             } else if (panel.width > 0) {
-                val loc = IntArray(2)
-                panel.getLocationOnScreen(loc)
+                val baseLeft = panelOrig.locX - panelOrig.tx
                 val targetLeft = if (cfg.side == 0) margin
                 else screenW - margin - panel.width
-                panel.translationX += (targetLeft - loc[0]).toFloat()
+                panel.translationX = panelOrig.tx +
+                    (targetLeft - baseLeft).coerceIn(-screenW.toFloat(), screenW.toFloat())
             }
             val maxShift = ((screenH - panel.height) / 2 - margin).coerceAtLeast(0)
             panel.translationY = panelOrig.ty +
@@ -301,15 +317,32 @@ class VolumePanelModule : XposedModule() {
             }
         }
 
-        // Ẩn tên âm lượng: ẩn TextView chữ (giữ số/phần trăm).
         runCatching { applyHideName(panel, cfg.hideName) }
 
-        // Nút tắt nhanh cạnh thanh.
         runCatching {
             if (cfg.quickButtons) {
                 showQuickButtons(root, panel, cfg)
             } else {
                 removeQuickButtons(root)
+            }
+        }
+
+        // Lưới an toàn: sau layout, thanh trượt phải còn trong màn hình;
+        // lệch ra ngoài thì khôi phục nguyên trạng gốc ngay.
+        root.post {
+            runCatching {
+                val loc = IntArray(2)
+                seek.getLocationOnScreen(loc)
+                val screenH = root.resources.displayMetrics.heightPixels
+                val onScreen = seek.visibility == View.VISIBLE &&
+                    loc[0] + seek.width > 0 && loc[0] < screenW &&
+                    loc[1] + seek.height > 0 && loc[1] < screenH
+                if (!onScreen) {
+                    restore(panel)
+                    restore(seek)
+                    restoreTexts(panel)
+                    removeQuickButtons(root)
+                }
             }
         }
     }
@@ -351,21 +384,88 @@ class VolumePanelModule : XposedModule() {
         host.removeView(existing)
     }
 
-    private fun pillButton(ctx: android.content.Context): TextView =
-        TextView(ctx).apply {
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            gravity = Gravity.CENTER
-            val padH = (14 * resources.displayMetrics.density).toInt()
-            val padV = (10 * resources.displayMetrics.density).toInt()
-            setPadding(padH, padV, padH, padV)
-            background = GradientDrawable().apply {
-                cornerRadius = 24f * resources.displayMetrics.density
-                setColor(0xCC2C2C2E.toInt())
-            }
+
+    /** Nút icon tròn như ô Cài đặt nhanh (Nguyễn chốt v1.4.8): chuông /
+     *  rung / im lặng / Không làm phiền, đang chọn nền trắng icon tối. */
+    private class IconBtn(
+        ctx: android.content.Context,
+        val kind: Int, // 0 chuông, 1 rung, 2 im lặng, 3 không làm phiền
+    ) : View(ctx) {
+        var selected: Boolean = false
+            set(v) { field = v; invalidate() }
+        private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val fg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+        init {
             isClickable = true
             isFocusable = true
         }
+
+        override fun onDraw(canvas: Canvas) {
+            val d = resources.displayMetrics.density
+            val cx = width / 2f
+            val cy = height / 2f
+            val r = minOf(width, height) / 2f
+            bg.color = if (selected) Color.WHITE else 0xCC2C2C2E.toInt()
+            canvas.drawCircle(cx, cy, r, bg)
+            val ink = if (selected) 0xFF1C1C1E.toInt() else Color.WHITE
+            fg.color = ink
+            fg.strokeWidth = 2f * d
+            fill.color = ink
+            val u = r / 24f // đơn vị vẽ theo lưới 48
+            when (kind) {
+                0, 2 -> { // chuông
+                    val path = Path().apply {
+                        moveTo(cx - 9 * u, cy + 8 * u)
+                        cubicTo(cx - 9 * u, cy - 2 * u, cx - 7 * u, cy - 9 * u, cx, cy - 11 * u)
+                        cubicTo(cx + 7 * u, cy - 9 * u, cx + 9 * u, cy - 2 * u, cx + 9 * u, cy + 8 * u)
+                        close()
+                    }
+                    canvas.drawPath(path, fg)
+                    canvas.drawCircle(cx, cy + 12 * u, 2.2f * u, fill)
+                    canvas.drawCircle(cx, cy - 13 * u, 1.8f * u, fill)
+                    if (kind == 2) {
+                        canvas.drawLine(cx - 12 * u, cy + 12 * u, cx + 12 * u, cy - 12 * u, fg)
+                    }
+                }
+                1 -> { // rung: điện thoại + sóng hai bên
+                    canvas.drawRoundRect(
+                        RectF(cx - 5 * u, cy - 11 * u, cx + 5 * u, cy + 11 * u),
+                        2.5f * u, 2.5f * u, fg,
+                    )
+                    for (side in intArrayOf(-1, 1)) {
+                        canvas.drawLine(
+                            cx + side * 10 * u, cy - 6 * u,
+                            cx + side * 10 * u, cy + 6 * u, fg,
+                        )
+                        canvas.drawLine(
+                            cx + side * 14 * u, cy - 9 * u,
+                            cx + side * 14 * u, cy + 9 * u, fg,
+                        )
+                    }
+                }
+                else -> { // trăng khuyết Không làm phiền
+                    val path = Path().apply {
+                        addArc(
+                            RectF(cx - 11 * u, cy - 11 * u, cx + 11 * u, cy + 11 * u),
+                            60f, 240f,
+                        )
+                        arcTo(
+                            RectF(cx - 3 * u, cy - 11 * u, cx + 15 * u, cy + 11 * u),
+                            -60f, -240f, false,
+                        )
+                        close()
+                    }
+                    canvas.drawPath(path, fill)
+                }
+            }
+        }
+    }
 
     private fun showQuickButtons(root: View, panel: View, cfg: VolumePanelPrefs.Config) {
         val host = root as? FrameLayout ?: return
@@ -373,92 +473,86 @@ class VolumePanelModule : XposedModule() {
         val audio = ctx.getSystemService(AudioManager::class.java) ?: return
         val notif = ctx.getSystemService(NotificationManager::class.java)
 
+        fun dndOn(): Boolean = notif != null &&
+            notif.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+            notif.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+
         var container = host.findViewWithTag<LinearLayout>(QUICK_TAG)
         if (container == null) {
             container = LinearLayout(ctx).apply {
                 tag = QUICK_TAG
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
+                elevation = 24f * resources.displayMetrics.density
             }
-            val ringerBtn = pillButton(ctx)
-            val dndBtn = pillButton(ctx)
-            fun refresh() {
-                ringerBtn.text = when (audio.ringerMode) {
-                    AudioManager.RINGER_MODE_SILENT -> "Im lặng"
-                    AudioManager.RINGER_MODE_VIBRATE -> "Rung"
-                    else -> "Chuông"
-                }
-                val dndOn = notif != null &&
-                    notif.currentInterruptionFilter !=
-                    NotificationManager.INTERRUPTION_FILTER_ALL &&
-                    notif.currentInterruptionFilter !=
-                    NotificationManager.INTERRUPTION_FILTER_UNKNOWN
-                dndBtn.text = if (dndOn) "Không làm phiền: Bật"
-                else "Không làm phiền: Tắt"
-            }
-            ringerBtn.setOnClickListener {
-                runCatching {
-                    audio.ringerMode = when (audio.ringerMode) {
-                        AudioManager.RINGER_MODE_NORMAL -> AudioManager.RINGER_MODE_VIBRATE
-                        AudioManager.RINGER_MODE_VIBRATE -> AudioManager.RINGER_MODE_SILENT
-                        else -> AudioManager.RINGER_MODE_NORMAL
+            val size = dp(panel, 48)
+            val gap = dp(panel, 8)
+            val buttons = (0..3).map { kind ->
+                IconBtn(ctx, kind).apply {
+                    contentDescription = when (kind) {
+                        0 -> "Chuông"
+                        1 -> "Rung"
+                        2 -> "Im lặng"
+                        else -> "Không làm phiền"
                     }
                 }
+            }
+            fun refresh() {
+                buttons[0].selected = audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
+                buttons[1].selected = audio.ringerMode == AudioManager.RINGER_MODE_VIBRATE
+                buttons[2].selected = audio.ringerMode == AudioManager.RINGER_MODE_SILENT
+                buttons[3].selected = dndOn()
+            }
+            buttons[0].setOnClickListener {
+                runCatching { audio.ringerMode = AudioManager.RINGER_MODE_NORMAL }
                 refresh()
             }
-            dndBtn.setOnClickListener {
+            buttons[1].setOnClickListener {
+                runCatching { audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE }
+                refresh()
+            }
+            buttons[2].setOnClickListener {
+                runCatching { audio.ringerMode = AudioManager.RINGER_MODE_SILENT }
+                refresh()
+            }
+            buttons[3].setOnClickListener {
                 runCatching {
                     val nm = notif ?: return@runCatching
-                    val on = nm.currentInterruptionFilter !=
-                        NotificationManager.INTERRUPTION_FILTER_ALL &&
-                        nm.currentInterruptionFilter !=
-                        NotificationManager.INTERRUPTION_FILTER_UNKNOWN
                     nm.setInterruptionFilter(
-                        if (on) NotificationManager.INTERRUPTION_FILTER_ALL
+                        if (dndOn()) NotificationManager.INTERRUPTION_FILTER_ALL
                         else NotificationManager.INTERRUPTION_FILTER_NONE
                     )
                 }
                 refresh()
             }
-            val gap = (8 * ctx.resources.displayMetrics.density).toInt()
-            container.addView(
-                ringerBtn,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-            container.addView(
-                dndBtn,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = gap },
-            )
+            buttons.forEachIndexed { i, btn ->
+                container.addView(
+                    btn,
+                    LinearLayout.LayoutParams(size, size).apply {
+                        if (i > 0) topMargin = gap
+                    },
+                )
+            }
             host.addView(container)
             refresh()
         } else {
-            // Cập nhật nhãn theo trạng thái thật mỗi lần bảng hiện.
-            val ringerBtn = container.getChildAt(0) as? TextView
-            val dndBtn = container.getChildAt(1) as? TextView
-            ringerBtn?.text = when (audio.ringerMode) {
-                AudioManager.RINGER_MODE_SILENT -> "Im lặng"
-                AudioManager.RINGER_MODE_VIBRATE -> "Rung"
-                else -> "Chuông"
+            // Đồng bộ trạng thái chọn thật mỗi lần bảng hiện.
+            for (i in 0 until container.childCount) {
+                val btn = container.getChildAt(i) as? IconBtn ?: continue
+                btn.selected = when (btn.kind) {
+                    0 -> audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
+                    1 -> audio.ringerMode == AudioManager.RINGER_MODE_VIBRATE
+                    2 -> audio.ringerMode == AudioManager.RINGER_MODE_SILENT
+                    else -> dndOn()
+                }
             }
-            val dndOn = notif != null &&
-                notif.currentInterruptionFilter !=
-                NotificationManager.INTERRUPTION_FILTER_ALL &&
-                notif.currentInterruptionFilter !=
-                NotificationManager.INTERRUPTION_FILTER_UNKNOWN
-            dndBtn?.text = if (dndOn) "Không làm phiền: Bật" else "Không làm phiền: Tắt"
         }
-        // Đặt cạnh trong của panel: panel phải thì nút ở trái panel và ngược lại.
+        // Cột icon ở phía trong panel, không che thanh trượt/nút phụ đề.
         val lp = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         )
-        val sideMargin = panel.width + dp(panel, 20)
+        val sideMargin = panel.width + dp(panel, 28)
         if (cfg.side == 1) {
             lp.gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
             lp.rightMargin = sideMargin
