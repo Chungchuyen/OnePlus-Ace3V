@@ -249,6 +249,7 @@ class VolumePanelModule : XposedModule() {
         // được làm nó biến mất (v1.4.7/v1.4.8 Nguyễn báo mất nút phụ đề
         // cả thu gọn lẫn mở rộng). Bảo vệ nó trước và sau mọi thay đổi.
         ensureCaptionVisible(root)
+        if (!cfg.hideName) ensureColumnLabels(root)
         if (!cfg.enabled) {
             restore(panel)
             restore(seek)
@@ -492,6 +493,29 @@ class VolumePanelModule : XposedModule() {
         val caption = findCaptionButton(root) ?: return
         if (caption.visibility != View.VISIBLE) caption.visibility = View.VISIBLE
         if (caption.alpha < 1f) caption.alpha = 1f
+    }
+
+    /**
+     * Khôi phục nhãn cột ở panel mở rộng (Nguyễn báo v1.4.8 mất chữ
+     * cột đa phương tiện, cột đầu chỉ còn icon loa trong khi Chuông/
+     * Thông báo/Chuông báo có chữ): cột đầu là cột module động vào,
+     * nhãn của nó bị ép ẩn bởi cơ chế ẩn tên cũ. Khi không ẩn tên,
+     * nhãn cột âm lượng đã biết phải hiện.
+     */
+    private fun ensureColumnLabels(root: View) {
+        val texts = mutableListOf<TextView>()
+        collectTexts(root, texts)
+        val labels = setOf(
+            "đa phương tiện", "media", "chuông", "thông báo",
+            "chuông báo", "báo thức", "âm lượng hệ thống",
+        )
+        for (tv in texts) {
+            val text = tv.text?.toString()?.trim()?.lowercase().orEmpty()
+            if (text in labels && tv.visibility != View.VISIBLE) {
+                tv.visibility = View.VISIBLE
+                if (tv.alpha < 1f) tv.alpha = 1f
+            }
+        }
     }
 
     private fun countSeekBars(view: View): Int {
