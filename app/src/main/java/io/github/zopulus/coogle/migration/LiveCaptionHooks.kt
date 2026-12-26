@@ -10,6 +10,9 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.res.Resources
 import android.service.quicksettings.Tile
+import android.os.Handler
+import android.os.Looper
+import android.view.View
 import android.view.accessibility.CaptioningManager
 import io.github.libxposed.api.XposedInterface
 import io.github.zopulus.coogle.FeatureConfig
@@ -80,7 +83,7 @@ internal object LiveCaptionHooks {
         runCatching {
             val methods = cls.declaredMethods.filter { method ->
                 method.name == "deviceHasConfigString" &&
-                    method.returnType == Boolean::class.javaPrimitiveType &&
+                    method.returnType == java.lang.Boolean.TYPE &&
                     method.parameterCount == 2 &&
                     method.parameterTypes[1] == Int::class.javaPrimitiveType
             }
@@ -323,7 +326,21 @@ internal object LiveCaptionHooks {
             XposedBridge.atomic {
                 methods.forEach { method ->
                     XposedBridge.hookInterceptor(method) { chain ->
-                        withExpRegion(liveCaptionActive()) { chain.proceed() }
+                        // v1.4.7: cổng expRegion là ThreadLocal đồng bộ,
+                        // đường bấm nút phụ đề chuyển thread/bất đồng bộ
+                        // là mất cổng nên lần bấm đầu vẫn không kích hoạt
+                        // (v1.4.3 bọc mọi method vẫn chưa đủ). Bật mọi
+                        // component phụ đề ASI trước, chạy đường gốc, rồi
+                        // kiểm tra trạng thái thật: chưa đổi thì tự toggle
+                        // trực tiếp qua CaptioningManager.
+                        val toggle = isCaptionToggleMethod(method.name)
+                        val before = if (toggle && liveCaptionActive()) {
+                            ensureCaptionComponentsEnabled()
+                            realCaptioningEnabled()
+                        } else null
+                        val result = withExpRegion(liveCaptionActive()) { chain.proceed() }
+                        if (before != null) scheduleCaptionToggleCheck(before, "controller#${method.name}")
+                        result
                     }
                 }
             }
@@ -370,9 +387,22 @@ internal object LiveCaptionHooks {
                         // Chỉ kiểm tra ở init, không ở showSliderVolume
                         // (gọi liên tục khi kéo thanh trượt).
                         if (method.name == "initDialog" || method.name == "initODICaptionsH") {
-                            if (liveCaptionActive()) ensureCaptionTileComponentEnabled()
+                            if (liveCaptionActive()) ensureCaptionComponentsEnabled()
                         }
-                        withExpRegion(liveCaptionActive()) { chain.proceed() }
+                        // v1.4.7: nhận diện đúng nút phụ đề theo tên id
+                        // của view được bấm; bật component ASI trước khi
+                        // chạy đường gốc và kiểm tra trạng thái sau bấm
+                        // như ở controller, để lần bấm đầu kích hoạt ngay
+                        // không cần ấn ô Cài đặt nhanh trước.
+                        val captionClick = method.name == "onClick" &&
+                            liveCaptionActive() && isCaptionButtonClick(chain.getArg(0))
+                        val before = if (captionClick) {
+                            ensureCaptionComponentsEnabled()
+                            realCaptioningEnabled()
+                        } else null
+                        val result = withExpRegion(liveCaptionActive()) { chain.proceed() }
+                        if (before != null) scheduleCaptionToggleCheck(before, "dialog#onClick")
+                        result
                     }
                 }
             }
@@ -428,7 +458,7 @@ internal object LiveCaptionHooks {
             // before the first refreshState() draws from it.
             val listenMethods = cls.declaredMethods.filter { method ->
                 method.name == "setListening"
-                    && method.parameterTypes.lastOrNull() == Boolean::class.javaPrimitiveType
+                    && method.parameterTypes.lastOrNull() == java.lang.Boolean.TYPE
             }
             check(drawMethods.isNotEmpty() || pushMethods.isNotEmpty()
                 || listenMethods.isNotEmpty()) {
@@ -550,7 +580,7 @@ internal object LiveCaptionHooks {
             }
             try {
                 val valueField = state.javaClass.getField("value")
-                if (valueField.type == Boolean::class.javaPrimitiveType) {
+                if (valueField.type == java.lang.Boolean.TYPE) {
                     valueField.setBoolean(state, enabled)
                 }
             } catch (_: NoSuchFieldException) {
@@ -636,7 +666,7 @@ internal object LiveCaptionHooks {
         runCatching {
             val methods = cls.declaredMethods.filter { method ->
                 method.name == "isComponentAvailable" &&
-                    method.returnType == Boolean::class.javaPrimitiveType &&
+                    method.returnType == java.lang.Boolean.TYPE &&
                     method.parameterCount == 2 &&
                     method.parameterTypes[1] == ComponentName::class.java
             }
@@ -671,7 +701,7 @@ internal object LiveCaptionHooks {
         runCatching {
             val methods = cls.declaredMethods.filter { method ->
                 method.name == "filterRemoveSpecs" &&
-                    method.returnType == Boolean::class.javaPrimitiveType &&
+                    method.returnType == java.lang.Boolean.TYPE &&
                     method.parameterCount == 2 &&
                     method.parameterTypes[1] == String::class.java
             }
@@ -707,7 +737,7 @@ internal object LiveCaptionHooks {
             }
             val methods = cls.declaredMethods.filter { method ->
                 method.name == "isAvailable" &&
-                    method.returnType == Boolean::class.javaPrimitiveType &&
+                    method.returnType == java.lang.Boolean.TYPE &&
                     method.parameterCount == 0
             }
             check(methods.isNotEmpty()) { "CustomTile#isAvailable not found" }
@@ -835,6 +865,123 @@ internal object LiveCaptionHooks {
             log("Enabled Live Caption tile component ${serviceInfo.name}")
         } catch (failure: Exception) {
             log("Could not enable Live Caption tile component", failure)
+        } finally {
+            Binder.restoreCallingIdentity(token)
+        }
+    }
+
+    /** Method toggle phụ đề của controller (không phải getter trạng thái). */
+    private fun isCaptionToggleMethod(name: String): Boolean {
+        val n = name.lowercase()
+        if ("caption" !in n && "odi" !in n) return false
+        if (n.startsWith("get") || n.startsWith("is") || n.startsWith("onget")) return false
+        return "set" in n || "toggle" in n || "click" in n || "enable" in n || "switch" in n
+    }
+
+    /** View được bấm có phải nút phụ đề không, theo tên id resource. */
+    private fun isCaptionButtonClick(arg: Any?): Boolean {
+        val view = arg as? View ?: return false
+        if (view.id == View.NO_ID) return false
+        val entry = runCatching {
+            view.resources.getResourceEntryName(view.id).lowercase()
+        }.getOrNull() ?: return false
+        return "caption" in entry || "odi" in entry
+    }
+
+    /** Trạng thái phụ đề thật hiện tại, null khi không đọc được. */
+    private fun realCaptioningEnabled(): Boolean? {
+        val context = systemContext ?: findSystemContext() ?: return null
+        val manager = context.getSystemService(Context.CAPTIONING_SERVICE)
+            as? CaptioningManager ?: return null
+        return runCatching { manager.isSystemAudioCaptioningEnabled() }.getOrNull()
+    }
+
+    /**
+     * Sau khi đường gốc xử lý cú bấm, chờ ngắn rồi đối chiếu trạng thái
+     * thật: đã đổi thì thôi (không toggle đôi khi đường gốc chạy được),
+     * chưa đổi thì tự toggle trực tiếp. Chỉ chạy theo cú bấm, không polling.
+     * Ô Cài đặt nhanh tự đồng bộ vì hook state-sync đọc trạng thái thật
+     * mỗi lần vẽ/bắt đầu nghe.
+     */
+    private fun scheduleCaptionToggleCheck(before: Boolean, where: String) {
+        Handler(Looper.getMainLooper()).postDelayed({
+            runCatching {
+                if (!liveCaptionActive()) return@runCatching
+                val now = realCaptioningEnabled() ?: return@runCatching
+                if (now != before) {
+                    log("Live Caption volume toggle OK via original path ($where): $before -> $now")
+                    return@runCatching
+                }
+                ensureCaptionComponentsEnabled()
+                val target = !before
+                val ok = setCaptioningEnabledDirect(target)
+                log(
+                    "Live Caption volume first-press fallback ($where): " +
+                        "original path did not change state, direct toggle to $target ok=$ok"
+                )
+            }.onFailure { log("Live Caption volume toggle check failed ($where)", it) }
+        }, 350L)
+    }
+
+    /**
+     * Toggle phụ đề trực tiếp qua CaptioningManager (API hệ thống, tiến
+     * trình SystemUI đặc quyền gọi qua reflection). Bật cả cờ UI nếu có
+     * để lần đầu giao diện phụ đề hiện ngay như khi ấn ô Cài đặt nhanh.
+     */
+    private fun setCaptioningEnabledDirect(target: Boolean): Boolean {
+        val context = systemContext ?: findSystemContext() ?: return false
+        val manager = context.getSystemService(Context.CAPTIONING_SERVICE)
+            as? CaptioningManager ?: return false
+        var ok = false
+        runCatching {
+            manager.javaClass
+                .getMethod("setSystemAudioCaptioningEnabled", java.lang.Boolean.TYPE)
+                .invoke(manager, target)
+            ok = true
+        }.onFailure { log("setSystemAudioCaptioningEnabled failed", it) }
+        runCatching {
+            manager.javaClass
+                .getMethod("setSystemAudioCaptioningUiEnabled", java.lang.Boolean.TYPE)
+                .invoke(manager, target)
+        }
+        return ok && realCaptioningEnabled() == target
+    }
+
+    /**
+     * Bật MỌI component phụ đề của ASI đang bị tắt (tile, dịch vụ
+     * SystemCaptionsManagerService và component caption khác), không chỉ
+     * CaptionsTileService như trước: ASI tắt các component này khi công
+     * tắc của nó tắt, nút thanh âm lượng bind vào dịch vụ phụ đề nên chỉ
+     * bật tile là chưa đủ cho lần bấm đầu.
+     */
+    private fun ensureCaptionComponentsEnabled() {
+        val system = systemContext ?: findSystemContext() ?: return
+        val token = Binder.clearCallingIdentity()
+        try {
+            val pm = system.packageManager
+            val flags = PackageManager.GET_SERVICES or PackageManager.GET_ACTIVITIES or
+                PackageManager.GET_RECEIVERS or PackageManager.MATCH_DISABLED_COMPONENTS
+            val info = pm.getPackageInfo(ASI_PACKAGE, flags)
+            val names = mutableListOf<String>()
+            info.services?.forEach { if (it.name != null) names += it.name }
+            info.activities?.forEach { if (it.name != null) names += it.name }
+            info.receivers?.forEach { if (it.name != null) names += it.name }
+            for (name in names) {
+                if (!name.lowercase().contains("caption")) continue
+                val component = ComponentName(ASI_PACKAGE, name)
+                if (pm.getComponentEnabledSetting(component)
+                    == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                ) {
+                    pm.setComponentEnabledSetting(
+                        component,
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        PackageManager.DONT_KILL_APP,
+                    )
+                    log("Enabled Live Caption component $name")
+                }
+            }
+        } catch (failure: Exception) {
+            log("Could not enable Live Caption components", failure)
         } finally {
             Binder.restoreCallingIdentity(token)
         }
