@@ -304,16 +304,6 @@ private fun ClockScreen(
             ) {
                 OverlayDropdownPreference(
                     title = stringResource(R.string.ct_lt_clock_mode_title),
-                    summary = stringResource(
-                        R.string.ct_lt_clock_current_mode,
-                        stringResource(
-                            if (mode == 1) {
-                                R.string.ct_lt_clock_mode_customize
-                            } else {
-                                R.string.ct_lt_clock_mode_default
-                            },
-                        ),
-                    ),
                     items = listOf(
                         stringResource(R.string.ct_lt_clock_mode_default),
                         stringResource(R.string.ct_lt_clock_mode_customize),
@@ -328,16 +318,6 @@ private fun ClockScreen(
                 )
                 OverlayDropdownPreference(
                     title = stringResource(R.string.ct_lt_clock_align_title),
-                    summary = stringResource(
-                        R.string.ct_lt_clock_current_mode,
-                        stringResource(
-                            when (align) {
-                                0 -> R.string.ct_lt_clock_align_start
-                                2 -> R.string.ct_lt_clock_align_end
-                                else -> R.string.ct_lt_clock_align_center
-                            },
-                        ),
-                    ),
                     items = listOf(
                         stringResource(R.string.ct_lt_clock_align_start),
                         stringResource(R.string.ct_lt_clock_align_center),

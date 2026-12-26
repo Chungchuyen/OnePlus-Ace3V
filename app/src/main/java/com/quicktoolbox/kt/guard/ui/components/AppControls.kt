@@ -48,6 +48,7 @@ import io.github.suqi8.coui.kmp.basic.InputField
 import io.github.suqi8.coui.kmp.basic.TextButton as CouiTextButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Info
+import io.github.suqi8.coui.kmp.basic.preciseClickAnchor
 
 /**
  * Điều khiển dùng chung toàn app (v1.4.3, Nguyễn chốt theo Skill COUI):
@@ -211,66 +212,40 @@ fun AppButton(
 fun splitGuideSummary(summary: String?): Pair<String?, String?> {
     val text = summary?.trim().orEmpty()
     if (text.isEmpty()) return null to null
-    // Giá trị thật thuần: đường dẫn, phiên bản, số + đơn vị, phần trăm.
-    val valueLike = text.startsWith("/") ||
-        text.matches(Regex("""v?\d+(\.\d+){1,3}.*""")) ||
-        text.matches(Regex("""\d+([.,]\d+)?\s*(%|giây|phút|MB|GB|KB|app|ứng dụng|bản).*""")) ||
-        text.contains("Download/")
-    if (valueLike && text.length <= 60) return text to null
-    // Tên gói ứng dụng là giá trị thật, giữ hiện (vd hàng trình cài đặt
-    // InxLocker: summary là package, ẩn sau icon i làm chấm trạng thái
-    // đè lên icon i).
-    if (text.matches(Regex("""[a-z][a-z0-9_]*(\.[a-z0-9_]+){2,}.*""")) && text.length <= 80) {
-        return text to null
-    }
-    // Vế trạng thái đứng đầu, cách phần giải thích bằng " · " hoặc ". ".
-    val statusHeads = listOf(
-        "Đang bật", "Đang tắt", "Đang chạy", "Đang chờ", "Đang đọc", "Đang tải",
-        "Đã bật", "Đã tắt", "Đã cài", "Đã chọn", "Chưa cài", "Chưa bật",
-        "Cần cập nhật", "Hoạt động", "Không hoạt động", "Sẵn sàng",
-        "Đang chọn", "Selected",
+    // QUY TẮC CỨNG (Nguyễn chốt 2026-12-26): đừng ẩn trạng thái. Mọi
+    // trạng thái/giá trị hiện tại/số liệu hiện sẵn trên hàng; ẩn phụ lục
+    // có chọn lọc, chỉ hướng dẫn dài thật cần mới sau icon i. Mặc định
+    // fail-visible: không chắc là hướng dẫn thuần thì hiện nguyên văn.
+    val statusSignal = Regex(
+        "(?i)(đang|đã|chưa|không thể|không khả dụng|cần cập nhật|thiếu|lỗi|" +
+            "thất bại|chờ khởi động|hoạt động|sẵn sàng|hiện tại|lần cuối|" +
+            "mới nhất|đã chọn|đã cài|đã lưu|đã chặn|giới hạn|trạng thái)"
     )
-    for (head in statusHeads) {
-        if (text.startsWith(head)) {
-            val rest = text.removePrefix(head).trimStart(' ', '·', '.', '—', '-')
-            return if (rest.length <= 24) text to null else head to text
+    val valueSignal = Regex("""(\d|%|/|Download/)""")
+    // Câu lẫn trạng thái + hướng dẫn: câu đầu là trạng thái thì hiện câu
+    // đầu, phần hướng dẫn còn lại ẩn sau i (vd Companion chặn quảng cáo:
+    // "Bản cập nhật companion đang chờ khởi động lại máy. Cần một trình
+    // Zygisk… không đổi DNS giữ miễn phí YouTube…").
+    val dot = text.indexOf(". ")
+    if (dot > 0) {
+        val first = text.substring(0, dot + 1)
+        val rest = text.substring(dot + 2)
+        if (rest.length >= 40 &&
+            (statusSignal.containsMatchIn(first) || valueSignal.containsMatchIn(first))
+        ) {
+            return first to text
         }
     }
-    // Trạng thái thật giữ hiện, không ẩn, không icon i thừa (Nguyễn chốt
-    // 2026-12-26): có bản cập nhật, đang hoạt động, đã lưu, lần cuối,
-    // số lượng kèm danh từ trạng thái, rỗng/không có file.
-    val statusLike = text.matches(Regex("""Có \d+ .*""")) ||
-        text.contains("bản cập nhật mới") ||
-        text.contains("đang hoạt động", ignoreCase = true) ||
-        text.contains("không hoạt động", ignoreCase = true) ||
-        text.startsWith("Đã lưu") || text.startsWith("Đã sao lưu") ||
-        text.startsWith("Lần cuối") || text.startsWith("Hiện tại") ||
-        text.startsWith("Trạng thái") ||
-        text.startsWith("Chưa có file") || text.startsWith("Không có file") ||
-        text.startsWith("Chưa có bản ghi") || text.startsWith("Không có bản ghi") ||
-        text.matches(Regex("""\d+ (module|gói|mục|file|bản ghi|ứng dụng|app).*""")) ||
-        text.contains("LSPosed") && text.length <= 60
-    if (statusLike && text.length <= 90) return text to null
-    // Cảnh báo thiếu điều kiện phải thấy ngay, không giấu sau icon.
-    val warningHeads = listOf(
-        "Chưa có", "Chưa được", "Không khả dụng", "Thiếu", "Không tìm thấy",
-        "Chưa cấp", "Không chạy được", "Lỗi",
-    )
-    if (warningHeads.any { text.startsWith(it) } && text.length <= 90) {
+    // Hướng dẫn ngắn/trung bình hiện như cũ, không icon i thừa; chỉ
+    // hướng dẫn dài nhiều câu, không dấu hiệu trạng thái/giá trị ở đầu,
+    // mới ẩn sau i.
+    if (text.length < 110) return text to null
+    val head = text.take(90)
+    if (statusSignal.containsMatchIn(head) || valueSignal.containsMatchIn(head)) {
         return text to null
     }
-    val warningContains = listOf(
-        "chưa được kết nối", "not bound", "không thể đồng bộ",
-        "chưa có phạm vi", "thiếu phạm vi",
-    )
-    if (warningContains.any { text.contains(it, ignoreCase = true) }) {
-        return text to null
-    }
-    // Chọn lọc (Nguyễn chốt 2026-12-26): chỉ hướng dẫn/phụ lục thật sự
-    // cần giải thích mới ẩn sau icon i. Phụ đề ngắn tự rõ nghĩa giữ
-    // hiện như cũ, không icon i thừa, không sheet rỗng; hướng dẫn dài
-    // hoặc nhiều dòng mới ẩn.
-    return if (text.length < 48 && !text.contains("\n")) text to null else null to text
+    val sentences = text.count { it == '.' || it == '\n' }
+    return if (sentences >= 2) null to text else text to null
 }
 
 /**
@@ -676,3 +651,79 @@ fun GuideOverlayDropdownPreference(
  */
 @Composable
 fun glowFloorPx(): Float = with(androidx.compose.ui.platform.LocalDensity.current) { 30.dp.toPx() }
+
+/**
+ * Nút chọn giá trị ra menu con thả xuống tại chỗ (v1.4.5, Nguyễn chốt:
+ * ấn chọn phải ra mục con như Cài đặt để chọn, dấu tích ở mục đang
+ * chọn). COUI dùng OverlayDropdownPopup gốc neo tại nút, M3 dùng
+ * DropdownMenu. Giá trị đang chọn luôn hiện trên nút, không ẩn trạng
+ * thái. Dùng cho chọn trực tiếp trong tìm kiếm cài đặt.
+ */
+@Composable
+fun AppDropdownButton(
+    label: String,
+    options: List<String>,
+    selectedIndex: Int,
+    enabled: Boolean = true,
+    onSelect: (Int) -> Unit,
+) {
+    val colors = AquamorphicTheme.colors
+    var expanded by remember { mutableStateOf(false) }
+    if (colors.isCoui) {
+        val anchor = io.github.suqi8.coui.kmp.basic.rememberPreciseClickState()
+        Box(Modifier.preciseClickAnchor(anchor)) {
+            AppButton(
+                label = "$label ▾",
+                onClick = { if (enabled) expanded = true },
+                kind = AppButtonKind.TRANSPARENT,
+                small = true,
+                enabled = enabled,
+            )
+            io.github.suqi8.coui.kmp.popup.OverlayDropdownPopup(
+                show = expanded,
+                entry = io.github.suqi8.coui.kmp.basic.DropdownEntry(
+                    options.mapIndexed { index, option ->
+                        io.github.suqi8.coui.kmp.basic.DropdownItem(
+                            text = option,
+                            selected = index == selectedIndex,
+                            onClick = {
+                                expanded = false
+                                if (index != selectedIndex) onSelect(index)
+                            },
+                        )
+                    }
+                ),
+                preciseClickState = anchor,
+                maxHeight = null,
+                dropdownColors =
+                    io.github.suqi8.coui.kmp.basic.DropdownDefaults.dropdownColors(),
+                renderInRootScaffold = true,
+                onDismiss = { expanded = false },
+            )
+        }
+        return
+    }
+    Box {
+        AppButton(
+            label = "$label ▾",
+            onClick = { if (enabled) expanded = true },
+            kind = AppButtonKind.TRANSPARENT,
+            small = true,
+            enabled = enabled,
+        )
+        androidx.compose.material3.DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            options.forEachIndexed { index, option ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(if (index == selectedIndex) "✓ $option" else option) },
+                    onClick = {
+                        expanded = false
+                        if (index != selectedIndex) onSelect(index)
+                    },
+                )
+            }
+        }
+    }
+}

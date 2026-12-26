@@ -157,28 +157,36 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Card(
                 modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
             ) {
-                ArrowPreference(
+                // Giá trị đang chọn hiện cuối hàng, ấn ra menu con thả
+                // xuống tại chỗ (Nguyễn chốt 2026-12-26: đừng ẩn trạng
+                // thái, không xoay vòng). Summary là hướng dẫn cố định
+                // giải thích cả ba chế độ, dài nên ẩn sau icon i.
+                OverlayDropdownPreference(
                     title = "Chế độ chặn",
-                    summary = when (mode) {
-                        Common.VALUE_MODE_AUTO -> "Tự động: chặn mọi app"
-                        Common.VALUE_MODE_WHITELIST ->
-                            "Danh sách trắng: app bật công tắc được hiện quảng cáo, còn lại chặn"
-                        else -> "Danh sách đen: chỉ chặn app bật công tắc bên dưới"
+                    summary = "Danh sách đen: chỉ chặn app bật công tắc bên dưới. " +
+                        "Danh sách trắng: app bật công tắc được hiện quảng cáo, còn lại chặn. " +
+                        "Tự động: chặn mọi app, công tắc từng app không còn tác dụng chọn lọc.",
+                    items = listOf("Danh sách đen", "Danh sách trắng", "Tự động"),
+                    selectedIndex = when (mode) {
+                        Common.VALUE_MODE_WHITELIST -> 1
+                        Common.VALUE_MODE_AUTO -> 2
+                        else -> 0
                     },
-                    onClick = {
-                        val next = when (mode) {
-                            Common.VALUE_MODE_BLACKLIST -> Common.VALUE_MODE_WHITELIST
-                            Common.VALUE_MODE_WHITELIST -> Common.VALUE_MODE_AUTO
-                            else -> Common.VALUE_MODE_BLACKLIST
+                    onSelectedIndexChange = { index ->
+                        val next = listOf(
+                            Common.VALUE_MODE_BLACKLIST,
+                            Common.VALUE_MODE_WHITELIST,
+                            Common.VALUE_MODE_AUTO,
+                        )[index]
+                        if (next != mode) {
+                            mode = next
+                            save(prefs.edit().putString(Common.KEY_MODE, next))
                         }
-                        mode = next
-                        save(prefs.edit().putString(Common.KEY_MODE, next))
                     },
                 )
                 ArrowPreference(
                     title = "Áp dụng ngay",
-                    summary = "Buộc dừng các app đã chọn để lần mở sau dùng cấu hình mới. " +
-                        "Sẽ hỏi xác nhận và đếm số app trước khi buộc dừng.",
+                    summary = "Buộc dừng app đã chọn để áp dụng cấu hình mới",
                     onClick = {
                         val targets = apps.map { it.pkg }.filter { pkg ->
                             when (mode) {

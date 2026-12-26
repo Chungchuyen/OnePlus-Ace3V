@@ -89,11 +89,12 @@ fun StatusBarHiderScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     checked = edge,
                     onCheckedChange = { saveBool("sb_edge", it) { v -> edge = v } },
                 )
-                ArrowPreference(
+                OverlayDropdownPreference(
                     title = "Tự ẩn lại sau",
-                    summary = "$delay giây",
-                    onClick = {
-                        val next = when (delay) { 3 -> 5; 5 -> 10; 10 -> 1; else -> 3 }
+                    items = listOf("1 giây", "3 giây", "5 giây", "10 giây"),
+                    selectedIndex = listOf(1, 3, 5, 10).indexOf(delay).coerceAtLeast(0),
+                    onSelectedIndexChange = { index ->
+                        val next = listOf(1, 3, 5, 10)[index]
                         val current = XposedBridgeState.remotePrefs
                         if (current == null) {
                             scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }

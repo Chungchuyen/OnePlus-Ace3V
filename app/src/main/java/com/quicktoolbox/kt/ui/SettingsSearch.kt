@@ -935,7 +935,6 @@ fun GlobalSearchSection(
     // Giá trị lạc quan trong lúc chờ ghi (root/binder) để switch nhúc nhích ngay;
     // ghi lỗi thì gỡ ra (quay về giá trị thật) + toast như webroot.
     var optimistic by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
-    var selectTitle by remember { mutableStateOf<String?>(null) }
 
     // LSPosed kết nối muộn (mở module rồi quay lại) thì đọc lại trạng thái thật.
     val serviceReady = net.rainview.colortweaks.config.XposedBridgeState.service != null
@@ -1073,12 +1072,23 @@ fun GlobalSearchSection(
                                 }
                                 val label = spec.options.firstOrNull { it.first == current }
                                     ?.second ?: spec.options.first().second
-                                com.quicktoolbox.kt.guard.ui.components.AppButton(
-                                    label = "$label ▾",
-                                    onClick = { selectTitle = item.title },
-                                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-                                    small = true,
+                                // Menu con thả xuống tại chỗ, dấu tích ở
+                                // mục đang chọn (v1.4.5, Nguyễn chốt).
+                                com.quicktoolbox.kt.guard.ui.components.AppDropdownButton(
+                                    label = label,
+                                    options = spec.options.map { it.second },
+                                    selectedIndex = spec.options
+                                        .indexOfFirst { it.first == current }
+                                        .coerceAtLeast(0),
                                     enabled = enabled,
+                                    onSelect = { index ->
+                                        val value = spec.options[index].first
+                                        if (spec.kind == SearchControlKind.KEEP) {
+                                            setKeep(item, value)
+                                        } else {
+                                            setPref(item, spec, value)
+                                        }
+                                    },
                                 )
                             } else {
                                 val checked = when (spec.kind) {
@@ -1116,58 +1126,6 @@ fun GlobalSearchSection(
         }
     }
 
-    // Hộp chọn cho select trực tiếp (thay <select> của webroot).
-    val selectItem = selectTitle?.let { GlobalSearchIndex.byTitle(it) }
-    val selectSpec = selectTitle?.let { GlobalSearchControls[it] }
-    if (selectItem != null && selectSpec != null && selectSpec.options.isNotEmpty()) {
-        val current = when (selectSpec.kind) {
-            SearchControlKind.KEEP ->
-                optimistic["keep"] ?: (mainState["bk_keep"]?.toIntOrNull() ?: 0)
-            else ->
-                optimistic["${selectSpec.group}:${selectSpec.key}"]
-                    ?: prefs.values["${selectSpec.group}:${selectSpec.key}"]
-                    ?: selectSpec.options.first().first
-        }
-        AlertDialog(
-            onDismissRequest = { selectTitle = null },
-            title = { Text(selectItem.title) },
-            text = {
-                Column {
-                    for ((value, label) in selectSpec.options) {
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clickable {
-                                    selectTitle = null
-                                    if (selectSpec.kind == SearchControlKind.KEEP) {
-                                        setKeep(selectItem, value)
-                                    } else {
-                                        setPref(selectItem, selectSpec, value)
-                                    }
-                                }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                if (value == current) "●" else "○",
-                                color = AquamorphicTheme.colors.primary
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text(label, color = AquamorphicTheme.colors.textPrimary)
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = "Huỷ",
-    onClick = { selectTitle = null },
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-            }
-        )
-    }
 }
 
 // ---------- Tab Cài đặt ----------
