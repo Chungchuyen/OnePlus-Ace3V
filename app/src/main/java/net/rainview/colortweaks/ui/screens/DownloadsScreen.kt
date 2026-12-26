@@ -1742,7 +1742,11 @@ private fun TrackedAppCard(
             }
 
             Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Hàng công tắc nhịp COUI: đệm dọc để hai hàng không dính sát.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(vertical = 6.dp),
+            ) {
                 Text(
                     text = stringResource(R.string.ct_dl_check_enabled),
                     color = COUITheme.colorScheme.labelSecondary,
@@ -1754,7 +1758,10 @@ private fun TrackedAppCard(
                     onCheckedChange = onCheckChange,
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(vertical = 6.dp),
+            ) {
                 Text(
                     text = stringResource(R.string.ct_dl_include_prerelease),
                     color = COUITheme.colorScheme.labelSecondary,
