@@ -39,6 +39,15 @@ internal object LiveCaptionHooks {
     private const val CAPTIONS_TILE_SUFFIX = "CaptionsTileService"
     private const val ROLE_SYSTEM_AUDIO_INTELLIGENCE = "android.app.role.SYSTEM_AUDIO_INTELLIGENCE"
 
+    // v1.5.1: một đường toggle duy nhất + chống bấm kép. Trước đây đường
+    // gốc bất đồng bộ và fallback sau 350ms cùng chạy: fallback bật, đường
+    // gốc về muộn đảo lại, icon đổi nhưng phụ đề không kích hoạt (Nguyễn
+    // báo lúc hiện lúc mất, ấn không tác dụng).
+    @Volatile private var lastCaptionToggleMs = 0L
+    @Volatile private var lastEnsureComponentsMs = 0L
+    @Volatile private var captionComponentNames: List<String>? = null
+    @Volatile private var loggedComponentState = false
+
     private val roleTargets = ConcurrentHashMap.newKeySet<Class<*>>()
     private val roleAttempts = ConcurrentHashMap<Int, Int>()
     private val checkingPackages = ThreadLocal<Boolean>()
@@ -326,21 +335,25 @@ internal object LiveCaptionHooks {
             XposedBridge.atomic {
                 methods.forEach { method ->
                     XposedBridge.hookInterceptor(method) { chain ->
-                        // v1.4.7: cổng expRegion là ThreadLocal đồng bộ,
-                        // đường bấm nút phụ đề chuyển thread/bất đồng bộ
-                        // là mất cổng nên lần bấm đầu vẫn không kích hoạt
-                        // (v1.4.3 bọc mọi method vẫn chưa đủ). Bật mọi
-                        // component phụ đề ASI trước, chạy đường gốc, rồi
-                        // kiểm tra trạng thái thật: chưa đổi thì tự toggle
-                        // trực tiếp qua CaptioningManager.
-                        val toggle = isCaptionToggleMethod(method.name)
-                        val before = if (toggle && liveCaptionActive()) {
-                            ensureCaptionComponentsEnabled()
-                            realCaptioningEnabled()
-                        } else null
-                        val result = withExpRegion(liveCaptionActive()) { chain.proceed() }
-                        if (before != null) scheduleCaptionToggleCheck(before, "controller#${method.name}")
-                        result
+                        // v1.5.1: MỘT đường toggle duy nhất. Method toggle/
+                        // click của controller không chạy đường gốc nữa
+                        // (đường gốc bất đồng bộ đảo trạng thái lần hai
+                        // sau fallback); tự toggle trực tiếp một lần.
+                        if (liveCaptionActive() && isCaptionToggleMethod(method.name)) {
+                            handleCaptionToggleOnce("controller#${method.name}", null)
+                            return@hookInterceptor defaultReturnValue(method.returnType)
+                        }
+                        // Truy vấn trạng thái component quyết định nút có
+                        // hiện hay không: bật component ASI trước khi hỏi
+                        // (ASI tắt lại khi công tắc của nó tắt -> nút lúc
+                        // hiện lúc mất), và ép kết quả khả dụng khi tính
+                        // năng đang bật để nút hiện ổn định mọi lần mở.
+                        if (method.name == "onGetCaptionsComponentStateW" && liveCaptionActive()) {
+                            ensureCaptionComponentsEnabledThrottled()
+                            val result = withExpRegion(true) { chain.proceed() }
+                            return@hookInterceptor forceCaptionComponentState(result)
+                        }
+                        withExpRegion(liveCaptionActive()) { chain.proceed() }
                     }
                 }
             }
@@ -386,23 +399,24 @@ internal object LiveCaptionHooks {
                         // phụ đề ngay, không phải qua ô Cài đặt nhanh trước.
                         // Chỉ kiểm tra ở init, không ở showSliderVolume
                         // (gọi liên tục khi kéo thanh trượt).
-                        if (method.name == "initDialog" || method.name == "initODICaptionsH") {
-                            if (liveCaptionActive()) ensureCaptionComponentsEnabled()
+                        if (method.name == "initDialog" || method.name == "initODICaptionsH" ||
+                            method.name == "showSliderVolume"
+                        ) {
+                            // Mọi lần mở panel (kể cả showSliderVolume) đều
+                            // giữ component ASI bật, có throttle để không
+                            // nặng khi kéo thanh trượt: nút hiện ổn định.
+                            if (liveCaptionActive()) ensureCaptionComponentsEnabledThrottled()
                         }
-                        // v1.4.7: nhận diện đúng nút phụ đề theo tên id
-                        // của view được bấm; bật component ASI trước khi
-                        // chạy đường gốc và kiểm tra trạng thái sau bấm
-                        // như ở controller, để lần bấm đầu kích hoạt ngay
-                        // không cần ấn ô Cài đặt nhanh trước.
+                        // v1.5.1: bấm nút phụ đề chỉ đi MỘT đường duy nhất
+                        // (toggle trực tiếp), không chạy đường gốc nữa để
+                        // tránh đảo trạng thái hai lần.
                         val captionClick = method.name == "onClick" &&
                             liveCaptionActive() && isCaptionButtonClick(chain.getArg(0))
-                        val before = if (captionClick) {
-                            ensureCaptionComponentsEnabled()
-                            realCaptioningEnabled()
-                        } else null
-                        val result = withExpRegion(liveCaptionActive()) { chain.proceed() }
-                        if (before != null) scheduleCaptionToggleCheck(before, "dialog#onClick")
-                        result
+                        if (captionClick) {
+                            handleCaptionToggleOnce("dialog#onClick", chain.getArg(0) as? View)
+                            return@hookInterceptor null
+                        }
+                        withExpRegion(liveCaptionActive()) { chain.proceed() }
                     }
                 }
             }
@@ -875,17 +889,21 @@ internal object LiveCaptionHooks {
         val n = name.lowercase()
         if ("caption" !in n && "odi" !in n) return false
         if (n.startsWith("get") || n.startsWith("is") || n.startsWith("onget")) return false
-        return "set" in n || "toggle" in n || "click" in n || "enable" in n || "switch" in n
+        // v1.5.1: chỉ toggle/click là cú bấm của người dùng; set/enable/
+        // switch có thể là đồng bộ trạng thái theo chương trình, chặn
+        // chúng rồi tự đảo sẽ sai trạng thái.
+        return "toggle" in n || "click" in n
     }
 
     /** View được bấm có phải nút phụ đề không, theo tên id resource. */
     private fun isCaptionButtonClick(arg: Any?): Boolean {
         val view = arg as? View ?: return false
-        if (view.id == View.NO_ID) return false
         val entry = runCatching {
             view.resources.getResourceEntryName(view.id).lowercase()
-        }.getOrNull() ?: return false
-        return "caption" in entry || "odi" in entry
+        }.getOrNull().orEmpty()
+        if ("caption" in entry || "odi" in entry) return true
+        val desc = view.contentDescription?.toString()?.lowercase().orEmpty()
+        return "caption" in desc || "phụ đề" in desc
     }
 
     /** Trạng thái phụ đề thật hiện tại, null khi không đọc được. */
@@ -897,30 +915,88 @@ internal object LiveCaptionHooks {
     }
 
     /**
-     * Sau khi đường gốc xử lý cú bấm, chờ ngắn rồi đối chiếu trạng thái
-     * thật: đã đổi thì thôi (không toggle đôi khi đường gốc chạy được),
-     * chưa đổi thì tự toggle trực tiếp. Chỉ chạy theo cú bấm, không polling.
-     * Ô Cài đặt nhanh tự đồng bộ vì hook state-sync đọc trạng thái thật
-     * mỗi lần vẽ/bắt đầu nghe.
+     * v1.5.1: đường toggle DUY NHẤT cho nút phụ đề thanh âm lượng.
+     * Chống bấm kép 900ms (dialog onClick và controller toggle cùng một
+     * cú bấm chỉ tính một lần), bật component ASI, đặt trạng thái đích
+     * trực tiếp qua CaptioningManager, rồi khẳng định lại sau 700ms nếu
+     * ASI/hệ thống tự đảo về (chỉ đặt lại đúng đích, không đảo ngược).
+     * Icon nút cập nhật theo trạng thái đích; ô Cài đặt nhanh tự đồng bộ
+     * vì hook state-sync đọc trạng thái thật mỗi lần vẽ.
      */
-    private fun scheduleCaptionToggleCheck(before: Boolean, where: String) {
+    private fun handleCaptionToggleOnce(where: String, button: View?) {
+        val now = System.currentTimeMillis()
+        synchronized(this) {
+            if (now - lastCaptionToggleMs < 900L) {
+                log("Live Caption volume toggle ignored duplicate ($where)")
+                return
+            }
+            lastCaptionToggleMs = now
+        }
+        ensureCaptionComponentsEnabled()
+        val before = realCaptioningEnabled() ?: run {
+            log("Live Caption volume toggle: cannot read real state ($where)")
+            return
+        }
+        val target = !before
+        val ok = setCaptioningEnabledDirect(target)
+        button?.let { view ->
+            view.isSelected = target
+            view.isActivated = target
+            view.alpha = if (target) 1f else 0.55f
+        }
+        log("Live Caption volume toggle single path ($where): $before -> $target ok=$ok")
         Handler(Looper.getMainLooper()).postDelayed({
             runCatching {
                 if (!liveCaptionActive()) return@runCatching
-                val now = realCaptioningEnabled() ?: return@runCatching
-                if (now != before) {
-                    log("Live Caption volume toggle OK via original path ($where): $before -> $now")
-                    return@runCatching
+                // Người dùng bấm tiếp trong lúc chờ thì lượt mới thắng.
+                if (System.currentTimeMillis() - lastCaptionToggleMs < 900L) return@runCatching
+                val current = realCaptioningEnabled() ?: return@runCatching
+                if (current != target) {
+                    ensureCaptionComponentsEnabled()
+                    val reOk = setCaptioningEnabledDirect(target)
+                    log("Live Caption volume toggle re-assert ($where): $current -> $target ok=$reOk")
                 }
-                ensureCaptionComponentsEnabled()
-                val target = !before
-                val ok = setCaptioningEnabledDirect(target)
-                log(
-                    "Live Caption volume first-press fallback ($where): " +
-                        "original path did not change state, direct toggle to $target ok=$ok"
-                )
-            }.onFailure { log("Live Caption volume toggle check failed ($where)", it) }
-        }, 350L)
+            }.onFailure { log("Live Caption volume toggle re-assert failed ($where)", it) }
+        }, 700L)
+    }
+
+    /** Giá trị trả mặc định khi chặn method toggle gốc. */
+    private fun defaultReturnValue(type: Class<*>): Any? = when (type) {
+        java.lang.Boolean.TYPE -> false
+        Integer.TYPE -> 0
+        java.lang.Long.TYPE -> 0L
+        else -> null
+    }
+
+    /**
+     * Ép kết quả truy vấn trạng thái component phụ đề thành khả dụng khi
+     * tính năng đang bật và gói ASI sẵn sàng, để nút hiện ổn định mọi lần
+     * mở panel thay vì phụ thuộc component ASI vừa bị tắt/bật lại.
+     */
+    private fun forceCaptionComponentState(result: Any?): Any? {
+        if (!loggedComponentState) {
+            loggedComponentState = true
+            log(
+                "Live Caption component state query: " +
+                    "type=${result?.javaClass?.name} value=$result"
+            )
+        }
+        if (packageState(0) != true) return result
+        return when (result) {
+            is Boolean -> true
+            is Int -> if (result == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } else result
+            else -> result
+        }
+    }
+
+    /** ensureCaptionComponentsEnabled có throttle 3 giây cho đường mở panel. */
+    private fun ensureCaptionComponentsEnabledThrottled() {
+        val now = System.currentTimeMillis()
+        if (now - lastEnsureComponentsMs < 3_000L) return
+        lastEnsureComponentsMs = now
+        ensureCaptionComponentsEnabled()
     }
 
     /**
@@ -959,13 +1035,18 @@ internal object LiveCaptionHooks {
         val token = Binder.clearCallingIdentity()
         try {
             val pm = system.packageManager
-            val flags = PackageManager.GET_SERVICES or PackageManager.GET_ACTIVITIES or
-                PackageManager.GET_RECEIVERS or PackageManager.MATCH_DISABLED_COMPONENTS
-            val info = pm.getPackageInfo(ASI_PACKAGE, flags)
-            val names = mutableListOf<String>()
-            info.services?.forEach { if (it.name != null) names += it.name }
-            info.activities?.forEach { if (it.name != null) names += it.name }
-            info.receivers?.forEach { if (it.name != null) names += it.name }
+            val cached = captionComponentNames
+            val names: List<String> = if (cached != null) cached else {
+                val flags = PackageManager.GET_SERVICES or PackageManager.GET_ACTIVITIES or
+                    PackageManager.GET_RECEIVERS or PackageManager.MATCH_DISABLED_COMPONENTS
+                val info = pm.getPackageInfo(ASI_PACKAGE, flags)
+                val found = mutableListOf<String>()
+                info.services?.forEach { if (it.name != null) found += it.name }
+                info.activities?.forEach { if (it.name != null) found += it.name }
+                info.receivers?.forEach { if (it.name != null) found += it.name }
+                captionComponentNames = found
+                found
+            }
             for (name in names) {
                 if (!name.lowercase().contains("caption")) continue
                 val component = ComponentName(ASI_PACKAGE, name)
