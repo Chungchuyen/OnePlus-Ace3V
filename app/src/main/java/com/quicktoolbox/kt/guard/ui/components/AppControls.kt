@@ -699,6 +699,7 @@ fun AppDropdownButton(
                     io.github.suqi8.coui.kmp.basic.DropdownDefaults.dropdownColors(),
                 renderInRootScaffold = true,
                 onDismiss = { expanded = false },
+                onDismissFinished = {},
             )
         }
         return
