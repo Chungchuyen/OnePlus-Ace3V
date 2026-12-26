@@ -496,7 +496,13 @@ fun GuideSwitchPreference(
         summary = visible,
         startAction = startAction,
         endActions = {
-            if (guide != null) InfoIconButton(title = title, guide = guide)
+            // Ô i cố định 40dp: cột i thẳng hàng trong cùng nhóm, công
+            // tắc/mũi tên không nhảy vị trí giữa hàng có/không có i.
+            if (guide != null) {
+                InfoIconButton(title = title, guide = guide)
+            } else {
+                Spacer(Modifier.size(40.dp))
+            }
             endActions?.invoke(this)
         },
         bottomAction = bottomAction,
@@ -525,7 +531,13 @@ fun GuideArrowPreference(
         summary = visible,
         startAction = startAction,
         endActions = {
-            if (guide != null) InfoIconButton(title = title, guide = guide)
+            // Ô i cố định 40dp: cột i thẳng hàng trong cùng nhóm, công
+            // tắc/mũi tên không nhảy vị trí giữa hàng có/không có i.
+            if (guide != null) {
+                InfoIconButton(title = title, guide = guide)
+            } else {
+                Spacer(Modifier.size(40.dp))
+            }
             endActions?.invoke(this)
         },
         bottomAction = bottomAction,
@@ -558,11 +570,13 @@ fun GuideBasicComponent(
         title = title,
         summary = visible,
         startAction = startAction,
-        endActions = if (guide == null && endActions == null) null else {
-            {
-                if (guide != null) InfoIconButton(title = title ?: "Hướng dẫn", guide = guide)
-                endActions?.invoke(this)
+        endActions = {
+            if (guide != null) {
+                InfoIconButton(title = title ?: "Hướng dẫn", guide = guide)
+            } else {
+                Spacer(Modifier.size(40.dp))
             }
+            endActions?.invoke(this)
         },
         bottomAction = bottomAction,
         insideMargin = insideMargin,
