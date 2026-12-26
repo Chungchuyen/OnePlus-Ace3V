@@ -69,13 +69,11 @@ import com.kooritea.fcmfix.ui.theme.levelColor
 import com.quicktoolbox.kt.guard.ui.components.GuardSheet
 import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
-import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.Chip as CouiChip
 import io.github.suqi8.coui.kmp.basic.TextButton as CouiTextButton
 import io.github.suqi8.coui.kmp.basic.topAppBarSearchContent
-import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import com.kooritea.fcmfix.util.SelfCheck.Level
 import java.util.Locale

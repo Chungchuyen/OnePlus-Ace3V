@@ -147,9 +147,20 @@ internal fun MaterialCoogleDialog(current: CoogleState, onConfirm: () -> Unit, o
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm, enabled = texts.confirmEnabled) { Text(texts.confirm) }
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = texts.confirm,
+    onClick = onConfirm,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+    enabled = texts.confirmEnabled,
+)
         },
-        dismissButton = texts.dismiss?.let { label -> { TextButton(onClick = onDismiss) { Text(label) } } }
+        dismissButton = texts.dismiss?.let { label -> { com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = label,
+    onClick = onDismiss,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+) } }
     )
 }
 

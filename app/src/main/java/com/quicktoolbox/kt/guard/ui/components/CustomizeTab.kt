@@ -96,9 +96,7 @@ import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.ViewBlurStyle
 import io.github.suqi8.coui.kmp.blur.couiViewBlur
 import io.github.suqi8.coui.kmp.effect.MaterialBackdropSpec
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.SliderPreference
-import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import shop.terramoor.github.io.settings.ColorLyricBridge
 import shop.terramoor.github.io.settings.FluidLyricsUiState
@@ -1213,24 +1211,15 @@ private fun SourcesAndBehaviorSection(
 
     Spacer(modifier = Modifier.height(4.dp))
 
-    OutlinedButton(
+    com.quicktoolbox.kt.guard.ui.components.AppButton(
+        label = "Khôi phục cài đặt mặc định",
         onClick = onResetDefaults,
-        enabled = enabled,
-        shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, colors.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
-    ) {
-        Text(
-            text = "Khôi phục cài đặt mặc định",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.textPrimary,
-            maxLines = 1,
-            softWrap = false
-        )
-    }
+            .height(44.dp),
+        kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+        enabled = enabled,
+    )
 }
 
 /** Nội dung 4 mục con Fluid; thẻ chứa là COUI Card hoặc Surface M3 theo kiểu. */
@@ -1364,13 +1353,19 @@ private fun CustomizeActionRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = subtitle,
-                fontSize = 11.sp,
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            val visibleSub = splitGuideSummary(subtitle).first
+            if (!visibleSub.isNullOrBlank()) {
+                Text(
+                    text = visibleSub,
+                    fontSize = 11.sp,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        splitGuideSummary(subtitle).second?.let { guide ->
+            InfoIconButton(title = title, guide = guide)
         }
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
@@ -1535,19 +1530,13 @@ private fun ManualLyricsSearchBottomSheet(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.weight(1f)
                 )
-                Button(
+                AppButton(
+                    label = if (state.isSearchingManualLyrics) "Đang tìm…" else "Tìm",
                     onClick = { ColorLyricBridge.searchLyricsManually(query) },
+                    kind = AppButtonKind.PRIMARY,
                     enabled = query.isNotBlank() && !state.isSearchingManualLyrics,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
-                ) {
-                    if (state.isSearchingManualLyrics) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                    } else {
-                        Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
-                }
+                    icon = Icons.Rounded.Search,
+                )
             }
 
             if (state.manualSearchResults.isEmpty() && !state.isSearchingManualLyrics) {
@@ -1772,12 +1761,10 @@ private fun MusicPlayersBottomSheet(
                 color = colors.textSecondary
             )
 
-            OutlinedTextField(
-                value = filter,
-                onValueChange = { filter = it },
-                placeholder = { Text("Tìm ứng dụng (YouTube Music, Spotify, Zing MP3...)", fontSize = 12.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+            AppSearchField(
+                query = filter,
+                onQueryChange = { filter = it },
+                placeholder = "Tìm ứng dụng (YouTube Music, Spotify, Zing MP3...)",
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -1878,12 +1865,18 @@ private fun CustomizeToggleRow(
                 fontWeight = FontWeight.SemiBold,
                 color = if (enabled) colors.textPrimary else colors.textSecondary
             )
-            Text(
-                text = subtitle,
-                fontSize = 11.sp,
-                color = colors.textSecondary,
-                lineHeight = 14.sp
-            )
+            val visibleSub = splitGuideSummary(subtitle).first
+            if (!visibleSub.isNullOrBlank()) {
+                Text(
+                    text = visibleSub,
+                    fontSize = 11.sp,
+                    color = colors.textSecondary,
+                    lineHeight = 14.sp
+                )
+            }
+        }
+        splitGuideSummary(subtitle).second?.let { guide ->
+            InfoIconButton(title = title, guide = guide)
         }
         AppSwitch(
             checked = checked,

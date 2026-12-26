@@ -18,12 +18,9 @@ import androidx.compose.ui.unit.dp
 import com.quicktoolbox.kt.XposedServiceHub
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
-import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.SmallTitle
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
-import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -286,16 +283,26 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = "Buộc dừng",
+    onClick = {
                     confirmApply = null
                     targets.forEach { RootForceStopper.forceStop(it, null) }
                     scope.launch {
                         snackbarHostState.showSnackbar("Đã buộc dừng ${targets.size} app")
                     }
-                }) { Text("Buộc dừng") }
+                },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
             },
             dismissButton = {
-                TextButton(onClick = { confirmApply = null }) { Text("Huỷ") }
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = "Huỷ",
+    onClick = { confirmApply = null },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
             },
         )
     }

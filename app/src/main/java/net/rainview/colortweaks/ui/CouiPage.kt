@@ -102,8 +102,8 @@ fun CouiPage(
     val scrollBehavior = COUIScrollBehavior()
     val colors = COUITheme.colorScheme
     val backdrop = rememberPageBackdrop()
-    val scrollOffsetPx = scrollBehavior.glowScrollOffsetPx()
-    val showGlow = backdrop != null && scrollOffsetPx > 0.5f
+    val scrollOffsetPx = maxOf(scrollBehavior.glowScrollOffsetPx(), com.quicktoolbox.kt.guard.ui.components.glowFloorPx())
+    val showGlow = backdrop != null
     val popupBlur = rememberPopupMaterialBlur(if (showGlow) backdrop else null)
 
     if (embedded) {

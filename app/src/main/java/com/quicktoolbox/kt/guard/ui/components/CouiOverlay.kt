@@ -149,9 +149,10 @@ fun CouiGlowHeader(
         // trợ shader); ở đây chỉ vẽ glow khi có backdrop ghi trang.
         if (backdrop != null) {
             val scheme = COUITheme.colorScheme
+            val glowFloor = glowFloorPx()
             TopAppBarGlow(
                 backdrop = backdrop,
-                scrollOffsetPx = { scrollBehavior?.state?.glowScrollOffsetPx ?: 0f },
+                scrollOffsetPx = { maxOf(scrollBehavior?.state?.glowScrollOffsetPx ?: 0f, glowFloor) },
                 isDark = scheme.isDark,
                 baseColor = scheme.backgroundWithCard,
                 enabled = true,

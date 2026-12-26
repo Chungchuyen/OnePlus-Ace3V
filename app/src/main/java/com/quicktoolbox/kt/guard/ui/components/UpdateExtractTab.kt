@@ -175,47 +175,21 @@ fun UpdateAndExtractTabContent(
                     )
                 }
 
-                FilledTonalButton(
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = if (isVi) "Đang đọc bảng phân vùng..." else "Reading payload manifest...",
                     onClick = {
                         val trimmed = payloadUrlInput.trim()
                         if (trimmed.isNotBlank()) {
                             onScanPayloadFromUrl(trimmed, "Remote_OTA")
                         }
                     },
-                    enabled = payloadUrlInput.trim().startsWith("https://", ignoreCase = true) && !isScanningPayload,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = colors.primaryContainer,
-                        contentColor = colors.primary
-                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp)
-                ) {
-                    if (isScanningPayload) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = colors.primary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isVi) "Đang đọc bảng phân vùng..." else "Reading payload manifest...",
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    } else {
-                        Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isVi) "Quét phân vùng từ URL" else "Scan Partitions from URL",
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
+                        .height(46.dp),
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                    enabled = payloadUrlInput.trim().startsWith("https://", ignoreCase = true) && !isScanningPayload,
+                    icon = Icons.Rounded.Search,
+                )
 
                 HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
 
@@ -270,23 +244,15 @@ fun UpdateAndExtractTabContent(
                 }
 
                 if (hasLocalZip) {
-                    OutlinedButton(
+                    com.quicktoolbox.kt.guard.ui.components.AppButton(
+                        label = if (isVi) "Quét phân vùng từ tệp ZIP" else "Scan Partitions from Local ZIP",
                         onClick = onScanLocalZip,
-                        enabled = !isScanningPayload,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.5.dp, colors.primary),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp)
-                    ) {
-                        Text(
-                            text = if (isVi) "Quét phân vùng từ tệp ZIP" else "Scan Partitions from Local ZIP",
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.primary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                            .height(46.dp),
+                        kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                        enabled = !isScanningPayload,
+                    )
                 }
             }
         }
@@ -351,53 +317,27 @@ fun PartitionExtractPickerSheet(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = if (isVi) "Chọn nhanh 3 phân vùng OTA" else "Quick: 3 Post-OTA",
                     onClick = {
                         selectedNames.clear()
                         val otaSet = setOf("init_boot", "recovery", "abl")
                         picker.partitions.filter { it.name in otaSet }.forEach { selectedNames.add(it.name) }
                     },
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = colors.primaryContainer,
-                        contentColor = colors.primary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = if (isVi) "Chọn nhanh 3 phân vùng OTA" else "Quick: 3 Post-OTA",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                )
 
-                FilledTonalButton(
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = if (isVi) "Bỏ chọn" else "Clear",
                     onClick = { selectedNames.clear() },
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = colors.secondarySurface,
-                        contentColor = colors.textPrimary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = if (isVi) "Bỏ chọn" else "Clear",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                )
             }
 
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text(if (isVi) "Tìm tên phân vùng (vd: init_boot, abl)..." else "Filter partitions...", fontSize = 13.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+            AppSearchField(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = if (isVi) "Tìm tên phân vùng (vd: init_boot, abl)..." else "Filter partitions...",
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -449,26 +389,15 @@ fun PartitionExtractPickerSheet(
                 }
             }
 
-            Button(
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+                label = if (isVi) "Trích xuất ${selectedNames.size} phân vùng" else "Extract ${selectedNames.size} Partition(s)",
                 onClick = { onConfirmExtract(selectedNames.toList()) },
-                enabled = selectedNames.isNotEmpty(),
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primary,
-                    contentColor = Color.White
-                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                Text(
-                    text = if (isVi) "Trích xuất ${selectedNames.size} phân vùng" else "Extract ${selectedNames.size} Partition(s)",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+                    .height(50.dp),
+                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
+                enabled = selectedNames.isNotEmpty(),
+            )
         }
     }
 }

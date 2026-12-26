@@ -1,6 +1,10 @@
 name: Build APK
 on:
   workflow_dispatch:
+  # Đẩy code lên main tự build + ra Release (Nguyễn chốt Muse tự đẩy/tự build
+  # không hỏi lại; trước đây phải bấm tay workflow_dispatch trên trình duyệt).
+  push:
+    branches: [main]
 permissions:
   contents: write
 concurrency:

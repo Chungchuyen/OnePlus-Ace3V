@@ -106,7 +106,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.Card as CouiCard
@@ -145,10 +144,8 @@ import io.github.suqi8.coui.kmp.icon.extended.Refresh
 import io.github.suqi8.coui.kmp.icon.extended.Search
 import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.icon.extended.Unlock
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
-import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.COUILayoutGrid
 import io.github.suqi8.coui.kmp.utils.overScrollVertical
@@ -464,10 +461,9 @@ internal fun CouiPageScaffold(
 ) {
     val scrollBehavior = COUIScrollBehavior()
     val backdrop = rememberPageBackdrop()
-    val scrollOffsetPx = scrollBehavior.glowScrollOffsetPx()
-    val scrolled = scrollOffsetPx > 0.5f
-    val captureBackdrop = backdrop != null && (scrolled || overlayActive)
-    val showGlow = backdrop != null && scrolled
+    val scrollOffsetPx = maxOf(scrollBehavior.glowScrollOffsetPx(), com.quicktoolbox.kt.guard.ui.components.glowFloorPx())
+    val captureBackdrop = backdrop != null
+    val showGlow = backdrop != null
     val popup = LocalPopupMaterialBlur.current ?: rememberPopupMaterialBlur(if (captureBackdrop) backdrop else null)
     val colors = COUITheme.colorScheme
     val barColor = if (showGlow) Color.Transparent else colors.backgroundWithCard

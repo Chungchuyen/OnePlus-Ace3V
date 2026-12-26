@@ -86,7 +86,7 @@ import io.github.suqi8.coui.kmp.basic.Card as CouiCard
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.SnackbarHost as CouiSnackbarHost
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState as CouiSnackbarHostState
-import io.github.suqi8.coui.kmp.preference.SwitchPreference
+import com.quicktoolbox.kt.guard.ui.components.SwitchPreference
 import com.quicktoolbox.kt.guard.ui.components.AquamorphicFloatingNavBar
 import com.quicktoolbox.kt.guard.ui.components.BackupScannerCard
 import com.quicktoolbox.kt.guard.ui.components.ConfirmFlashBottomSheet

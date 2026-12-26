@@ -28,12 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.SmallTitle
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
-import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
-import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.launch
 import com.quicktoolbox.kt.R
@@ -539,17 +535,20 @@ private fun ClockFormatDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSaved(format) }) {
-                MaterialText(text = "OK", color = colors.primary, fontWeight = FontWeight.SemiBold)
-            }
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = "OK",
+    onClick = { onSaved(format) },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                MaterialText(
-                    text = stringResource(R.string.ct_common_cancel),
-                    color = colors.labelSecondary,
-                )
-            }
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.ct_common_cancel),
+    onClick = onDismiss,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
         },
     )
 }

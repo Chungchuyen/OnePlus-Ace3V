@@ -52,8 +52,6 @@ import io.github.suqi8.coui.kmp.basic.SnackbarHostState as CouiSnackbarHostState
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Back
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
-import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.glowScrollOffsetPx
 import io.github.suqi8.coui.kmp.blur.TopAppBarGlow
@@ -81,8 +79,8 @@ fun SettingsScreen(
     // thanh trên trong suốt + TopAppBarGlow khi đã cuộn.
     val couiScrollBehavior = COUIScrollBehavior()
     val glowBackdrop = rememberCouiBackdrop()
-    val scrollOffsetPx = couiScrollBehavior.glowScrollOffsetPx()
-    val showGlow = glowBackdrop != null && scrollOffsetPx > 0.5f
+    val scrollOffsetPx = maxOf(couiScrollBehavior.glowScrollOffsetPx(), com.quicktoolbox.kt.guard.ui.components.glowFloorPx())
+    val showGlow = glowBackdrop != null
     val content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit = { padding ->
         LazyColumn(
             Modifier.fillMaxSize()
@@ -258,12 +256,22 @@ fun SettingsScreen(
             title = { Text(stringResource(R.string.allow_all_confirm)) },
             text = { Text(stringResource(R.string.allow_all_confirm_hint, fcmApps.size)) },
             confirmButton = {
-                TextButton(onClick = {
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.allow),
+    onClick = {
                     confirmAllowAll = false
                     actions.allowAllFcm()
-                }) { Text(stringResource(R.string.allow)) }
+                },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
             },
-            dismissButton = { TextButton(onClick = { confirmAllowAll = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.cancel),
+    onClick = { confirmAllowAll = false },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+) },
         )
     }
 }

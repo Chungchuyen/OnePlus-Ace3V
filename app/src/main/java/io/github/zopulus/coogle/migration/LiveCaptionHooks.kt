@@ -304,8 +304,22 @@ internal object LiveCaptionHooks {
         val group = "systemui:volume-controller-captions-gate"
         if (!markClassHooked(cls, group)) return
         runCatching {
-            val methods = cls.declaredMethods.filter { it.name == "onGetCaptionsComponentStateW" }
-            check(methods.isNotEmpty()) { "OplusVolumeControllerExImpl#onGetCaptionsComponentStateW not found" }
+            // v1.4.3: bọc MỌI method liên quan captions/ODI của controller,
+            // không chỉ onGetCaptionsComponentStateW. Đường bấm nút phụ đề
+            // trên thanh âm lượng đi qua method toggle riêng của controller/
+            // dialog; method đó không được bọc expRegion thì isExpRegion
+            // trả false và lần bấm đầu không kích hoạt được (chỉ ô Cài đặt
+            // nhanh của ASI bấm được vì không qua cổng vùng này).
+            val methods = cls.declaredMethods.filter { method ->
+                val name = method.name.lowercase()
+                "caption" in name || "odi" in name
+            }
+            check(methods.any { it.name == "onGetCaptionsComponentStateW" }) {
+                "OplusVolumeControllerExImpl#onGetCaptionsComponentStateW not found"
+            }
+            for (method in methods) {
+                log("Live Caption volume gate: hooking OplusVolumeControllerExImpl#${method.name}")
+            }
             XposedBridge.atomic {
                 methods.forEach { method ->
                     XposedBridge.hookInterceptor(method) { chain ->
@@ -333,11 +347,31 @@ internal object LiveCaptionHooks {
                 "initODICaptionsAnimation",
                 "showSliderVolume",
             )
-            val methods = cls.declaredMethods.filter { it.name in targetNames }
+            // v1.4.3: thêm mọi method captions/ODI (gồm đường bấm/toggle
+            // nút phụ đề) vào cùng cổng expRegion như init/show. Trước đây
+            // chỉ init/show được bọc nên nút hiện nhưng bấm lần đầu không
+            // kích hoạt; ô Cài đặt nhanh bấm được rồi thì trạng thái ASI
+            // đã bật nên các lần sau trông như bình thường.
+            val methods = cls.declaredMethods.filter { method ->
+                val name = method.name.lowercase()
+                method.name in targetNames || "caption" in name || "odi" in name || name == "onclick"
+            }
             check(methods.any { it.name == "initDialog" }) { "OplusVolumeDialogView#initDialog not found" }
+            for (method in methods) {
+                log("Live Caption volume gate: hooking OplusVolumeDialogView#${method.name}")
+            }
             XposedBridge.atomic {
                 methods.forEach { method ->
                     XposedBridge.hookInterceptor(method) { chain ->
+                        // Mở panel âm lượng: đảm bảo component tile phụ đề
+                        // không bị ASI tắt (ASI tắt component khi công tắc
+                        // của nó tắt), để lần bấm đầu bind được dịch vụ
+                        // phụ đề ngay, không phải qua ô Cài đặt nhanh trước.
+                        // Chỉ kiểm tra ở init, không ở showSliderVolume
+                        // (gọi liên tục khi kéo thanh trượt).
+                        if (method.name == "initDialog" || method.name == "initODICaptionsH") {
+                            if (liveCaptionActive()) ensureCaptionTileComponentEnabled()
+                        }
                         withExpRegion(liveCaptionActive()) { chain.proceed() }
                     }
                 }

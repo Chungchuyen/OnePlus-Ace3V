@@ -169,7 +169,12 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
                                             onClick = { hidden = emptySet() },
                                         )
                                     } else {
-                                        TextButton(onClick = { hidden = emptySet() }) { Text(stringResource(R.string.filter_reset)) }
+                                        com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.filter_reset),
+    onClick = { hidden = emptySet() },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
                                     }
                                 }
                             }

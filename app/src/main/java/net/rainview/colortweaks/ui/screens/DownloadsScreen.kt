@@ -90,16 +90,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.quicktoolbox.kt.R
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Download
-import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.SmallTitle
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
-import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
-import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -2432,42 +2428,31 @@ private fun VideoEngineInstallDialog(
         },
         confirmButton = {
             if (installOpened) {
-                TextButton(onClick = onCheckAgain, enabled = !busy) {
-                    MaterialText(
-                        text = stringResource(R.string.ct_dl_check_companion_again),
-                        color = colors.primary,
-                    )
-                }
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.ct_dl_check_companion_again),
+    onClick = onCheckAgain,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+    enabled = !busy,
+)
             } else {
-                TextButton(
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = stringResource(R.string.ct_dl_install_companion_from_file),
                     onClick = onInstall,
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+                    small = true,
                     enabled = !busy,
-                ) {
-                    if (busy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = colors.primary,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    MaterialText(
-                        text = stringResource(R.string.ct_dl_install_companion_from_file),
-                        color = colors.primary,
-                    )
-                }
+                )
             }
         },
         dismissButton = {
-            TextButton(
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+                label = stringResource(R.string.ct_dl_later),
                 onClick = onDismiss,
+                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+                small = true,
                 enabled = !busy,
-            ) {
-                MaterialText(
-                    text = stringResource(R.string.ct_dl_later),
-                    color = colors.primary,
-                )
-            }
+            )
         },
     )
 }
@@ -2548,20 +2533,20 @@ private fun VideoQualityDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
-                MaterialText(
-                    text = stringResource(R.string.ct_dl_start_video_download),
-                    color = colors.primary,
-                )
-            }
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.ct_dl_start_video_download),
+    onClick = onConfirm,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                MaterialText(
-                    text = stringResource(R.string.ct_common_cancel),
-                    color = colors.primary,
-                )
-            }
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.ct_common_cancel),
+    onClick = onDismiss,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
         },
     )
 }
@@ -2618,25 +2603,22 @@ private fun InputDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm, enabled = !busy) {
-                if (busy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = colors.primary,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                MaterialText(text = confirmText, color = colors.primary)
-            }
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = confirmText,
+    onClick = onConfirm,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+    enabled = !busy,
+)
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) {
-                MaterialText(
-                    text = stringResource(R.string.ct_common_cancel),
-                    color = colors.primary,
-                )
-            }
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.ct_common_cancel),
+    onClick = onDismiss,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+    enabled = !busy,
+)
         },
     )
 }
@@ -2757,21 +2739,21 @@ private fun LinkAppDialog(
         },
         confirmButton = {
             if (tracked.packageName.isNotBlank()) {
-                TextButton(onClick = onUnlink) {
-                    MaterialText(
-                        text = stringResource(R.string.ct_dl_unlink_app),
-                        color = colors.error,
-                    )
-                }
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.ct_dl_unlink_app),
+    onClick = onUnlink,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                MaterialText(
-                    text = stringResource(R.string.ct_common_cancel),
-                    color = colors.primary,
-                )
-            }
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.ct_common_cancel),
+    onClick = onDismiss,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
         },
     )
 }
@@ -2841,12 +2823,12 @@ private fun AssetDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                MaterialText(
-                    text = stringResource(R.string.ct_common_cancel),
-                    color = colors.primary,
-                )
-            }
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.ct_common_cancel),
+    onClick = onDismiss,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
         },
     )
 }
@@ -2877,17 +2859,20 @@ private fun ConfirmDialog(
             MaterialText(text = message, color = colors.labelSecondary)
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
-                MaterialText(text = confirmText, color = colors.error)
-            }
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = confirmText,
+    onClick = onConfirm,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                MaterialText(
-                    text = stringResource(R.string.ct_common_cancel),
-                    color = colors.primary,
-                )
-            }
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.ct_common_cancel),
+    onClick = onDismiss,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
         },
     )
 }
@@ -2941,23 +2926,16 @@ private fun ActionButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val colors = COUITheme.colorScheme
-    Box(
-        modifier = modifier
-            .alpha(if (enabled) 1f else 0.45f)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (primary) colors.primary else colors.secondaryContainer)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            color = if (primary) colors.onPrimary else colors.labelPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
+    // Nút theo Skill COUI (v1.4.3): AppButton bậc Small gốc COUI.
+    com.quicktoolbox.kt.guard.ui.components.AppButton(
+        label = text,
+        onClick = onClick,
+        modifier = modifier,
+        kind = if (primary) com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY
+        else com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+        small = true,
+        enabled = enabled,
+    )
 }
 
 @Composable

@@ -89,7 +89,6 @@ import io.github.suqi8.coui.kmp.basic.TextButton as CouiTextButton
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -687,9 +686,12 @@ private fun MaterialAboutPage(
                         Spacer(Modifier.height(8.dp))
                         Text("GitHub", style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.height(10.dp))
-                        FilledTonalButton(onClick = openGitHub, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.cg_about_repo_button), maxLines = 1)
-                        }
+                        com.quicktoolbox.kt.guard.ui.components.AppButton(
+                            label = stringResource(R.string.cg_about_repo_button),
+                            onClick = openGitHub,
+                            modifier = Modifier.fillMaxWidth(),
+                            kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                        )
                     }
 
                     Column(
@@ -708,9 +710,12 @@ private fun MaterialAboutPage(
                         Spacer(Modifier.height(8.dp))
                         Text(afdianName, style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.height(10.dp))
-                        Button(onClick = openAfdian, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.cg_about_sponsor_button), maxLines = 1)
-                        }
+                        com.quicktoolbox.kt.guard.ui.components.AppButton(
+                            label = stringResource(R.string.cg_about_sponsor_button),
+                            onClick = openAfdian,
+                            modifier = Modifier.fillMaxWidth(),
+                            kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
+                        )
                     }
                 }
             }
@@ -832,17 +837,23 @@ private fun MaterialOpenSourcePage(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(if (isProject) R.string.cg_oss_action_homepage else R.string.cg_oss_action_open_repo),
+    onClick = {
                     dialog = null
                     onOpenUrl(targetUrl)
-                }) {
-                    Text(stringResource(if (isProject) R.string.cg_oss_action_homepage else R.string.cg_oss_action_open_repo))
-                }
+                },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
             },
             dismissButton = {
-                TextButton(onClick = { dialog = null }) {
-                    Text(stringResource(R.string.cg_oss_action_close))
-                }
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.cg_oss_action_close),
+    onClick = { dialog = null },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
             },
         )
     }
@@ -951,14 +962,24 @@ internal fun UpdateAvailableDialog(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.cg_update_action_go),
+    onClick = {
                     val url = info.downloadUrl
                     onDismiss()
                     onOpenUrl(url)
-                }) { Text(stringResource(R.string.cg_update_action_go)) }
+                },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
             },
             dismissButton = {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cg_update_action_later)) }
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.cg_update_action_later),
+    onClick = onDismiss,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
             },
         )
     }

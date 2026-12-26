@@ -17,11 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.SmallTitle
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
-import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import com.quicktoolbox.kt.BuildConfig
 import com.quicktoolbox.kt.KernelModuleManager
 import com.quicktoolbox.kt.ScriptInstaller
@@ -410,7 +408,8 @@ fun CompanionManagerScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = "Xoá",
                     onClick = {
                         confirm = null
                         when (target) {
@@ -423,10 +422,17 @@ fun CompanionManagerScreen(
                             CompanionConfirm.ALL -> deleteAll()
                         }
                     },
-                ) { Text("Xoá") }
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+                    small = true,
+                )
             },
             dismissButton = {
-                TextButton(onClick = { confirm = null }) { Text("Huỷ") }
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = "Huỷ",
+    onClick = { confirm = null },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
             },
         )
     }

@@ -644,44 +644,24 @@ fun PostOtaFlashCard(
                         fontWeight = FontWeight.Bold,
                         color = colors.textPrimary
                     )
-                    Text(
-                        text = strings.postOtaSubtitle,
-                        fontSize = 12.sp,
-                        color = colors.textSecondary,
-                        lineHeight = 16.sp
-                    )
                 }
+                InfoIconButton(
+                    title = strings.postOtaTitle(targetSlotDisplay),
+                    guide = strings.postOtaSubtitle,
+                )
             }
 
             // 1-Tap Load from Latest Backup
-            FilledTonalButton(
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+                label = strings.loadLatestBackup,
                 onClick = onLoadLatestBackup,
-                enabled = deviceInfo.isRooted && !isBusy,
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = colors.primaryContainer,
-                    contentColor = colors.primary
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.History,
-                    contentDescription = null,
-                    modifier = Modifier.size(17.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = strings.loadLatestBackup,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+                    .height(42.dp),
+                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                enabled = deviceInfo.isRooted && !isBusy,
+                icon = Icons.Rounded.History,
+            )
 
             HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
 
@@ -811,53 +791,30 @@ fun PostOtaFlashCard(
                                 )
                             }
                         } else {
-                            Text(
-                                text = partDesc,
-                                fontSize = 11.sp,
-                                color = colors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            InfoIconButton(title = part.partitionName, guide = partDesc)
                         }
                     }
                 }
             }
 
             // Primary CTA Button
-            Button(
-                onClick = onFlashSelected,
-                enabled = deviceInfo.isRooted &&
-                    deviceInfo.inactiveSlot.isNotBlank() &&
-                    selectedReadyCount > 0 &&
-                    !isBusy,
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primary,
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Bolt,
-                    contentDescription = null,
-                    modifier = Modifier.size(19.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (selectedReadyCount > 0) {
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+                label = if (selectedReadyCount > 0) {
                         strings.flashSelectedCount(selectedReadyCount, targetSlotDisplay)
                     } else {
                         strings.pickOrLoadToFlash
                     },
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+                onClick = onFlashSelected,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
+                enabled = deviceInfo.isRooted &&
+                    deviceInfo.inactiveSlot.isNotBlank() &&
+                    selectedReadyCount > 0 &&
+                    !isBusy,
+                icon = Icons.Rounded.Bolt,
+            )
         }
     }
 }
@@ -932,55 +889,26 @@ fun BackupScannerCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilledTonalButton(
+                    com.quicktoolbox.kt.guard.ui.components.AppButton(
+                        label = strings.rescan,
                         onClick = onRescan,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp),
+                        kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
                         enabled = deviceInfo.isRooted && !isScanningPartitions && !isBusy,
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = colors.secondarySurface,
-                            contentColor = colors.textPrimary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = strings.rescan,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                        icon = Icons.Rounded.Refresh,
+                    )
 
-                    FilledTonalButton(
+                    com.quicktoolbox.kt.guard.ui.components.AppButton(
+                        label = if (allSelected) strings.deselectAll else strings.selectAll,
                         onClick = { onToggleSelectAll(!allSelected) },
-                        enabled = partitions.isNotEmpty() && !isBusy,
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = colors.secondarySurface,
-                            contentColor = colors.textPrimary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(36.dp)
-                    ) {
-                        Text(
-                            text = if (allSelected) strings.deselectAll else strings.selectAll,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                            .height(36.dp),
+                        kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                        enabled = partitions.isNotEmpty() && !isBusy,
+                    )
                 }
 
                 if (isScanningSha) {
@@ -1171,61 +1099,28 @@ fun BackupScannerCard(
 
             // ── PINNED BOTTOM ACTIONS (Always above Floating NavBar) ─────────
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = strings.scanMorePartitions,
                     onClick = onOpenExtraPartitions,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp),
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
                     enabled = deviceInfo.isRooted && !isBusy,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, colors.cardBorder),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = strings.scanMorePartitions,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                    icon = Icons.Rounded.Add,
+                )
 
-                Button(
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = if (selectedCount > 0) strings.backupSelectedCount(selectedCount)
+                        else strings.selectPartitionsToBackup,
                     onClick = onBackupSelected,
-                    enabled = deviceInfo.isRooted && selectedCount > 0 && !isBusy,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = Color.White
-                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Backup,
-                        contentDescription = null,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (selectedCount > 0) strings.backupSelectedCount(selectedCount)
-                        else strings.selectPartitionsToBackup,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                        .height(48.dp),
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
+                    enabled = deviceInfo.isRooted && selectedCount > 0 && !isBusy,
+                    icon = Icons.Rounded.Backup,
+                )
             }
         }
     }
@@ -1473,30 +1368,13 @@ fun ManualFlashCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalButton(
+                    com.quicktoolbox.kt.guard.ui.components.AppButton(
+                        label = strings.pickImgFile,
                         onClick = onPickManualFile,
+                        kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
                         enabled = !isBusy,
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = colors.cardSurface,
-                            contentColor = colors.primary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FolderOpen,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = strings.pickImgFile,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                        icon = Icons.Rounded.FolderOpen,
+                    )
 
                     if (stagedFile != null) {
                         IconButton(
@@ -1516,28 +1394,15 @@ fun ManualFlashCard(
             }
 
             // Outlined Pill Action Button
-            OutlinedButton(
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+                label = strings.flashSelectedPartition,
                 onClick = onFlashManual,
-                enabled = deviceInfo.isRooted && stagedFile != null && !isBusy,
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(
-                    1.5.dp,
-                    if (deviceInfo.isRooted && stagedFile != null && !isBusy) colors.primary else colors.cardBorder
-                ),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                Text(
-                    text = strings.flashSelectedPartition,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+                    .height(50.dp),
+                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                enabled = deviceInfo.isRooted && stagedFile != null && !isBusy,
+            )
         }
     }
 }

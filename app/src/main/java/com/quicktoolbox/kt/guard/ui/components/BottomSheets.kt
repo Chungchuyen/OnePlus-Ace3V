@@ -733,31 +733,25 @@ fun PowerMenuBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedButton(
+                    com.quicktoolbox.kt.guard.ui.components.AppButton(
+                        label = strings.back,
                         onClick = { confirmEdl = false },
-                        shape = RoundedCornerShape(50),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Text(strings.back, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-                    }
-                    Button(
+                            .height(48.dp),
+                        kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                    )
+                    com.quicktoolbox.kt.guard.ui.components.AppButton(
+                        label = strings.enterEdlNow,
                         onClick = {
                             onDismiss()
                             onExecutePower(PowerAction.EDL)
                         },
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.danger,
-                            contentColor = Color.White
-                        ),
                         modifier = Modifier
                             .weight(1.2f)
-                            .height(48.dp)
-                    ) {
-                        Text(strings.enterEdlNow, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-                    }
+                            .height(48.dp),
+                        kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.DANGER,
+                    )
                 }
             }
         }
@@ -864,18 +858,15 @@ fun PartitionPickerBottomSheet(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.weight(1f)
                 )
-                Button(
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = strings.pick,
                     onClick = {
                         onSelectPartition(customInput.trim())
                         onDismiss()
                     },
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
                     enabled = isCustomValid,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
-                ) {
-                    Text(strings.pick, fontWeight = FontWeight.SemiBold)
-                }
+                )
             }
         }
     }
@@ -1012,41 +1003,22 @@ fun ConfirmFlashBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedButton(
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = strings.cancel,
                     onClick = onDismiss,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, colors.cardBorder),
                     modifier = Modifier
                         .weight(0.9f)
-                        .height(50.dp)
-                ) {
-                    Text(
-                        text = strings.cancel,
-                        color = colors.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-                Button(
+                        .height(50.dp),
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                )
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = strings.confirmAndFlash,
                     onClick = onConfirm,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (hasDangerous) colors.danger else colors.primary,
-                        contentColor = Color.White
-                    ),
                     modifier = Modifier
                         .weight(1.4f)
-                        .height(50.dp)
-                ) {
-                    Text(
-                        text = strings.confirmAndFlash,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                        .height(50.dp),
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.DANGER,
+                )
             }
         }
     }
@@ -1250,78 +1222,47 @@ fun FlashLogBottomSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedButton(
+                        com.quicktoolbox.kt.guard.ui.components.AppButton(
+                            label = strings.cancel,
                             onClick = { confirmReboot = false },
-                            shape = RoundedCornerShape(50),
                             modifier = Modifier
                                 .weight(0.9f)
-                                .height(48.dp)
-                        ) {
-                            Text(strings.cancel, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-                        }
-                        Button(
+                                .height(48.dp),
+                            kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                        )
+                        com.quicktoolbox.kt.guard.ui.components.AppButton(
+                            label = strings.confirmReboot,
                             onClick = onRebootNow,
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
                             modifier = Modifier
                                 .weight(1.4f)
-                                .height(48.dp)
-                        ) {
-                            Text(strings.confirmReboot, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-                        }
+                                .height(48.dp),
+                            kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
+                        )
                     }
                 } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        FilledTonalButton(
+                        com.quicktoolbox.kt.guard.ui.components.AppButton(
+                            label = strings.close,
                             onClick = onDismiss,
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colors.secondarySurface,
-                                contentColor = colors.textPrimary
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp),
                             modifier = Modifier
                                 .weight(if (state.showRebootButton) 0.85f else 1f)
-                                .height(50.dp)
-                        ) {
-                            Text(
-                                text = strings.close,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                                .height(50.dp),
+                            kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                        )
 
                         if (state.showRebootButton) {
-                            Button(
+                            com.quicktoolbox.kt.guard.ui.components.AppButton(
+                                label = strings.reboot,
                                 onClick = { confirmReboot = true },
-                                shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.primary,
-                                    contentColor = Color.White
-                                ),
-                                contentPadding = PaddingValues(horizontal = 14.dp),
                                 modifier = Modifier
                                     .weight(1.45f)
-                                    .height(50.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PowerSettingsNew,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = strings.reboot,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                                    .height(50.dp),
+                                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
+                                icon = Icons.Rounded.PowerSettingsNew,
+                            )
                         }
                     }
                 }

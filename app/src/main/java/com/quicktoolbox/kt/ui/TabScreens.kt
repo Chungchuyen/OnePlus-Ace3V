@@ -585,15 +585,15 @@ private fun SheetButtons(
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (cancelLabel != null) {
-            SheetBtn(cancelLabel, colors.secondarySurface, colors.textPrimary, Modifier.weight(1f)) { onCancel() }
+            SheetBtn(cancelLabel, com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY, Modifier.weight(1f)) { onCancel() }
         }
         if (extraLabel != null) {
-            SheetBtn(extraLabel, colors.secondarySurface, colors.textPrimary, Modifier.weight(1f)) { onExtra() }
+            SheetBtn(extraLabel, com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY, Modifier.weight(1f)) { onExtra() }
         }
         SheetBtn(
             okLabel,
-            if (okBad) colors.danger else colors.primary,
-            if (okBad) Color.White else colors.onPrimary,
+            if (okBad) com.quicktoolbox.kt.guard.ui.components.AppButtonKind.DANGER
+            else com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
             Modifier.weight(1.45f),
             okEnabled
         ) { onOk() }
@@ -603,25 +603,18 @@ private fun SheetButtons(
 @Composable
 private fun SheetBtn(
     label: String,
-    bg: Color,
-    fg: Color,
+    kind: com.quicktoolbox.kt.guard.ui.components.AppButtonKind,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    Box(
-        modifier.height(48.dp).clip(RoundedCornerShape(99.dp))
-            .background(if (enabled) bg else bg.copy(alpha = 0.4f))
-            .clickable(enabled = enabled, role = Role.Button) { onClick() }
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            color = if (enabled) fg else fg.copy(alpha = 0.5f),
-            maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
-    }
+    com.quicktoolbox.kt.guard.ui.components.AppButton(
+        label = label,
+        onClick = onClick,
+        modifier = modifier,
+        kind = kind,
+        enabled = enabled,
+    )
 }
 
 @Composable
@@ -879,6 +872,8 @@ private fun ItemRow(
     trailing: @Composable () -> Unit
 ) {
     val colors = AquamorphicTheme.colors
+    // Phụ đề hướng dẫn ẩn sau icon chữ i; trạng thái/giá trị thật giữ hiện.
+    val (visibleSub, guideSub) = com.quicktoolbox.kt.guard.ui.components.splitGuideSummary(sub)
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -900,18 +895,23 @@ private fun ItemRow(
                         Spacer(Modifier.width(8.dp))
                         Pill(if (pillOn) "Bật" else "Tắt", pillOn)
                     }
+                    if (guideSub != null) {
+                        com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
+                            title = title, guide = guideSub,
+                        )
+                    }
                 }
-                if (sub.isNotBlank()) {
+                if (!visibleSub.isNullOrBlank()) {
                     if (colors.isCoui && subColor == null) {
                         io.github.suqi8.coui.kmp.basic.Text(
-                            text = sub,
+                            text = visibleSub,
                             modifier = Modifier.padding(top = 2.dp),
                             style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.bodyS,
                             color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelSecondary
                         )
                     } else {
                         Text(
-                            sub, fontSize = 12.5.sp, lineHeight = 17.sp,
+                            visibleSub, fontSize = 12.5.sp, lineHeight = 17.sp,
                             color = subColor ?: colors.textSecondary,
                             fontWeight = if (subColor != null) FontWeight.SemiBold else FontWeight.Normal,
                             modifier = Modifier.padding(top = 2.dp)
@@ -938,49 +938,34 @@ private fun PillButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val colors = AquamorphicTheme.colors
-    val bg = when {
-        danger -> colors.danger.copy(alpha = 0.16f)
-        primary -> colors.primaryContainer
-        else -> colors.secondarySurface
-    }
-    val fg = when {
-        danger -> colors.danger
-        primary -> colors.onPrimaryContainer
-        else -> colors.textPrimary
-    }
-    Box(
-        modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(99.dp))
-            .background(if (enabled) bg else bg.copy(alpha = 0.4f))
-            .clickable(enabled = enabled, role = Role.Button) { onClick() }
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            color = if (enabled) fg else fg.copy(alpha = 0.5f), maxLines = 1
-        )
-    }
+    // Nút theo Skill COUI (v1.4.3): AppButton dùng TextButton gốc COUI
+    // (bậc Small khi là nút phụ trong hàng), M3 giữ nút M3 tương ứng.
+    com.quicktoolbox.kt.guard.ui.components.AppButton(
+        label = label,
+        onClick = onClick,
+        modifier = modifier,
+        kind = when {
+            danger -> com.quicktoolbox.kt.guard.ui.components.AppButtonKind.DANGER
+            primary -> com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY
+            else -> com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY
+        },
+        small = true,
+        enabled = enabled,
+    )
 }
 
 @Composable
 private fun SmallPillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val colors = AquamorphicTheme.colors
-    Box(
-        Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(99.dp))
-            .background(if (enabled) colors.primaryContainer else colors.primaryContainer.copy(alpha = 0.4f))
-            .clickable(enabled = enabled, role = Role.Button) { onClick() }
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            color = colors.onPrimaryContainer.copy(alpha = if (enabled) 1f else 0.5f), maxLines = 1
-        )
-    }
+    com.quicktoolbox.kt.guard.ui.components.AppButton(
+        label = label,
+        onClick = onClick,
+        kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+        small = true,
+        enabled = enabled,
+    )
 }
 
-/** Nút CTA lớn cuối tab (.cta), có tô tiến độ theo % khi đang chạy. */
+/** Nút CTA lớn cuối tab: AppButton bậc Large, đang chạy hiện % ở nhãn. */
 @Composable
 private fun CtaButton(
     label: String,
@@ -990,42 +975,15 @@ private fun CtaButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val colors = AquamorphicTheme.colors
     val running = progressPct != null
-    Box(
-        modifier.height(54.dp).clip(RoundedCornerShape(99.dp))
-            .background(
-                when {
-                    running -> (if (danger) colors.danger else colors.primary).copy(alpha = 0.28f)
-                    !enabled && danger -> colors.danger.copy(alpha = 0.08f)
-                    !enabled -> colors.textPrimary.copy(alpha = 0.12f)
-                    danger -> colors.danger.copy(alpha = 0.16f)
-                    else -> colors.primary
-                }
-            )
-            .clickable(enabled = enabled && !running, role = Role.Button) { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        if (running) {
-            Box(
-                Modifier.fillMaxWidth(progressPct!!.coerceIn(0, 100) / 100f).height(54.dp)
-                    .align(Alignment.CenterStart)
-                    .background(if (danger) colors.danger else colors.primary)
-            )
-        }
-        Text(
-            label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            color = when {
-                running -> if (danger) Color.White else colors.onPrimary
-                !enabled && danger -> colors.danger.copy(alpha = 0.38f)
-                !enabled -> colors.textPrimary.copy(alpha = 0.38f)
-                danger -> colors.danger
-                else -> colors.onPrimary
-            },
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp)
-        )
-    }
+    com.quicktoolbox.kt.guard.ui.components.AppButton(
+        label = if (running) "$label · ${progressPct!!.coerceIn(0, 100)}%" else label,
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        kind = if (danger) com.quicktoolbox.kt.guard.ui.components.AppButtonKind.DANGER
+        else com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
+        enabled = enabled && !running,
+    )
 }
 
 /** Thanh chọn phân đoạn: dùng chung AppSegmentedRow chuẩn COUI/M3 toàn app. */
@@ -1046,51 +1004,13 @@ private fun SearchField(
     modifier: Modifier = Modifier,
     onChange: (String) -> Unit
 ) {
-    val colors = AquamorphicTheme.colors
-    BasicTextField(
-        value = value,
-        onValueChange = onChange,
-        modifier = modifier.fillMaxWidth(),
-        singleLine = true,
-        textStyle = androidx.compose.ui.text.TextStyle(
-            color = colors.textPrimary, fontSize = 15.sp,
-            fontFamily = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.fontFamily else null
-        ),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        cursorBrush = SolidColor(colors.primary),
-        decorationBox = { inner ->
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(99.dp))
-                    .background(
-                        if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.secondaryContainer
-                        else colors.secondarySurface
-                    )
-                    .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Filled.Search, null, tint = colors.textSecondary, modifier = Modifier.size(if (colors.isCoui) 24.dp else 20.dp))
-                Spacer(Modifier.width(10.dp))
-                Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) {
-                        Text(placeholder, fontSize = 15.sp, color = colors.textSecondary, maxLines = 1)
-                    }
-                    inner()
-                }
-                if (value.isNotEmpty()) {
-                    Box(
-                        Modifier.size(48.dp)
-                            .clickable(role = Role.Button) { onChange("") }
-                            .semantics { contentDescription = "Xoá tìm kiếm" },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Rounded.Close, null, tint = colors.textSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-        }
+    // Ô tìm kiếm theo Skill COUI (v1.4.3): InputField gốc + nút Huỷ khi
+    // đã ấn vào thanh tìm kiếm, dùng chung toàn app.
+    com.quicktoolbox.kt.guard.ui.components.AppSearchField(
+        query = value,
+        onQueryChange = onChange,
+        placeholder = placeholder,
+        modifier = modifier,
     )
 }
 

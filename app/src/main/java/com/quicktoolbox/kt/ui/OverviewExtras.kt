@@ -39,6 +39,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import com.quicktoolbox.kt.guard.ui.components.AppChoiceChip
 import com.quicktoolbox.kt.guard.ui.components.AppSwitch
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Phone
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -397,7 +399,11 @@ private fun OvSheetRow(
                 title, fontSize = 16.5.sp, fontWeight = FontWeight.Bold,
                 color = if (bad) colors.danger else colors.textPrimary
             )
-            Text(desc, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = colors.textSecondary)
+        }
+        if (desc.isNotBlank()) {
+            com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
+                title = title, guide = desc,
+            )
         }
     }
 }
@@ -968,10 +974,13 @@ private fun ovDeviceName(info: Map<String, String>): String {
 @Composable
 private fun OvDeviceHero(info: Map<String, String>, infoLoaded: Boolean) {
     val colors = AquamorphicTheme.colors
+    // v1.4.3 (Nguyễn chốt): bỏ lớp nền phủ màu nổi bật xanh, nền xám
+    // trung tính như các thẻ khác; icon điện thoại COUIIcons.Phone của
+    // thư viện COUI icons (đã kiểm chứng tồn tại ở COUI 2.3.0).
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(colors.cardRadius),
-        color = colors.primaryContainer,
+        color = colors.cardSurface,
         border = BorderStroke(1.dp, colors.cardBorder),
         shadowElevation = 0.dp
     ) {
@@ -981,11 +990,11 @@ private fun OvDeviceHero(info: Map<String, String>, infoLoaded: Boolean) {
         ) {
             Box(
                 Modifier.size(52.dp).clip(RoundedCornerShape(16.dp))
-                    .background(colors.primary),
+                    .background(colors.secondarySurface),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    Icons.Rounded.DeveloperBoard, null, tint = colors.onPrimary,
+                    COUIIcons.Phone, null, tint = colors.textPrimary,
                     modifier = Modifier.size(26.dp)
                 )
             }
@@ -994,26 +1003,26 @@ private fun OvDeviceHero(info: Map<String, String>, infoLoaded: Boolean) {
                 Text(
                     if (infoLoaded) ovDeviceName(info) else "OnePlus Ace 3V",
                     fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
-                    color = colors.onPrimaryContainer,
+                    color = colors.textPrimary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     if (infoLoaded) {
                         "Android " + (info["android"]?.takeIf { it.isNotEmpty() } ?: "N/A") + " · ColorOS 17"
                     } else "ColorOS 17 · KernelSU",
-                    fontSize = 13.sp, color = colors.onPrimaryContainer.copy(alpha = 0.78f),
+                    fontSize = 13.sp, color = colors.textSecondary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(6.dp))
                 Box(
                     Modifier.clip(RoundedCornerShape(99.dp))
-                        .background(colors.onPrimaryContainer.copy(alpha = 0.12f))
+                        .background(colors.secondarySurface)
                         .padding(horizontal = 10.dp, vertical = 3.dp)
                 ) {
                     Text(
                         if (infoLoaded) info["build"]?.takeIf { it.isNotEmpty() } ?: "—" else "—",
                         fontSize = 11.sp, fontFamily = FontFamily.Monospace,
-                        color = colors.onPrimaryContainer,
+                        color = colors.textPrimary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -1546,18 +1555,20 @@ fun OverviewSection(
                         }
                     }
                     Text(
-                        if (!stateLoaded) {
-                            "Đang đọc trạng thái…"
-                        } else if (state["keepon"] == "1") {
-                            "Đang bật · thời gian chờ tắt màn hình là vô hạn, luôn sáng khi cắm sạc. Tắt để khôi phục giá trị cũ"
-                        } else {
-                            "Đang tắt · bật để màn hình không tự tắt (kể cả khi không cắm sạc); giá trị cũ được lưu để khôi phục"
-                        },
+                        if (!stateLoaded) "Đang đọc trạng thái…"
+                        else if (state["keepon"] == "1") "Đang bật"
+                        else "Đang tắt",
                         fontSize = 12.5.sp, lineHeight = 17.sp,
                         color = colors.textSecondary,
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
+                com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
+                    title = "Giữ màn hình luôn sáng",
+                    guide = "Đang bật: thời gian chờ tắt màn hình là vô hạn, luôn sáng khi cắm sạc. " +
+                        "Đang tắt: bật để màn hình không tự tắt (kể cả khi không cắm sạc). " +
+                        "Giá trị cũ được lưu để khôi phục khi tắt.",
+                )
                 Spacer(Modifier.width(14.dp))
                 AppSwitch(
                     checked = state["keepon"] == "1",

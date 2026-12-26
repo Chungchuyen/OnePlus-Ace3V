@@ -54,7 +54,6 @@ import com.kooritea.fcmfix.ui.model.RowKind
 import com.kooritea.fcmfix.ui.model.Summary
 import com.kooritea.fcmfix.ui.theme.levelColor
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
-import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.Card as CouiCard
 import io.github.suqi8.coui.kmp.basic.TextButton as CouiTextButton
@@ -177,9 +176,12 @@ fun StatusTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier:
                                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                     headlineContent = { Text(stringResource(R.string.system_details_hint)) },
                                     trailingContent = {
-                                        TextButton(onClick = { systemExpanded = !systemExpanded }) {
-                                            Text(stringResource(if (systemExpanded) R.string.collapse else R.string.expand))
-                                        }
+                                        com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(if (systemExpanded) R.string.collapse else R.string.expand),
+    onClick = { systemExpanded = !systemExpanded },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
                                     },
                                 )
                                 if (systemExpanded) {
@@ -385,16 +387,20 @@ private fun FeedbackCard(onCopy: () -> Unit, onExport: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedButton(onClick = onCopy, modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(painterResource(R.drawable.ic_copy), contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.copy_results))
-            }
-            FilledTonalButton(onClick = onExport, modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(painterResource(R.drawable.ic_report), contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.export_full))
-            }
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+                label = stringResource(R.string.copy_results),
+                onClick = onCopy,
+                modifier = Modifier.heightIn(min = 48.dp),
+                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                iconPainter = painterResource(R.drawable.ic_copy),
+            )
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+                label = stringResource(R.string.export_full),
+                onClick = onExport,
+                modifier = Modifier.heightIn(min = 48.dp),
+                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                iconPainter = painterResource(R.drawable.ic_report),
+            )
         }
     }
 }

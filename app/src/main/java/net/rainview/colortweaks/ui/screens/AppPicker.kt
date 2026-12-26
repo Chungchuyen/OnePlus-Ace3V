@@ -32,7 +32,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import java.text.Normalizer
 
@@ -100,47 +99,13 @@ fun AppSearchCard(
 ) {
     Card(modifier = modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            // Y hệt ô tìm ứng dụng ở tab sao lưu app: thanh tròn nền secondaryContainer,
-            // chữ 15sp rõ màu, không khung viền.
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
+            // Ô tìm kiếm theo Skill COUI (v1.4.3): InputField gốc + nút
+            // Huỷ khi đã ấn vào thanh tìm kiếm, dùng chung toàn app.
+            com.quicktoolbox.kt.guard.ui.components.AppSearchField(
+                query = query,
+                onQueryChange = onQueryChange,
+                placeholder = "Tìm ứng dụng…",
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                textStyle = TextStyle(color = COUITheme.colorScheme.labelPrimary, fontSize = 15.sp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                cursorBrush = SolidColor(COUITheme.colorScheme.primary),
-                decorationBox = { inner ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(99.dp))
-                            .background(COUITheme.colorScheme.secondaryContainer)
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Filled.Search, null,
-                            tint = COUITheme.colorScheme.labelSecondary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Box(Modifier.weight(1f)) {
-                            if (query.isEmpty()) {
-                                Text(
-                                    "Tìm ứng dụng…", fontSize = 15.sp,
-                                    color = COUITheme.colorScheme.labelSecondary, maxLines = 1,
-                                )
-                            }
-                            inner()
-                        }
-                        if (query.isNotEmpty()) {
-                            Icon(
-                                Icons.Rounded.Close, "Xoá tìm kiếm",
-                                tint = COUITheme.colorScheme.labelSecondary,
-                                modifier = Modifier.size(20.dp).clickable { onQueryChange("") },
-                            )
-                        }
-                    }
-                },
             )
         }
         SwitchPreference(

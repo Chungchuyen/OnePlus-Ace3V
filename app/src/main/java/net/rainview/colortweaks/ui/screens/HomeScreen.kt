@@ -155,11 +155,6 @@ fun HomeScreen(
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Text(
-                            text = stringResource(R.string.ct_dl_summary),
-                            color = COUITheme.colorScheme.labelSecondary,
-                            fontSize = 12.5.sp,
-                        )
                         val badge = when {
                             downloadUpdateCount > 0 -> stringResource(
                                 R.string.ct_dl_home_updates,
@@ -188,6 +183,9 @@ fun HomeScreen(
                             }
                         }
                     }
+                    com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
+                        title = stringResource(R.string.ct_dl_name), guide = stringResource(R.string.ct_dl_summary),
+                    )
                     Text(
                         text = "›",
                         color = COUITheme.colorScheme.labelSecondary,
@@ -231,12 +229,10 @@ fun HomeScreen(
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Text(
-                            text = stringResource(R.string.ct_lt_summary),
-                            color = COUITheme.colorScheme.labelSecondary,
-                            fontSize = 12.5.sp,
-                        )
                     }
+                    com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
+                        title = stringResource(R.string.ct_lt_name), guide = stringResource(R.string.ct_lt_summary),
+                    )
                     Text(
                         text = "›",
                         color = COUITheme.colorScheme.labelSecondary,
@@ -280,12 +276,10 @@ fun HomeScreen(
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Text(
-                            text = "Dọn cache ứng dụng, tối ưu ART, bg-dexopt-job",
-                            color = COUITheme.colorScheme.labelSecondary,
-                            fontSize = 12.5.sp,
-                        )
                     }
+                    com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
+                        title = "Bảo trì", guide = "Dọn cache ứng dụng, tối ưu ART, bg-dexopt-job",
+                    )
                     Text(
                         text = "›",
                         color = COUITheme.colorScheme.labelSecondary,
@@ -329,12 +323,10 @@ fun HomeScreen(
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Text(
-                            text = "Ẩn theo từng app, giảm lưu ảnh OLED",
-                            color = COUITheme.colorScheme.labelSecondary,
-                            fontSize = 12.5.sp,
-                        )
                     }
+                    com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
+                        title = "Ẩn thanh trạng thái", guide = "Ẩn theo từng app, giảm lưu ảnh OLED",
+                    )
                     Text(
                         text = "›",
                         color = COUITheme.colorScheme.labelSecondary,
@@ -378,12 +370,10 @@ fun HomeScreen(
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Text(
-                            text = "Chặn SDK quảng cáo, không đổi DNS",
-                            color = COUITheme.colorScheme.labelSecondary,
-                            fontSize = 12.5.sp,
-                        )
                     }
+                    com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
+                        title = "Chặn quảng cáo trong app", guide = "Chặn SDK quảng cáo, không đổi DNS",
+                    )
                     Text(
                         text = "›",
                         color = COUITheme.colorScheme.labelSecondary,
@@ -479,10 +469,10 @@ private fun HomeRouteCard(
                     fontSize = 15.5.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Text(
-                    text = summary,
-                    color = COUITheme.colorScheme.labelSecondary,
-                    fontSize = 12.5.sp,
+            }
+            if (summary.isNotBlank()) {
+                com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
+                    title = title, guide = summary,
                 )
             }
             Text(

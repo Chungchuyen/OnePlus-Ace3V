@@ -414,7 +414,6 @@ private fun MainShell(actions: NativeActions, onUiPrefsChanged: () -> Unit) {
                             if (key == "extSw") extSw = value else if (key == "sysSw") sysSw = value
                         }
                     )
-                    FavoritesRecentsCard(nav, favState)
                     OverviewSection(
                         actions = actions,
                         refreshKey = refreshKeyFor("home"),

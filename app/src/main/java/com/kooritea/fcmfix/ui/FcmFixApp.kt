@@ -8,7 +8,6 @@ import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
 import com.quicktoolbox.kt.guard.ui.components.couiRecord
 import com.quicktoolbox.kt.guard.ui.components.rememberCouiBackdrop
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
-import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarDefaults
@@ -227,7 +226,12 @@ fun FcmFixApp(viewModel: MainViewModel) {
                     onDismissRequest = viewModel::dismissConfigError,
                     title = { Text(stringResource(R.string.config_error)) },
                     text = { Text(error) },
-                    confirmButton = { TextButton(onClick = viewModel::dismissConfigError) { Text(stringResource(R.string.ok)) } },
+                    confirmButton = { com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.ok),
+    onClick = viewModel::dismissConfigError,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+) },
                 )
             }
         }
@@ -245,7 +249,12 @@ fun FcmFixApp(viewModel: MainViewModel) {
                     onDismissRequest = viewModel::dismissAppListUnreadable,
                     title = { Text(stringResource(R.string.apps_unreadable)) },
                     text = { Text(stringResource(R.string.apps_permission_hint)) },
-                    confirmButton = { TextButton(onClick = viewModel::dismissAppListUnreadable) { Text(stringResource(R.string.ok)) } },
+                    confirmButton = { com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.ok),
+    onClick = viewModel::dismissAppListUnreadable,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+) },
                 )
             }
         }
@@ -307,10 +316,15 @@ private fun ExportDialogs(export: ExportState, viewModel: MainViewModel, isCoui:
                 },
             ) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-                    TextButton(onClick = {
+                    com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.save_file),
+    onClick = {
                         viewModel.dismissExport()
                         save.launch(export.file.name)
-                    }) { Text(stringResource(R.string.save_file)) }
+                    },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
                 }
             }
         }
@@ -328,7 +342,12 @@ private fun ExportDialogs(export: ExportState, viewModel: MainViewModel, isCoui:
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = viewModel::dismissExport) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.cancel),
+    onClick = viewModel::dismissExport,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+) },
         )
         ExportState.Running -> AlertDialog(
             onDismissRequest = {},
@@ -345,7 +364,12 @@ private fun ExportDialogs(export: ExportState, viewModel: MainViewModel, isCoui:
             onDismissRequest = viewModel::dismissExport,
             title = { Text(stringResource(R.string.export_failed)) },
             text = { Text(export.message + "\n\n" + stringResource(R.string.export_root_hint)) },
-            confirmButton = { TextButton(onClick = viewModel::dismissExport) { Text(stringResource(R.string.ok)) } },
+            confirmButton = { com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.ok),
+    onClick = viewModel::dismissExport,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+) },
         )
         is ExportState.Done -> AlertDialog(
             onDismissRequest = viewModel::dismissExport,
@@ -355,17 +379,32 @@ private fun ExportDialogs(export: ExportState, viewModel: MainViewModel, isCoui:
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = {
+                    com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.save_file),
+    onClick = {
                         viewModel.dismissExport()
                         save.launch(export.file.name)
-                    }) { Text(stringResource(R.string.save_file)) }
-                    TextButton(onClick = {
+                    },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
+                    com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.share),
+    onClick = {
                         viewModel.dismissExport()
                         shareReport(context, export.file)
-                    }) { Text(stringResource(R.string.share)) }
+                    },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
                 }
             },
-            dismissButton = { TextButton(onClick = viewModel::dismissExport) { Text(stringResource(R.string.close)) } },
+            dismissButton = { com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = stringResource(R.string.close),
+    onClick = viewModel::dismissExport,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+) },
         )
     }
 }
@@ -658,8 +697,8 @@ fun TabScaffold(
         // ghi nội dung dưới thanh trên, thanh trong suốt + TopAppBarGlow
         // khi đã cuộn; chưa cuộn giữ nền đặc backgroundWithCard.
         val tabBackdrop = rememberCouiBackdrop()
-        val scrollOffsetPx = couiScrollBehavior.glowScrollOffsetPx()
-        val showGlow = tabBackdrop != null && scrollOffsetPx > 0.5f
+        val scrollOffsetPx = maxOf(couiScrollBehavior.glowScrollOffsetPx(), com.quicktoolbox.kt.guard.ui.components.glowFloorPx())
+        val showGlow = tabBackdrop != null
         CouiScaffold(
             modifier = modifier,
             containerColor = colors.backgroundWithCard,
@@ -712,7 +751,7 @@ fun TabScaffold(
         ) { padding ->
             Box(
                 Modifier.fillMaxSize()
-                    .couiRecord(if (showGlow) tabBackdrop else null)
+                    .couiRecord(tabBackdrop)
                     .nestedScroll(couiScrollBehavior.nestedScrollConnection)
             ) {
                 content(padding, searchState)

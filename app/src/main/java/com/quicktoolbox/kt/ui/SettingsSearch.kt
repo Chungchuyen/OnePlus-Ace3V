@@ -804,12 +804,19 @@ private fun SearchItemRow(
             Modifier.weight(1f).clickable { onOpen() }.padding(vertical = 4.dp)
         ) {
             Text(item.title, fontWeight = FontWeight.Medium, color = colors.textPrimary)
-            Text(
-                descPrefix + item.desc,
-                fontSize = 13.sp,
-                color = colors.textSecondary
-            )
+            if (descPrefix.isNotBlank()) {
+                Text(
+                    descPrefix.trim().trimEnd('·').trim(),
+                    fontSize = 13.sp,
+                    color = colors.textSecondary
+                )
+            }
             Text(item.module, fontSize = 12.sp, color = colors.primary)
+        }
+        if (item.desc.isNotBlank()) {
+            com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
+                title = item.title, guide = item.desc,
+            )
         }
         trailing()
     }
@@ -856,9 +863,12 @@ fun FavoritesRecentsCard(
                     onTogglePin = { state.toggleFavorite(item.title) })
             }
             if (favItems.size > MAX_FAVORITES_SHOWN) {
-                TextButton(onClick = { showAllFavorites = !showAllFavorites }) {
-                    Text(if (showAllFavorites) "Thu gọn" else "Xem tất cả (${favItems.size})")
-                }
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = if (showAllFavorites) "Thu gọn" else "Xem tất cả (${favItems.size})",
+    onClick = { showAllFavorites = !showAllFavorites },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
             }
         }
         if (recentItems.isNotEmpty()) {
@@ -1006,27 +1016,22 @@ fun GlobalSearchSection(
         }
     }
 
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
+        // Ô tìm kiếm theo Skill COUI (v1.4.3): InputField gốc + nút Huỷ
+        // khi đã ấn vào thanh tìm kiếm. Yêu thích/Gần đây chỉ hiện khi
+        // đang tìm (chưa gõ chữ), không hiện sẵn thẻ ở Tổng quan nữa.
+        com.quicktoolbox.kt.guard.ui.components.AppSearchField(
+            query = query,
+            onQueryChange = { query = it },
+            placeholder = "Tìm tính năng trong OnePlus Ace3V…",
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = if (query.isEmpty()) null else {
-                {
-                    IconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Xoá tìm kiếm",
-                            modifier = Modifier.size(20.dp))
-                    }
-                }
-            },
-            placeholder = { Text("Tìm tính năng trong OnePlus Ace3V…") },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(
-                onSearch = { results.firstOrNull()?.let { openItem(it) } }
-            )
+            onSearchingChange = { searchExpanded = it },
+            onSearch = { results.firstOrNull()?.let { openItem(it) } },
         )
+        if (searchExpanded && !searching) {
+            FavoritesRecentsCard(nav, state)
+        }
         if (searching) {
             SettingsCard {
                 if (results.isEmpty()) {
@@ -1068,10 +1073,13 @@ fun GlobalSearchSection(
                                 }
                                 val label = spec.options.firstOrNull { it.first == current }
                                     ?.second ?: spec.options.first().second
-                                TextButton(
+                                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                                    label = "$label ▾",
                                     onClick = { selectTitle = item.title },
-                                    enabled = enabled
-                                ) { Text("$label ▾") }
+                                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+                                    small = true,
+                                    enabled = enabled,
+                                )
                             } else {
                                 val checked = when (spec.kind) {
                                     SearchControlKind.MAIN ->
@@ -1151,7 +1159,12 @@ fun GlobalSearchSection(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { selectTitle = null }) { Text("Huỷ") }
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = "Huỷ",
+    onClick = { selectTitle = null },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
             }
         )
     }
@@ -1429,11 +1442,9 @@ fun SettingsScreen(
                     selected = setOf(darkStyle),
                     modifier = Modifier.fillMaxWidth()
                 ) { applyUiPref("dark_style", it) }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Áp dụng khi giao diện tối; AMOLED luôn đen tuyền.",
-                    style = COUITheme.textStyles.bodyXS,
-                    color = COUITheme.colorScheme.labelSecondary
+                com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
+                    title = "Kiểu tối",
+                    guide = "Áp dụng khi giao diện tối; AMOLED luôn đen tuyền.",
                 )
             }
             Spacer(Modifier.height(14.dp))
@@ -1452,11 +1463,9 @@ fun SettingsScreen(
                 selected = setOf(lang),
                 modifier = Modifier.fillMaxWidth()
             ) { applyUiPref("lang", it) }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Chỉ áp dụng cho OnePlus Guard và Lời bài hát Fluid Cloud; phần còn lại của app hiện tiếng Việt.",
-                fontSize = 12.sp,
-                color = colors.textSecondary
+            com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
+                title = "Ngôn ngữ (module có hỗ trợ)",
+                guide = "Chỉ áp dụng cho OnePlus Guard và Lời bài hát Fluid Cloud; phần còn lại của app hiện tiếng Việt.",
             )
             Spacer(Modifier.height(16.dp))
             Text(
@@ -1467,7 +1476,8 @@ fun SettingsScreen(
             )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = "Nhập file zip cập nhật",
                     onClick = {
                         zipPicker.launch(
                             arrayOf(
@@ -1477,9 +1487,11 @@ fun SettingsScreen(
                             )
                         )
                     },
-                    enabled = !updateBusy
-                ) { Text("Nhập file zip cập nhật") }
-                OutlinedButton(
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
+                    enabled = !updateBusy,
+                )
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = "Dùng bản gốc",
                     onClick = {
                         updateBusy = true
                         scope.launch {
@@ -1493,8 +1505,9 @@ fun SettingsScreen(
                             onScriptsUpdated()
                         }
                     },
-                    enabled = !updateBusy
-                ) { Text("Dùng bản gốc") }
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                    enabled = !updateBusy,
+                )
             }
         }
 
@@ -1502,7 +1515,8 @@ fun SettingsScreen(
             SectionTitle("Cấu hình app")
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = "Xuất cấu hình",
                     onClick = {
                         configBusy = true
                         Toast.makeText(ctx, "Đang gom cấu hình…", Toast.LENGTH_SHORT).show()
@@ -1534,9 +1548,11 @@ fun SettingsScreen(
                             }
                         }
                     },
-                    enabled = !configBusy
-                ) { Text("Xuất cấu hình") }
-                OutlinedButton(
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
+                    enabled = !configBusy,
+                )
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = "Nhập cấu hình",
                     onClick = {
                         importPicker.launch(
                             arrayOf(
@@ -1545,11 +1561,13 @@ fun SettingsScreen(
                             )
                         )
                     },
-                    enabled = !configBusy
-                ) { Text("Nhập cấu hình") }
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                    enabled = !configBusy,
+                )
             }
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+                label = "Khôi phục sao lưu gần nhất",
                 onClick = {
                     scope.launch {
                         val desc = withContext(Dispatchers.IO) {
@@ -1564,29 +1582,37 @@ fun SettingsScreen(
                         } else pendingRestoreDesc = desc
                     }
                 },
-                enabled = !configBusy
-            ) { Text("Khôi phục sao lưu gần nhất") }
+                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                enabled = !configBusy,
+            )
         }
 
         SettingsCard {
-            SectionTitle("Companion đi kèm")
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Cài hoặc xoá Video Engine và lõi chặn quảng cáo, từng cái hoặc tất cả",
-                fontSize = 13.sp,
-                color = colors.textSecondary
-            )
-            Spacer(Modifier.height(10.dp))
-            Button(onClick = { companionsOpen = true }) {
-                Text("Mở Companion đi kèm")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("Companion đi kèm")
+                com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
+                    title = "Companion đi kèm",
+                    guide = "Cài hoặc xoá Video Engine và lõi chặn quảng cáo, từng cái hoặc tất cả",
+                )
             }
+            Spacer(Modifier.height(10.dp))
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+                label = "Mở Companion đi kèm",
+                onClick = { companionsOpen = true },
+                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
+            )
         }
 
         SettingsCard {
             SectionTitle("Kiểm tra sức khỏe app")
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = when {
+                            healthBusy -> "Đang kiểm tra…"
+                            healthChecked -> "Kiểm tra lại"
+                            else -> "Kiểm tra ngay"
+                        },
                     onClick = {
                         healthBusy = true
                         healthError = null
@@ -1624,17 +1650,17 @@ fun SettingsScreen(
                             }
                         }
                     },
-                    enabled = !healthBusy
-                ) {
-                    Text(
-                        when {
-                            healthBusy -> "Đang kiểm tra…"
-                            healthChecked -> "Kiểm tra lại"
-                            else -> "Kiểm tra ngay"
-                        }
-                    )
-                }
-                OutlinedButton(
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
+                    enabled = !healthBusy,
+                )
+                com.quicktoolbox.kt.guard.ui.components.AppButton(
+                    label = if (cb == null) "Dọn cache lời" else {
+                            val mb = cb / 1048576.0
+                            val size = if (mb >= 0.1) {
+                                String.format(Locale.US, "%.1f MB", mb)
+                            } else "${(cb / 1024.0).roundToInt()} KB"
+                            "Dọn cache lời ($size)"
+                        },
                     onClick = {
                         scope.launch {
                             withContext(Dispatchers.IO) { AppHealth.clearLyricCache(ctx) }
@@ -1644,19 +1670,9 @@ fun SettingsScreen(
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
-                    }
-                ) {
-                    val cb = cacheBytes
-                    Text(
-                        if (cb == null) "Dọn cache lời" else {
-                            val mb = cb / 1048576.0
-                            val size = if (mb >= 0.1) {
-                                String.format(Locale.US, "%.1f MB", mb)
-                            } else "${(cb / 1024.0).roundToInt()} KB"
-                            "Dọn cache lời ($size)"
-                        }
-                    )
-                }
+                    },
+                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                )
             }
             if (healthBusy) {
                 Spacer(Modifier.height(10.dp))
@@ -1747,10 +1763,20 @@ fun SettingsScreen(
                 title = { Text("Nhập cấu hình?") },
                 text = { Text("$desc\nCấu hình hiện tại sẽ tự sao lưu trước khi ghi đè.") },
                 confirmButton = {
-                    TextButton(onClick = doImport) { Text("Nhập và ghi đè") }
+                    com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = "Nhập và ghi đè",
+    onClick = doImport,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
                 },
                 dismissButton = {
-                    TextButton(onClick = { clearPendingImport() }) { Text("Huỷ") }
+                    com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = "Huỷ",
+    onClick = { clearPendingImport() },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
                 }
             )
         }
@@ -1793,10 +1819,20 @@ fun SettingsScreen(
                     Text("$desc\nCấu hình hiện tại sẽ được giữ lại để khôi phục ngược.")
                 },
                 confirmButton = {
-                    TextButton(onClick = doRestore) { Text("Khôi phục") }
+                    com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = "Khôi phục",
+    onClick = doRestore,
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingRestoreDesc = null }) { Text("Huỷ") }
+                    com.quicktoolbox.kt.guard.ui.components.AppButton(
+    label = "Huỷ",
+    onClick = { pendingRestoreDesc = null },
+    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
+    small = true,
+)
                 }
             )
         }
