@@ -52,7 +52,21 @@ jobs:
           cp /tmp/Coogle-Companion-1.6.0.zip app/src/main/assets/coogle-companion.zip
       # Nguyễn chốt 2026-12-19: v1.0.4 tạm ổn, từ v1.0.5 build cả companion
       # Video Engine đi kèm, Release hai APK.
-      - run: chmod +x gradlew && ./gradlew :app:assembleRelease :videoengine:assembleRelease
+      - run: |
+          set -o pipefail
+          chmod +x gradlew && ./gradlew :app:assembleRelease :videoengine:assembleRelease --console=plain 2>&1 | tee /tmp/build.log
+      # Build đỏ: đẩy đuôi log lên nhánh tạm build-log để Muse đọc lỗi
+      # qua git (API GitHub hay hết hạn mức IP dùng chung), sửa xong xoá nhánh.
+      - name: Ghi log lỗi lên nhánh tạm
+        if: failure()
+        run: |
+          tail -n 400 /tmp/build.log > build-error.log || echo "không có log" > build-error.log
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git switch -c build-log
+          git add build-error.log
+          git commit -m "log build lỗi tạm thời"
+          git push -f origin build-log
       # Không upload-artifact: APK đã đính vào Release ngay dưới, bỏ bước
       # tải lên thừa cho nhanh.
       - name: Tạo Release theo version trong module.prop
