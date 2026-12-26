@@ -245,8 +245,11 @@ fun splitGuideSummary(summary: String?): Pair<String?, String?> {
     if (warningContains.any { text.contains(it, ignoreCase = true) }) {
         return text to null
     }
-    // Còn lại là hướng dẫn/giải thích: ẩn sau icon i.
-    return null to text
+    // Chọn lọc (Nguyễn chốt 2026-12-26): chỉ hướng dẫn/phụ lục thật sự
+    // cần giải thích mới ẩn sau icon i. Phụ đề ngắn tự rõ nghĩa giữ
+    // hiện như cũ, không icon i thừa, không sheet rỗng; hướng dẫn dài
+    // hoặc nhiều dòng mới ẩn.
+    return if (text.length < 48 && !text.contains("\n")) text to null else null to text
 }
 
 /**
