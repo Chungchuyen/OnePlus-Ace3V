@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -157,22 +158,38 @@ fun AppButton(
             }
         }
     }
+    // Bậc Small nhỏ gọn cả nhánh M3 (nút hành động trong thẻ), không to
+    // như nút Large (Nguyễn chốt 2026-12-26).
+    val m3Modifier = if (small) {
+        modifier.heightIn(min = 36.dp)
+    } else {
+        modifier
+    }
+    val m3Padding = if (small) {
+        androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+    } else {
+        androidx.compose.material3.ButtonDefaults.ContentPadding
+    }
     when (kind) {
         AppButtonKind.PRIMARY -> androidx.compose.material3.Button(
-            onClick = onClick, modifier = modifier, enabled = enabled,
+            onClick = onClick, modifier = m3Modifier, enabled = enabled,
+            contentPadding = m3Padding,
         ) { content() }
         AppButtonKind.DANGER -> androidx.compose.material3.Button(
-            onClick = onClick, modifier = modifier, enabled = enabled,
+            onClick = onClick, modifier = m3Modifier, enabled = enabled,
+            contentPadding = m3Padding,
             colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                 containerColor = colors.danger.copy(alpha = 0.16f),
                 contentColor = colors.danger,
             ),
         ) { content() }
         AppButtonKind.TRANSPARENT -> androidx.compose.material3.TextButton(
-            onClick = onClick, modifier = modifier, enabled = enabled,
+            onClick = onClick, modifier = m3Modifier, enabled = enabled,
+            contentPadding = m3Padding,
         ) { content() }
         AppButtonKind.SECONDARY -> androidx.compose.material3.FilledTonalButton(
-            onClick = onClick, modifier = modifier, enabled = enabled,
+            onClick = onClick, modifier = m3Modifier, enabled = enabled,
+            contentPadding = m3Padding,
         ) { content() }
     }
 }
