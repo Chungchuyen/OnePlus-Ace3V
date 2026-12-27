@@ -147,19 +147,36 @@ fun CouiPage(
         }
     }
     val colors = COUITheme.colorScheme
-    val backdrop = rememberPageBackdrop()
+    // Trang nhúng không thanh tiêu đề riêng (Tải xuống/Companion trong
+    // khung chính): dùng chung backdrop khung chính đã ghi toàn bộ pane
+    // (LocalPageBackdrop), KHÔNG ghi thêm một backdrop riêng lồng bên
+    // trong. Ghi lồng hai lớp làm nội dung pager/danh sách chỉ vào bản
+    // ghi trong, bản ghi của khung lấy mẫu ra nền đen/trống nên thẻ tên
+    // app cố định mất kính mờ khi cuộn, nội dung cắt sắc nét dưới thẻ
+    // (Nguyễn báo v1.5.6 tab Tải xuống mục Cài đặt). Một bản ghi duy
+    // nhất đúng Skill COUI mục Material blur: ghi trang một lần, header
+    // cố định ngoài vùng ghi lấy mẫu, dialog/menu blur từ cùng bản ghi.
+    // Trang nhúng còn thanh tiêu đề riêng thì giữ backdrop riêng như cũ
+    // (thanh đó nằm trong pane, lấy mẫu bản ghi khung là tự lấy mẫu).
+    val shellBackdrop = LocalPageBackdrop.current
+    val ownBackdrop = rememberPageBackdrop()
+    val reuseShellBackdrop = embedded && !topBarVisible && shellBackdrop != null
+    val backdrop = if (reuseShellBackdrop) shellBackdrop else ownBackdrop
     val showGlow = backdrop != null
+    // Chỉ ghi khi backdrop là của chính trang; dùng chung của khung thì
+    // khung đã ghi pane này rồi, ghi lại là lồng hai lớp như lỗi trên.
+    val recordBackdrop = !reuseShellBackdrop && backdrop != null
     val glowFloor = com.quicktoolbox.kt.guard.ui.components.glowFloorPx()
     val popupBlur = rememberPopupMaterialBlur(if (showGlow) backdrop else null)
 
     if (embedded) {
         val density = LocalDensity.current
         var headerHeight by remember { mutableStateOf(56.dp) }
-        // Nhúng trong shell chính vẫn phải cấp blur vật liệu từ backdrop
-        // của CHÍNH trang này (trước đây embedded thiếu provider,
-        // dialog/sheet/menu lấy blur của shell ghi cả header trang con
-        // nên lệch mẫu/chồng chữ). Header và overlays nằm ngoài vùng
-        // ghi LazyColumn như Skill COUI.
+        // Cấp blur vật liệu cho dialog/menu của trang: trang nhúng không
+        // thanh riêng dùng chung bản ghi pane của khung (header cố định
+        // ngoài vùng ghi, không tự lấy mẫu); trang nhúng còn thanh
+        // riêng/độc lập dùng backdrop riêng, header và overlays ngoài
+        // vùng ghi danh sách như Skill COUI.
         CompositionLocalProvider(
             LocalPageBackdrop provides backdrop,
             LocalPopupMaterialBlur provides popupBlur,
@@ -177,7 +194,7 @@ fun CouiPage(
                 // cuộn/overscroll, đầu trang chồng chữ/mất kính (v1.5.1).
                 Box(
                     Modifier.fillMaxSize()
-                        .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier)
+                        .then(if (recordBackdrop) Modifier.layerBackdrop(backdrop) else Modifier)
                 ) {
                 LazyColumn(
                     state = listState,
@@ -204,12 +221,13 @@ fun CouiPage(
                 }
             }
             if (pagerContent != null) {
-                // Ghi backdrop lên Box bao ngoài pager như danh sách:
-                // thẻ tên app của khung + dialog lấy mẫu nội dung thật,
-                // segmented/pager không tự lấy mẫu chính nó.
+                // Pager không ghi backdrop riêng khi dùng chung bản ghi
+                // khung (recordBackdrop=false): khung đã ghi toàn bộ
+                // pane, thẻ tên app cố định lấy mẫu nội dung thật cuộn
+                // dưới nó; ghi lồng thêm lớp nữa là mất kính mờ v1.5.6.
                 Box(
                     Modifier.fillMaxSize()
-                        .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier)
+                        .then(if (recordBackdrop) Modifier.layerBackdrop(backdrop) else Modifier)
                 ) {
                     pagerContent(
                         PaddingValues(
