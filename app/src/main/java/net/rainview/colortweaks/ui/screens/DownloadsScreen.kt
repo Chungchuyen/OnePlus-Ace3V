@@ -114,6 +114,7 @@ import net.rainview.colortweaks.download.SocialSession
 import net.rainview.colortweaks.download.GitHubUpdates
 import net.rainview.colortweaks.download.InstalledAppChoice
 import net.rainview.colortweaks.download.ReleaseAsset
+import net.rainview.colortweaks.download.assetLinkKey
 import net.rainview.colortweaks.download.TrackedApp
 import net.rainview.colortweaks.download.VideoEngineClient
 import net.rainview.colortweaks.download.VideoQuality
@@ -157,9 +158,6 @@ fun DownloadsScreen(
     val updateStates = remember(context, trackedApps) {
         trackedApps.associate { it.id to GitHubUpdates.updateState(context, it) }
     }
-    val installedVersions = remember(context, trackedApps) {
-        trackedApps.associate { it.id to GitHubUpdates.installedVersion(context, it) }
-    }
 
     var tab by rememberSaveable {
         mutableStateOf(
@@ -177,8 +175,7 @@ fun DownloadsScreen(
     var busy by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(DownloadSettings.load(context)) }
-    var linkTarget by remember { mutableStateOf<TrackedApp?>(null) }
-    var assetTarget by remember { mutableStateOf<TrackedApp?>(null) }
+    var linkTarget by remember { mutableStateOf<Pair<TrackedApp, ReleaseAsset>?>(null) }
     var removeTarget by remember { mutableStateOf<TrackedApp?>(null) }
     var deleteTaskTarget by remember { mutableStateOf<DownloadTask?>(null) }
     var pendingVideoUrl by rememberSaveable { mutableStateOf("") }
@@ -264,6 +261,7 @@ fun DownloadsScreen(
         url: String,
         fileName: String = "",
         trackedId: String = "",
+        trackedAssetKey: String = "",
         sourceLabel: String = "",
         expectedSha256: String = "",
     ) {
@@ -273,6 +271,7 @@ fun DownloadsScreen(
             url = url,
             fileName = fileName,
             trackedId = trackedId,
+            trackedAssetKey = trackedAssetKey,
             sourceLabel = sourceLabel,
             expectedSha256 = expectedSha256,
         )
@@ -632,18 +631,19 @@ fun DownloadsScreen(
                                     tracked = tracked,
                                     state = updateStates[tracked.id]
                                         ?: GitHubUpdates.UpdateState.UNKNOWN,
-                                    installedVersion = installedVersions[tracked.id].orEmpty(),
-                                    onUpdate = {
+                                    onDownloadAsset = { asset ->
                                         enqueueDownload(
-                                            url = tracked.assetUrl,
-                                            fileName = tracked.assetName,
+                                            url = asset.url,
+                                            fileName = asset.name,
                                             trackedId = tracked.id,
+                                            trackedAssetKey = assetLinkKey(asset.name),
                                             sourceLabel = tracked.repoPath,
-                                            expectedSha256 = tracked.assetSha256,
+                                            expectedSha256 = asset.sha256,
                                         )
                                     },
-                                    onChooseAsset = { assetTarget = tracked },
-                                    onLinkApp = { linkTarget = tracked },
+                                    onLinkAsset = { asset ->
+                                        linkTarget = tracked to asset
+                                    },
                                     onRemove = { removeTarget = tracked },
                                     onPrereleaseChange = { enabled ->
                                         DownloadStore.updateTracked(tracked.id) {
@@ -676,18 +676,19 @@ fun DownloadsScreen(
                                     tracked = tracked,
                                     state = updateStates[tracked.id]
                                         ?: GitHubUpdates.UpdateState.UNKNOWN,
-                                    installedVersion = installedVersions[tracked.id].orEmpty(),
-                                    onUpdate = {
+                                    onDownloadAsset = { asset ->
                                         enqueueDownload(
-                                            url = tracked.assetUrl,
-                                            fileName = tracked.assetName,
+                                            url = asset.url,
+                                            fileName = asset.name,
                                             trackedId = tracked.id,
+                                            trackedAssetKey = assetLinkKey(asset.name),
                                             sourceLabel = tracked.repoPath,
-                                            expectedSha256 = tracked.assetSha256,
+                                            expectedSha256 = asset.sha256,
                                         )
                                     },
-                                    onChooseAsset = { assetTarget = tracked },
-                                    onLinkApp = { linkTarget = tracked },
+                                    onLinkAsset = { asset ->
+                                        linkTarget = tracked to asset
+                                    },
                                     onRemove = { removeTarget = tracked },
                                     onPrereleaseChange = { enabled ->
                                         DownloadStore.updateTracked(tracked.id) {
@@ -972,36 +973,22 @@ fun DownloadsScreen(
             )
         }
 
-        linkTarget?.let { tracked ->
+        linkTarget?.let { (tracked, asset) ->
             LinkAppDialog(
                 tracked = tracked,
+                asset = asset,
                 onDismiss = { linkTarget = null },
                 onSelect = { app ->
                     DownloadStore.updateTracked(tracked.id) {
-                        it.packageName = app.packageName
-                        it.name = app.label
+                        it.setLinkFor(asset, app.packageName)
                     }
                     linkTarget = null
                 },
                 onUnlink = {
-                    DownloadStore.updateTracked(tracked.id) { it.packageName = "" }
-                    linkTarget = null
-                },
-            )
-        }
-
-        assetTarget?.let { tracked ->
-            AssetDialog(
-                tracked = tracked,
-                onDismiss = { assetTarget = null },
-                onSelect = { asset ->
                     DownloadStore.updateTracked(tracked.id) {
-                        it.assetName = asset.name
-                        it.assetUrl = asset.url
-                        it.assetSizeBytes = asset.sizeBytes
-                        it.assetSha256 = asset.sha256
+                        it.setLinkFor(asset, "")
                     }
-                    assetTarget = null
+                    linkTarget = null
                 },
             )
         }
@@ -1604,10 +1591,8 @@ private fun SocialLoginPage(
 private fun TrackedAppCard(
     tracked: TrackedApp,
     state: GitHubUpdates.UpdateState,
-    installedVersion: String,
-    onUpdate: () -> Unit,
-    onChooseAsset: () -> Unit,
-    onLinkApp: () -> Unit,
+    onDownloadAsset: (ReleaseAsset) -> Unit,
+    onLinkAsset: (ReleaseAsset) -> Unit,
     onRemove: () -> Unit,
     onPrereleaseChange: (Boolean) -> Unit,
     onCheckChange: (Boolean) -> Unit,
@@ -1656,45 +1641,96 @@ private fun TrackedAppCard(
             }
 
             Spacer(Modifier.height(10.dp))
-            Text(
-                text = when {
-                    tracked.error.isNotBlank() -> errorText(context, tracked.error)
-                    installedVersion.isNotBlank() && tracked.latestTag.isNotBlank() ->
-                        stringResource(
-                            R.string.ct_dl_version_change,
-                            installedVersion,
-                            tracked.latestTag,
-                            formatDownloadBytes(tracked.assetSizeBytes),
-                        )
-                    tracked.latestTag.isNotBlank() -> stringResource(
-                        R.string.ct_dl_latest_version,
-                        tracked.latestTag,
-                        formatDownloadBytes(tracked.assetSizeBytes),
-                    )
-                    else -> stringResource(R.string.ct_dl_not_checked)
-                },
-                color = if (tracked.error.isNotBlank()) {
-                    COUITheme.colorScheme.error
-                } else {
-                    COUITheme.colorScheme.labelSecondary
-                },
-                fontSize = 12.5.sp,
-            )
-            if (tracked.assetName.isNotBlank()) {
+            if (tracked.error.isNotBlank()) {
                 Text(
-                    text = tracked.assetName,
+                    text = errorText(context, tracked.error),
+                    color = COUITheme.colorScheme.error,
+                    fontSize = 12.5.sp,
+                )
+            } else if (tracked.latestTag.isBlank()) {
+                Text(
+                    text = stringResource(R.string.ct_dl_not_checked),
                     color = COUITheme.colorScheme.labelSecondary,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 12.5.sp,
                 )
             }
-            if (tracked.packageName.isBlank()) {
+            // Mỗi file trong Release một dòng riêng (Nguyễn chốt 2026-12-27):
+            // trạng thái, nút tải và liên kết ứng dụng riêng theo từng file,
+            // không còn nút Chọn file dùng chung cho cả repo.
+            GitHubUpdates.displayAssets(tracked).forEach { asset ->
+                val isApk = asset.name.endsWith(".apk", ignoreCase = true)
+                val assetState = GitHubUpdates.assetState(context, tracked, asset)
+                val linkedPkg = tracked.linkFor(asset)?.packageName.orEmpty()
+                val installedVersion = if (isApk) {
+                    GitHubUpdates.installedVersionFor(context, linkedPkg)
+                } else {
+                    ""
+                }
+                Spacer(Modifier.height(10.dp))
                 Text(
-                    text = stringResource(R.string.ct_dl_not_linked),
+                    text = asset.name,
+                    color = COUITheme.colorScheme.labelPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = when {
+                        installedVersion.isNotBlank() && tracked.latestTag.isNotBlank() ->
+                            stringResource(
+                                R.string.ct_dl_version_change,
+                                installedVersion,
+                                tracked.latestTag,
+                                formatDownloadBytes(asset.sizeBytes),
+                            )
+                        tracked.latestTag.isNotBlank() -> stringResource(
+                            R.string.ct_dl_latest_version,
+                            tracked.latestTag,
+                            formatDownloadBytes(asset.sizeBytes),
+                        )
+                        else -> formatDownloadBytes(asset.sizeBytes)
+                    },
                     color = COUITheme.colorScheme.labelSecondary,
                     fontSize = 12.sp,
                 )
+                if (isApk && linkedPkg.isBlank()) {
+                    Text(
+                        text = stringResource(R.string.ct_dl_not_linked),
+                        color = COUITheme.colorScheme.labelSecondary,
+                        fontSize = 12.sp,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (asset.url.isNotBlank() &&
+                        (!isApk || assetState != GitHubUpdates.UpdateState.UP_TO_DATE)
+                    ) {
+                        ActionButton(
+                            text = stringResource(
+                                if (isApk &&
+                                    assetState == GitHubUpdates.UpdateState.NOT_INSTALLED
+                                ) {
+                                    R.string.ct_dl_download_install
+                                } else {
+                                    R.string.ct_dl_update
+                                },
+                            ),
+                            primary = true,
+                            onClick = { onDownloadAsset(asset) },
+                        )
+                    }
+                    if (isApk) {
+                        ActionButton(
+                            text = stringResource(R.string.ct_dl_link_app),
+                            primary = false,
+                            onClick = { onLinkAsset(asset) },
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -1702,36 +1738,6 @@ private fun TrackedAppCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (tracked.assetUrl.isNotBlank() &&
-                    state != GitHubUpdates.UpdateState.UP_TO_DATE
-                ) {
-                    ActionButton(
-                        text = stringResource(
-                            if (state == GitHubUpdates.UpdateState.NOT_INSTALLED) {
-                                R.string.ct_dl_download_install
-                            } else {
-                                R.string.ct_dl_update
-                            },
-                        ),
-                        primary = true,
-                        onClick = onUpdate,
-                    )
-                }
-                if (tracked.assets.count {
-                        it.name.endsWith(".apk", ignoreCase = true)
-                    } > 1
-                ) {
-                    ActionButton(
-                        text = stringResource(R.string.ct_dl_choose_file),
-                        primary = false,
-                        onClick = onChooseAsset,
-                    )
-                }
-                ActionButton(
-                    text = stringResource(R.string.ct_dl_link_app),
-                    primary = false,
-                    onClick = onLinkApp,
-                )
                 ActionButton(
                     text = stringResource(R.string.ct_dl_remove),
                     primary = false,
@@ -2621,6 +2627,7 @@ private fun InputDialog(
 @Composable
 private fun LinkAppDialog(
     tracked: TrackedApp,
+    asset: ReleaseAsset,
     onDismiss: () -> Unit,
     onSelect: (InstalledAppChoice) -> Unit,
     onUnlink: () -> Unit,
@@ -2634,12 +2641,15 @@ private fun LinkAppDialog(
         apps = withContext(Dispatchers.IO) { GitHubUpdates.installedApps(context) }
         loading = false
     }
-    val filtered = remember(apps, query) {
+    val currentPackage = tracked.linkFor(asset)?.packageName.orEmpty()
+    val filtered = remember(apps, query, currentPackage) {
         val key = query.trim().lowercase(Locale.ROOT)
-        if (key.isBlank()) apps else apps.filter {
+        val matched = if (key.isBlank()) apps else apps.filter {
             it.label.lowercase(Locale.ROOT).contains(key) ||
                 it.packageName.lowercase(Locale.ROOT).contains(key)
         }
+        // App đang được chọn hiện lên đầu tiên (quy tắc chung toàn app).
+        matched.sortedByDescending { it.packageName == currentPackage }
     }
     val colors = COUITheme.colorScheme
 
@@ -2651,7 +2661,7 @@ private fun LinkAppDialog(
             .copy(alpha = 1f),
         title = {
             MaterialText(
-                text = stringResource(R.string.ct_dl_link_app_title, tracked.name),
+                text = stringResource(R.string.ct_dl_link_app_title, asset.name),
                 color = colors.labelPrimary,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -2709,7 +2719,7 @@ private fun LinkAppDialog(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                if (app.packageName == tracked.packageName) {
+                                if (app.packageName == currentPackage) {
                                     Box(
                                         Modifier
                                             .size(10.dp)
@@ -2724,7 +2734,7 @@ private fun LinkAppDialog(
             }
         },
         confirmButton = {
-            if (tracked.packageName.isNotBlank()) {
+            if (currentPackage.isNotBlank()) {
                 com.quicktoolbox.kt.guard.ui.components.AppButton(
     label = stringResource(R.string.ct_dl_unlink_app),
     onClick = onUnlink,
@@ -2733,81 +2743,6 @@ private fun LinkAppDialog(
 )
             }
         },
-        dismissButton = {
-            com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(R.string.ct_common_cancel),
-    onClick = onDismiss,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-        },
-    )
-}
-
-@Composable
-private fun AssetDialog(
-    tracked: TrackedApp,
-    onDismiss: () -> Unit,
-    onSelect: (ReleaseAsset) -> Unit,
-) {
-    val colors = COUITheme.colorScheme
-    val assets = tracked.assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        // Ép nền hộp thoại đục hẳn (surface có thể là lớp mờ ở một số
-        // kiểu/chủ đề): trộn lên nền trang rồi đặt alpha 1.
-        containerColor = colors.surface.compositeOver(colors.background)
-            .copy(alpha = 1f),
-        title = {
-            MaterialText(
-                text = stringResource(R.string.ct_dl_choose_file_title),
-                color = colors.labelPrimary,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
-        text = {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp),
-            ) {
-                items(assets, key = { it.url }) { asset ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelect(asset) }
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = asset.name,
-                                color = colors.labelPrimary,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = formatDownloadBytes(asset.sizeBytes),
-                                color = colors.labelSecondary,
-                                fontSize = 12.sp,
-                            )
-                        }
-                        if (asset.name == tracked.assetName) {
-                            Box(
-                                Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF2ECC71)),
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
         dismissButton = {
             com.quicktoolbox.kt.guard.ui.components.AppButton(
     label = stringResource(R.string.ct_common_cancel),

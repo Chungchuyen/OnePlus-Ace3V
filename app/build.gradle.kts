@@ -14,8 +14,8 @@ android {
         applicationId = "com.oneplus.ace3v"
         minSdk = 31             // OnePlus Guard cần Android 12+
         targetSdk = 34
-        versionCode = 47          // = versionCode trong assets/scripts/module.prop
-        versionName = "1.4.6"     // = version trong assets/scripts/module.prop (bỏ chữ v)
+        versionCode = 48          // = versionCode trong assets/scripts/module.prop
+        versionName = "1.4.7"     // = version trong assets/scripts/module.prop (bỏ chữ v)
         // Coogle gộp trong app: phiên bản upstream + revision module phụ trợ
         // (companionRevision trong version.properties của zopulus/coogle).
         buildConfigField("String", "COOGLE_VERSION", "\"1.6.0\"")
@@ -85,7 +85,7 @@ android {
         }
     }
     androidResources {
-        localeFilters += listOf("en", "vi")  // chỉ tiếng Việt + English, không tiếng Trung
+        localeFilters += listOf("vi")  // app chỉ giữ tiếng Việt (2026-12-27); values/ mặc định làm fallback
         noCompress += "zip"  // assets/coogle-companion.zip: module phụ trợ KernelSU của Coogle
     }
     packaging {

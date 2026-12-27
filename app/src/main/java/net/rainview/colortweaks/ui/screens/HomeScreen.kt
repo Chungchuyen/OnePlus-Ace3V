@@ -33,8 +33,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Hide
+import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import com.quicktoolbox.kt.R
 import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
@@ -46,7 +49,6 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.Shield
 import com.quicktoolbox.kt.guard.ui.icons.rounded.DeveloperBoard
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Security
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Verified
-import com.quicktoolbox.kt.guard.ui.icons.rounded.Archive
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
@@ -117,6 +119,16 @@ fun HomeScreen(
         actions = {
             if (onBack == null) {
                 HomeToMainButton(tint = COUITheme.colorScheme.labelPrimary)
+            }
+            // Cài đặt mô-đun: icon bánh răng đầu trang cùng hàng nút home
+            // (Nguyễn chốt 2026-12-27), hiện cả khi nhúng trong Cài đặt hệ thống.
+            IconButton(onClick = { onNavigate(Route.ModuleSettings) }) {
+                Icon(
+                    imageVector = COUIIcons.Settings,
+                    contentDescription = stringResource(R.string.ct_settings_title),
+                    tint = COUITheme.colorScheme.labelPrimary,
+                    modifier = Modifier.size(24.dp),
+                )
             }
         },
     ) {
@@ -309,7 +321,7 @@ fun HomeScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.SettingsBrightness,
+                            imageVector = COUIIcons.Hide,
                             contentDescription = null,
                             tint = COUITheme.colorScheme.onPrimary,
                             modifier = Modifier.size(23.dp),
@@ -402,20 +414,6 @@ fun HomeScreen(
                 title = stringResource(R.string.ct_scope_settings_name),
                 summary = "Tính năng trong ứng dụng Cài đặt hệ thống",
             ) { onNavigate(Route.SettingsScope) }
-        }
-        item(key = "module_settings_feature") {
-            HomeRouteCard(
-                icon = Icons.Rounded.Tune,
-                title = stringResource(R.string.ct_settings_title),
-                summary = "Chủ đề, ngôn ngữ, sao lưu cấu hình và thông tin module",
-            ) { onNavigate(Route.ModuleSettings) }
-        }
-        if (showDownloads) item(key = "companions_feature") {
-            HomeRouteCard(
-                icon = Icons.Rounded.Archive,
-                title = "Companion đi kèm",
-                summary = "Cài hoặc xoá Video Engine và các module KernelSU đi kèm",
-            ) { onNavigate(Route.Companions) }
         }
         item(key = "credits_feature") {
             HomeRouteCard(

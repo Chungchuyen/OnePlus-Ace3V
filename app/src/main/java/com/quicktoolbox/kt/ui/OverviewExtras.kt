@@ -834,27 +834,41 @@ private fun OvTeleGroup(title: String, icon: ImageVector, tiles: List<OvTile>, g
 private fun ovHas(info: Map<String, String>, key: String): Boolean =
     !info[key].isNullOrEmpty()
 
-/** Thời gian rút sạc thật từ dữ liệu unplug, cho icon i cạnh tiêu đề. */
+/** Thời gian hoạt động từ lần khởi động lại (up_s từ tb.sh info, tính cả ngủ sâu). */
+private fun ovUptimeGuide(info: Map<String, String>): String? {
+    val up = info["up_s"]?.toDoubleOrNull()?.takeIf { it > 0 } ?: return null
+    val cal = Calendar.getInstance().apply {
+        timeInMillis = System.currentTimeMillis() - (up * 1000).toLong()
+    }
+    val bootText = ovP2(cal.get(Calendar.HOUR_OF_DAY)) + ":" + ovP2(cal.get(Calendar.MINUTE)) +
+        " · " + ovP2(cal.get(Calendar.DAY_OF_MONTH)) + "/" + ovP2(cal.get(Calendar.MONTH) + 1)
+    return "Thời gian hoạt động từ lần khởi động lại: " + ovFmtDur(up) +
+        " (khởi động lúc " + bootText + ")."
+}
+
+/** Thời gian rút sạc thật từ dữ liệu unplug + uptime, cho icon i cạnh tiêu đề. */
 private fun ovUnplugGuide(info: Map<String, String>, unplug: Map<String, String>?): String {
-    if (unplug == null) return "Đang đọc lịch sử pin…"
+    val uptime = ovUptimeGuide(info)
+    fun withUptime(base: String): String = if (uptime == null) base else base + "\n\n" + uptime
+    if (unplug == null) return withUptime("Đang đọc lịch sử pin…")
     val plugged = unplug["plugged"] == "1" || info["status"] == "Charging" || info["status"] == "Full"
-    if (plugged) return "Máy đang cắm sạc. Rút sạc rồi bấm Làm mới để xem thời gian rút sạc."
+    if (plugged) return withUptime("Máy đang cắm sạc. Rút sạc rồi bấm Làm mới để xem thời gian rút sạc.")
     val elapsed = unplug["elapsed"]?.toDoubleOrNull()
     val ts = unplug["unplug_ts"]?.toLongOrNull()?.times(1000)
         ?: elapsed?.let { System.currentTimeMillis() - (it * 1000).toLong() }
-        ?: return "Chưa đọc được thời gian rút sạc từ lịch sử pin."
+        ?: return withUptime("Chưa đọc được thời gian rút sạc từ lịch sử pin.")
     val cal = Calendar.getInstance().apply { timeInMillis = ts }
     val whenText = ovP2(cal.get(Calendar.HOUR_OF_DAY)) + ":" + ovP2(cal.get(Calendar.MINUTE)) +
         " · " + ovP2(cal.get(Calendar.DAY_OF_MONTH)) + "/" + ovP2(cal.get(Calendar.MONTH) + 1)
     val level = unplug["unplug_level"]?.toDoubleOrNull()
     val fallback = unplug["fallback"] == "1"
-    return buildString {
+    return withUptime(buildString {
         append(if (fallback) "Chưa có lần rút sạc nào trong lịch sử pin, số liệu tính từ đầu bản ghi lúc " else "Rút sạc lúc ")
         append(whenText)
         if (level != null) append(", pin lúc rút " + ovNum(level) + "%")
         if (elapsed != null && elapsed > 0) append(", đã trôi qua " + ovFmtDur(elapsed))
         append(".")
-    }
+    })
 }
 
 /** actGroup của app.js: Hoạt động từ lần rút sạc cuối. */

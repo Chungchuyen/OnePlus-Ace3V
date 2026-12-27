@@ -1298,9 +1298,13 @@ private fun CacheSheet(
         }
     }
 
+    // App đã chọn lên đầu (quy tắc chung toàn app), còn lại dung lượng giảm dần.
     val vis = (list ?: emptyList()).filter {
         q.isBlank() || (it.first + " " + it.third).lowercase().contains(q.lowercase())
-    }
+    }.sortedWith(
+        compareByDescending<Triple<String, Long, String>> { it.first in sel }
+            .thenByDescending { it.second },
+    )
     val selKB = (list ?: emptyList()).filter { it.first in sel }.sumOf { it.second }
 
     SheetShell(onDismiss) {
@@ -1322,7 +1326,7 @@ private fun CacheSheet(
                     "Ứng dụng có thể tải lại chậm lần đầu."
             } else {
                 "Chọn app cần dọn: mỗi app bị dừng (force-stop) rồi xoá cache trong bộ nhớ app " +
-                    "và Android/data. Xếp theo dung lượng cache giảm dần."
+                    "và Android/data. App đã chọn lên đầu, còn lại xếp theo dung lượng cache giảm dần."
             },
             fontSize = 13.5.sp, color = colors.textSecondary
         )
@@ -2434,6 +2438,8 @@ fun AppsTabScreen(
     var snaps by remember { mutableStateOf<List<Snap>>(emptyList()) }
     var slabels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var selApps by rememberSaveable(stateSaver = listSaver(save = { it.toList() }, restore = { it.toSet() })) { mutableStateOf<Set<String>>(emptySet()) }
+    // Ảnh chụp lựa chọn lúc tải danh sách: app đã chọn lên đầu, tick thêm không nhảy hàng.
+    var bkOrderSel by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selSnaps by rememberSaveable(stateSaver = listSaver(save = { it.toList() }, restore = { it.toSet() })) { mutableStateOf<Set<String>>(emptySet()) }
     var appSize by remember { mutableStateOf<Map<String, AppSize>>(emptyMap()) }
     var sizeMiss by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -2487,6 +2493,7 @@ fun AppsTabScreen(
         bapps = pkgs
         blabels = labelMapIo(ctx, pkgs)
         selApps = selApps.filter { it in pkgs }.toSet()
+        bkOrderSel = selApps
         appSize = emptyMap()
         sizeMiss = emptySet()
         bkPath = tb("ab root").out.trim().ifBlank { "/sdcard/Backup/AppBackup" }
@@ -2627,7 +2634,10 @@ fun AppsTabScreen(
     }
     val visApps = bapps.filter {
         q.isBlank() || (it + " " + (blabels[it] ?: "")).lowercase().contains(q.lowercase())
-    }
+    }.sortedWith(
+        compareByDescending<String> { it in bkOrderSel }
+            .thenBy { (blabels[it] ?: it).lowercase() },
+    )
 
     // Số liệu khôi phục
     val visSnaps = snaps.filter {

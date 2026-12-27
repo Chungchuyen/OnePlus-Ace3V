@@ -132,7 +132,7 @@ object GlobalSearchIndex {
         SearchItem("Giữ màn hình luôn sáng", "Tổng quan", "Không tự tắt màn hình, kể cả khi không cắm sạc", "keep screen on awake timeout man hinh sang", "tab", "home", ""),
         SearchItem("Nhật ký hoạt động", "Tổng quan", "Log ứng dụng, chặn mạng, backup module và sao lưu app", "log history nhat ky hoat dong", "log", "all", ""),
         SearchItem("Thông tin thiết bị và pin", "Tổng quan", "Model, ColorOS, KernelSU, pin và hoạt động từ lần rút sạc", "device battery pin thong tin may rut sac", "tab", "home", ""),
-        SearchItem("Cài đặt giao diện", "OnePlus Ace3V", "Chủ đề sáng/tối/AMOLED, kiểu M3/COUI và ngôn ngữ", "settings theme dark amoled language cai dat giao dien", "settings", "", ""),
+        SearchItem("Cài đặt giao diện", "OnePlus Ace3V", "Chủ đề sáng/tối/AMOLED và kiểu M3/COUI", "settings theme dark amoled cai dat giao dien", "settings", "", ""),
         SearchItem("Xuất và nhập cấu hình", "OnePlus Ace3V", "Sao lưu và khôi phục cài đặt toàn bộ app bằng file JSON", "export import backup restore config settings xuat nhap cau hinh sao luu khoi phuc", "settings", "", ""),
         SearchItem("Yêu thích và gần đây", "Tổng quan", "Tính năng đã ghim và mở gần đây ở đầu tab Tổng quan", "favorites recent pinned yeu thich gan day ghim", "tab", "home", ""),
         SearchItem("Kiểm tra sức khỏe app", "OnePlus Ace3V", "Kiểm tra root, LSPosed, phạm vi, Video Engine, nguồn lời và cache lời", "health check root lsposed scope video engine lyric cache kiem tra suc khoe don cache loi", "settings", "", ""),
@@ -200,7 +200,7 @@ object GlobalSearchIndex {
         SearchItem("Tắt ứng dụng không cần mật khẩu", "ColorTweaks · Cài đặt", "Bỏ xác nhận mật khẩu khi tắt ứng dụng", "disable app without password tat ung dung mat khau", "ct", "settings", ""),
         SearchItem("Mục Cập nhật phần mềm", "ColorTweaks · Cài đặt", "Điều khiển hiển thị mục cập nhật trong Hệ thống và cập nhật", "software update entry cap nhat phan mem", "ct", "settings", ""),
         SearchItem("Hiển thị thẻ phiên bản ColorOS", "ColorTweaks · Cài đặt", "Điều khiển thẻ phiên bản ở Giới thiệu thiết bị", "version card about device the phien ban gioi thieu thiet bi", "ct", "settings", ""),
-        SearchItem("Cài đặt module ColorTweaks", "ColorTweaks", "Chủ đề, ngôn ngữ, sao lưu cấu hình và thông tin module", "module settings theme language backup config cai dat module", "ct", "moduleSettings", ""),
+        SearchItem("Cài đặt module ColorTweaks", "ColorTweaks", "Chủ đề và thông tin module", "module settings theme cai dat module", "ct", "moduleSettings", ""),
         SearchItem("Sao lưu cấu hình ColorTweaks", "ColorTweaks", "Xuất hoặc nhập cấu hình module ColorTweaks", "backup restore config export import cau hinh", "ct", "modulesettings", ""),
         SearchItem("Ghi công mã nguồn mở", "ColorTweaks", "Giấy phép và ghi công các thư viện mã nguồn mở đã dùng", "open source credits licenses ghi cong ma nguon mo giay phep", "ct", "credits", ""),
         SearchItem("InxLocker", "ColorTweaks", "Chuyển hướng cài và gỡ ứng dụng sang trình cài đặt đã chọn", "inxlocker installer packageinstaller trinh cai dat", "ct", "inxlocker", ""),
@@ -1162,7 +1162,6 @@ fun SettingsScreen(
 
     var theme by remember { mutableStateOf(UiPrefs.read(ctx)["theme"]) }
     var style by remember { mutableStateOf(UiPrefs.read(ctx)["style"]) }
-    var lang by remember { mutableStateOf(UiPrefs.read(ctx)["lang"]) }
     var darkStyle by remember { mutableStateOf(UiPrefs.read(ctx).darkStyle) }
     var companionsOpen by remember { mutableStateOf(false) }
     // Pending xuất/nhập cấu hình qua process death: nội dung JSON nằm ở file
@@ -1197,7 +1196,7 @@ fun SettingsScreen(
 
     fun reloadUiState() {
         val ui = UiPrefs.read(ctx)
-        theme = ui["theme"]; style = ui["style"]; lang = ui["lang"]
+        theme = ui["theme"]; style = ui["style"]
         darkStyle = ui.darkStyle
     }
 
@@ -1206,7 +1205,6 @@ fun SettingsScreen(
         when (key) {
             "theme" -> theme = value
             "style" -> style = value
-            "lang" -> lang = value
             "dark_style" -> darkStyle = value
         }
         onUiPrefsChanged()
@@ -1413,18 +1411,6 @@ fun SettingsScreen(
                 selected = setOf(style),
                 modifier = Modifier.fillMaxWidth()
             ) { applyUiPref("style", it) }
-            Spacer(Modifier.height(14.dp))
-            Text("Ngôn ngữ (module có hỗ trợ)", color = colors.textSecondary, fontSize = 13.sp)
-            Spacer(Modifier.height(6.dp))
-            AppSegmentedRow(
-                options = listOf("vi" to "Tiếng Việt", "en" to "English"),
-                selected = setOf(lang),
-                modifier = Modifier.fillMaxWidth()
-            ) { applyUiPref("lang", it) }
-            com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
-                title = "Ngôn ngữ (module có hỗ trợ)",
-                guide = "Chỉ áp dụng cho OnePlus Guard và Lời bài hát Fluid Cloud; phần còn lại của app hiện tiếng Việt.",
-            )
             Spacer(Modifier.height(16.dp))
             Text(
                 "Giao diện/scripts: $updateInfo",

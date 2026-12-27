@@ -110,6 +110,7 @@ object DownloadEngine {
         url: String,
         fileName: String = "",
         trackedId: String = "",
+        trackedAssetKey: String = "",
         sourceLabel: String = "",
         expectedSha256: String = "",
     ): DownloadTask {
@@ -138,6 +139,7 @@ object DownloadEngine {
                 error = "unsupported_url",
                 sourceLabel = sourceLabel,
                 trackedId = trackedId,
+                trackedAssetKey = trackedAssetKey,
             )
             DownloadStore.addTask(failed)
             return failed
@@ -146,6 +148,7 @@ object DownloadEngine {
             url = cleanUrl,
             fileName = sanitizeFileName(fileName),
             trackedId = trackedId,
+            trackedAssetKey = trackedAssetKey,
             sourceLabel = sourceLabel,
             expectedSha256 = expectedSha256.trim().lowercase(Locale.ROOT),
         )
@@ -452,10 +455,15 @@ object DownloadEngine {
 
         if (task.trackedId.isNotBlank()) {
             DownloadStore.updateTracked(task.trackedId) { tracked ->
-                if (task.apkPackage.isNotBlank()) tracked.packageName = task.apkPackage
-                if (tracked.latestTag.isNotBlank()) {
-                    tracked.lastDownloadedTag = tracked.latestTag
-                }
+                // Chỉ cập nhật liên kết của đúng file vừa tải, không đụng
+                // các file khác trong cùng repo.
+                tracked.markAssetDownloaded(
+                    assetKey = task.trackedAssetKey.ifBlank {
+                        assetLinkKey(task.fileName)
+                    },
+                    pkg = task.apkPackage,
+                    tag = tracked.latestTag,
+                )
                 tracked.error = ""
             }
         }
@@ -888,7 +896,14 @@ object DownloadEngine {
         task.apkVersionName = archive.versionName.orEmpty()
         task.apkVersionCode = archive.longVersionCode
         val expectedPackage = task.trackedId.takeIf { it.isNotBlank() }
-            ?.let { DownloadStore.tracked(it)?.packageName }
+            ?.let { id ->
+                val tracked = DownloadStore.tracked(id)
+                val key = task.trackedAssetKey.ifBlank { assetLinkKey(task.fileName) }
+                tracked?.assetLinks?.firstOrNull { it.assetKey == key }?.packageName
+                    ?: tracked?.assetLinks?.firstOrNull { it.assetKey.isEmpty() }
+                        ?.packageName
+                    ?: tracked?.packageName
+            }
             .orEmpty()
         if (expectedPackage.isNotBlank() && archive.packageName != expectedPackage) {
             task.signatureMatches = false

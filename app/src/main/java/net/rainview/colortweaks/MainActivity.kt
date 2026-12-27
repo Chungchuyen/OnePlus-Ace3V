@@ -338,7 +338,7 @@ class MainActivity : ComponentActivity() {
                                             add(Route.Maintenance)
                                             add(Route.StatusBarHider)
                                             add(Route.AdBlock)
-                                            if (!isEmbedded) add(Route.Companions)
+                                            // Companion đi kèm chỉ ở Cài đặt app chính (Nguyễn chốt 2026-12-27), không vuốt tới từ ColorTweaks.
                                         }
                                         val idx = routes.indexOf(currentRoute)
                                         if (idx >= 0) {

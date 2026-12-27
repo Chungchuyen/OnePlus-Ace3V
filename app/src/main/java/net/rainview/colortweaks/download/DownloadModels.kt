@@ -49,6 +49,7 @@ data class DownloadTask(
     var rangeSupported: Boolean = false,
     var segments: MutableList<DownloadSegment> = mutableListOf(),
     var trackedId: String = "",
+    var trackedAssetKey: String = "",
     var sourceLabel: String = "",
     var expectedSha256: String = "",
     var sha256: String = "",
@@ -94,6 +95,25 @@ data class ReleaseAsset(
     val sha256: String = "",
 )
 
+/** Liên kết ứng dụng riêng cho từng file trong Release (Nguyễn chốt 2026-12-27).
+ *  assetKey chuẩn hoá từ tên file (bỏ token version) để qua Release mới vẫn khớp;
+ *  assetKey rỗng là liên kết mặc định migrate từ cấu hình cũ theo repo. */
+data class AssetLink(
+    var assetKey: String = "",
+    var packageName: String = "",
+    var lastDownloadedTag: String = "",
+)
+
+/** Khoá ổn định của một file Release: thường hoá, bỏ version, giữ token phân biệt
+ *  (arm64/universal/videoengine...). Ví dụ OnePlusAce3V-v1.4.6.apk và
+ *  OnePlusAce3V-v1.4.7.apk cùng khoá, bản VideoEngine khác khoá. */
+fun assetLinkKey(fileName: String): String {
+    var key = fileName.trim().lowercase(java.util.Locale.ROOT)
+    key = key.replace(Regex("v?\\d+(?:\\.\\d+)+"), "#")
+    key = key.replace(Regex("[\\s_-]+"), "-")
+    return key.trim('-')
+}
+
 data class TrackedApp(
     val id: String = UUID.randomUUID().toString(),
     var owner: String,
@@ -116,10 +136,69 @@ data class TrackedApp(
     var lastDownloadedTag: String = "",
     var checkEnabled: Boolean = true,
     var builtin: Boolean = false,
+    var assetLinks: MutableList<AssetLink> = mutableListOf(),
 ) {
     val repoPath: String get() = "$owner/$repo"
 
-    fun copyTracked(): TrackedApp = copy(assets = assets.toMutableList())
+    /** Migrate liên kết cũ theo repo thành liên kết của file đã chọn trước đây. */
+    fun ensureMigratedLinks() {
+        if (assetLinks.isEmpty() && packageName.isNotBlank()) {
+            assetLinks += AssetLink(
+                assetKey = if (assetName.isBlank()) "" else assetLinkKey(assetName),
+                packageName = packageName,
+                lastDownloadedTag = lastDownloadedTag,
+            )
+        }
+    }
+
+    fun linkFor(asset: ReleaseAsset): AssetLink? {
+        ensureMigratedLinks()
+        val key = assetLinkKey(asset.name)
+        return assetLinks.firstOrNull { it.assetKey == key }
+            ?: assetLinks.firstOrNull { it.assetKey.isEmpty() }
+    }
+
+    /** Ghi liên kết cho một file; đồng thời ghi gương trường cũ theo repo
+     *  khi file đó là file chính đang chọn, để hạ cấp/khôi phục cũ không mất. */
+    fun setLinkFor(asset: ReleaseAsset, pkg: String) {
+        ensureMigratedLinks()
+        val key = assetLinkKey(asset.name)
+        val existing = assetLinks.firstOrNull { it.assetKey == key }
+        if (existing == null) {
+            assetLinks += AssetLink(assetKey = key, packageName = pkg)
+        } else {
+            existing.packageName = pkg
+        }
+        // Liên kết mặc định cũ đã được cụ thể hoá cho file này.
+        assetLinks.removeAll { it.assetKey.isEmpty() }
+        if (asset.name == assetName) packageName = pkg
+    }
+
+    fun markAssetDownloaded(assetKey: String, pkg: String, tag: String) {
+        ensureMigratedLinks()
+        val existing = assetLinks.firstOrNull { it.assetKey == assetKey }
+            ?: assetLinks.firstOrNull { it.assetKey.isEmpty() }
+        if (existing == null) {
+            assetLinks += AssetLink(
+                assetKey = assetKey,
+                packageName = pkg,
+                lastDownloadedTag = tag,
+            )
+        } else {
+            if (existing.assetKey.isEmpty()) existing.assetKey = assetKey
+            if (pkg.isNotBlank()) existing.packageName = pkg
+            if (tag.isNotBlank()) existing.lastDownloadedTag = tag
+        }
+        if (assetKey.isBlank() || assetLinkKey(assetName) == assetKey) {
+            if (pkg.isNotBlank()) packageName = pkg
+            if (tag.isNotBlank()) lastDownloadedTag = tag
+        }
+    }
+
+    fun copyTracked(): TrackedApp = copy(
+        assets = assets.toMutableList(),
+        assetLinks = assetLinks.map { it.copy() }.toMutableList(),
+    )
 }
 
 data class DownloadSettingsData(
@@ -394,6 +473,7 @@ object DownloadStore {
         .put("lastModified", lastModified)
         .put("rangeSupported", rangeSupported)
         .put("trackedId", trackedId)
+        .put("trackedAssetKey", trackedAssetKey)
         .put("sourceLabel", sourceLabel)
         .put("expectedSha256", expectedSha256)
         .put("sha256", sha256)
@@ -456,6 +536,7 @@ object DownloadStore {
                         rangeSupported = obj.optBoolean("rangeSupported"),
                         segments = segments,
                         trackedId = obj.optString("trackedId"),
+                        trackedAssetKey = obj.optString("trackedAssetKey"),
                         sourceLabel = obj.optString("sourceLabel"),
                         expectedSha256 = obj.optString("expectedSha256"),
                         sha256 = obj.optString("sha256"),
@@ -505,6 +586,16 @@ object DownloadStore {
         .put("lastDownloadedTag", lastDownloadedTag)
         .put("checkEnabled", checkEnabled)
         .put("builtin", builtin)
+        .put("assetLinks", JSONArray().apply {
+            assetLinks.forEach { link ->
+                put(
+                    JSONObject()
+                        .put("assetKey", link.assetKey)
+                        .put("packageName", link.packageName)
+                        .put("lastDownloadedTag", link.lastDownloadedTag),
+                )
+            }
+        })
         .put("assets", JSONArray().apply {
             assets.forEach { asset ->
                 put(
@@ -535,6 +626,18 @@ object DownloadStore {
                         )
                     }
                 }
+                val assetLinks = mutableListOf<AssetLink>()
+                val linkArray = obj.optJSONArray("assetLinks")
+                if (linkArray != null) {
+                    for (j in 0 until linkArray.length()) {
+                        val link = linkArray.optJSONObject(j) ?: continue
+                        assetLinks += AssetLink(
+                            assetKey = link.optString("assetKey"),
+                            packageName = link.optString("packageName"),
+                            lastDownloadedTag = link.optString("lastDownloadedTag"),
+                        )
+                    }
+                }
                 add(
                     TrackedApp(
                         id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
@@ -558,7 +661,8 @@ object DownloadStore {
                         lastDownloadedTag = obj.optString("lastDownloadedTag"),
                         checkEnabled = obj.optBoolean("checkEnabled", true),
                         builtin = obj.optBoolean("builtin"),
-                    ),
+                        assetLinks = assetLinks,
+                    ).also { it.ensureMigratedLinks() },
                 )
             }
         }

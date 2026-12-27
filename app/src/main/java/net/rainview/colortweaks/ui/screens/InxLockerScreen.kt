@@ -74,8 +74,14 @@ fun InxLockerScreen(
             .map { it.activityInfo }
             .filter { it.packageName != context.packageName }
             .distinctBy { it.packageName to it.name }
-            .sortedBy { it.loadLabel(pm).toString().lowercase() }
             .map { Triple(it.loadLabel(pm).toString(), it.packageName, it.name) }
+            // Trình cài đặt đang chọn lên đầu (quy tắc chung toàn app);
+            // đóng băng theo lựa chọn lúc mở màn để hàng không nhảy khi bấm.
+            .sortedWith(
+                compareByDescending<Triple<String, String, String>> {
+                    it.second == installerPkg && it.third == installerActivity
+                }.thenBy { it.first.lowercase() },
+            )
     }
 
     fun saveBool(key: String, value: Boolean, assign: (Boolean) -> Unit) {

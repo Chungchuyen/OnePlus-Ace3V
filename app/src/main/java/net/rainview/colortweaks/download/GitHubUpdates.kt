@@ -170,9 +170,11 @@ object GitHubUpdates {
                         stored.latestTag = tag
                         stored.latestName = releaseName
                         stored.assets = assets.toMutableList()
-                        // Giữ lựa chọn file thủ công nếu asset đó vẫn còn ở bản mới.
+                        // Giữ file chính cũ nếu còn ở bản mới (khớp theo khoá
+                        // chuẩn hoá, tên file đổi version vẫn nhận ra).
                         val previousChoice = assets.firstOrNull {
-                            it.name == stored.assetName && stored.assetName.isNotBlank()
+                            stored.assetName.isNotBlank() &&
+                                assetLinkKey(it.name) == assetLinkKey(stored.assetName)
                         }
                         val finalAsset = previousChoice ?: selected
                         stored.assetName = finalAsset?.name.orEmpty()
@@ -198,13 +200,58 @@ object GitHubUpdates {
             }
         }
 
+    /** Mọi file trong Release để hiện mỗi file một dòng: file khuyến nghị
+     *  (APK điểm cao nhất) lên đầu, còn lại theo tên. Chưa check lần nào mà
+     *  còn trường file cũ thì hiện file đó. */
+    fun displayAssets(tracked: TrackedApp): List<ReleaseAsset> {
+        val all = if (tracked.assets.isNotEmpty()) {
+            tracked.assets
+        } else if (tracked.assetUrl.isNotBlank()) {
+            listOf(
+                ReleaseAsset(
+                    tracked.assetName, tracked.assetUrl,
+                    tracked.assetSizeBytes, tracked.assetSha256,
+                ),
+            )
+        } else {
+            emptyList()
+        }
+        val primary = chooseAsset(all)
+        return all.sortedWith(
+            compareByDescending<ReleaseAsset> { it == primary }
+                .thenBy { it.name.lowercase(Locale.ROOT) },
+        )
+    }
+
     fun updateState(context: Context, tracked: TrackedApp): UpdateState {
-        if (tracked.latestTag.isBlank() || tracked.assetUrl.isBlank()) {
+        val states = displayAssets(tracked)
+            .filter { it.name.endsWith(".apk", ignoreCase = true) }
+            .map { assetState(context, tracked, it) }
+        return when {
+            UpdateState.UPDATE_AVAILABLE in states -> UpdateState.UPDATE_AVAILABLE
+            UpdateState.NOT_INSTALLED in states -> UpdateState.NOT_INSTALLED
+            states.isNotEmpty() && states.all { it == UpdateState.UP_TO_DATE } ->
+                UpdateState.UP_TO_DATE
+            UpdateState.DOWNLOADED in states -> UpdateState.DOWNLOADED
+            else -> UpdateState.UNKNOWN
+        }
+    }
+
+    /** Trạng thái cập nhật riêng của một file theo liên kết app của file đó. */
+    fun assetState(
+        context: Context,
+        tracked: TrackedApp,
+        asset: ReleaseAsset,
+    ): UpdateState {
+        if (tracked.latestTag.isBlank() || asset.url.isBlank()) {
             return UpdateState.UNKNOWN
         }
-        val installed = ApkTools.installedInfo(context, tracked.packageName)
-        if (tracked.packageName.isNotBlank() && installed == null) {
-            return if (tracked.latestTag == tracked.lastDownloadedTag) {
+        val link = tracked.linkFor(asset)
+        val pkg = link?.packageName.orEmpty()
+        val downloadedTag = link?.lastDownloadedTag.orEmpty()
+        val installed = ApkTools.installedInfo(context, pkg)
+        if (pkg.isNotBlank() && installed == null) {
+            return if (tracked.latestTag == downloadedTag) {
                 UpdateState.DOWNLOADED
             } else {
                 UpdateState.NOT_INSTALLED
@@ -218,7 +265,7 @@ object GitHubUpdates {
                 UpdateState.UP_TO_DATE
             }
         }
-        return if (tracked.latestTag == tracked.lastDownloadedTag) {
+        return if (tracked.latestTag == downloadedTag) {
             UpdateState.DOWNLOADED
         } else {
             UpdateState.UPDATE_AVAILABLE
@@ -235,6 +282,9 @@ object GitHubUpdates {
 
     fun installedVersion(context: Context, tracked: TrackedApp): String =
         ApkTools.installedInfo(context, tracked.packageName)?.versionName.orEmpty()
+
+    fun installedVersionFor(context: Context, packageName: String): String =
+        ApkTools.installedInfo(context, packageName)?.versionName.orEmpty()
 
     fun installedApps(context: Context): List<InstalledAppChoice> {
         val pm = context.packageManager
