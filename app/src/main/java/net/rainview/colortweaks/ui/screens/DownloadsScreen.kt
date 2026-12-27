@@ -521,24 +521,35 @@ fun DownloadsScreen(
         refreshState.run { doRefresh() }
     }
 
-    val initiallyCompleted = remember {
-        DownloadStore.tasks.value
-            .filter { it.status == DownloadStatus.COMPLETED }
-            .map { it.id }
-            .toMutableSet()
+    // Tự mở trình cài đặt chỉ khi một APK THẬT SỰ tải xong trong lúc
+    // màn này đang mở (Nguyễn báo v1.5.7: vào tab Tải xuống cứ tự bật
+    // cài OnePlusAce3V-v1.5.7.apk). Nguyên nhân cũ: mốc task đã xong
+    // chụp bằng remember lúc composition đầu, trước khi
+    // DownloadStore.init nạp danh sách từ đĩa, nên mốc rỗng; danh
+    // sách nạp xong thì APK cũ đã xong từ trước bị coi là "mới xong"
+    // và tự cài. Nay theo dõi chuyển trạng thái: lần phát danh sách
+    // đầu chỉ ghi mốc, chỉ task chuyển từ chưa xong sang xong (hoặc
+    // completedAt sau lúc mở màn) mới tự cài, và chỉ khi tab đang
+    // hiện + app đang resumed. APK xong từ trước chỉ cài khi Nguyễn
+    // ấn nút Cài đặt.
+    val screenOpenedAt = remember { System.currentTimeMillis() }
+    var seenTaskStatus by remember {
+        mutableStateOf<Map<String, DownloadStatus>?>(null)
     }
-    LaunchedEffect(tasks, settings.autoInstallApk) {
-        val newlyCompleted = tasks.firstOrNull {
-            it.status == DownloadStatus.COMPLETED &&
-                it.isApk &&
-                it.error.isBlank() &&
-                it.signatureMatches != false &&
-                it.id !in initiallyCompleted
+    LaunchedEffect(tasks, settings.autoInstallApk, active, isResumed) {
+        val previous = seenTaskStatus
+        seenTaskStatus = tasks.associate { it.id to it.status }
+        if (previous == null || !settings.autoInstallApk || !active || !isResumed) {
+            return@LaunchedEffect
         }
-        if (newlyCompleted != null) {
-            initiallyCompleted += newlyCompleted.id
-            if (settings.autoInstallApk) installTask(newlyCompleted)
-        }
+        tasks.filter { task ->
+            task.status == DownloadStatus.COMPLETED &&
+                task.isApk &&
+                task.error.isBlank() &&
+                task.signatureMatches != false &&
+                previous[task.id] != DownloadStatus.COMPLETED &&
+                (previous.containsKey(task.id) || task.completedAt > screenOpenedAt)
+        }.forEach { installTask(it) }
     }
 
     // Back ở tab con Cài đặt như 3 tab con kia: khung chính xử lý
@@ -813,10 +824,17 @@ fun DownloadsScreen(
                     // (item đầu LazyColumn mỗi trang con), chỉ ấn để
                     // chuyển tab phụ, tắt vuốt pager phụ để vuốt ngang
                     // chuyển tab chính Tổng quan/Mạng/Tải xuống.
-                    Column(
-                        Modifier.fillMaxSize()
-                            .padding(top = insets.calculateTopPadding()),
-                    ) {
+                    // Không đệm trên ở cột bao pager: đệm ở đây cắt
+                    // viewport LazyColumn ngay dưới thẻ tên app, nội
+                    // dung không bao giờ cuộn qua dưới thẻ nên kính mờ
+                    // không có gì để mờ, thẻ trông như nền đen đặc và
+                    // nội dung cắt sắc nét dưới thẻ (Nguyễn báo v1.5.7;
+                    // vòng trước bỏ backdrop lồng nhưng chưa chạm chỗ
+                    // cắt viewport này). Khoảng chừa đầu trang nằm
+                    // trong contentPadding của từng LazyColumn trang
+                    // con, viewport tràn lên dưới thẻ tên app như mọi
+                    // trang khác.
+                    Column(Modifier.fillMaxSize()) {
                         HorizontalPager(
                             state = pagerState,
                             beyondViewportPageCount = 1,
@@ -830,6 +848,7 @@ fun DownloadsScreen(
                                 },
                                 modifier = Modifier.fillMaxSize(),
                                 topAppBarScrollBehavior = pageScrollBehavior,
+                                indicatorTopPadding = insets.calculateTopPadding(),
                             ) {
                                 LazyColumn(
                                     state = pageListStates[page],
@@ -837,6 +856,7 @@ fun DownloadsScreen(
                                         .scrollEndHaptic()
                                         .overScrollVertical(),
                                     contentPadding = PaddingValues(
+                                        top = insets.calculateTopPadding(),
                                         bottom = insets.calculateBottomPadding(),
                                     ),
                                 ) {

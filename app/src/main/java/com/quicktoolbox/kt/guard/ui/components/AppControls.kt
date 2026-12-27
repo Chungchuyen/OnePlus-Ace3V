@@ -934,14 +934,22 @@ fun AppPullToRefresh(
     // tối thiểu 700ms, tắt khi việc thật xong, timeout cứng 20 giây.
     var latched by remember { mutableStateOf(false) }
     var sawTrue by remember { mutableStateOf(false) }
+    // Timeout cứng phải tắt được cả trạng thái hiển thị: cờ nơi gọi
+    // kẹt true (callback root treo, busy OR vào isRefreshing) mà chỉ
+    // xoá latch thì COUI vẫn ở Refreshing và nuốt toàn bộ cuộn vô
+    // thời hạn. Sau 20 giây bỏ qua cờ ngoài cho tới khi nó tự tắt.
+    var timedOut by remember { mutableStateOf(false) }
     val currentRefreshing by rememberUpdatedState(isRefreshing)
     LaunchedEffect(isRefreshing) {
         if (isRefreshing) {
             sawTrue = true
-        } else if (latched && sawTrue) {
-            kotlinx.coroutines.delay(350L)
-            latched = false
-            sawTrue = false
+        } else {
+            timedOut = false
+            if (latched && sawTrue) {
+                kotlinx.coroutines.delay(350L)
+                latched = false
+                sawTrue = false
+            }
         }
     }
     LaunchedEffect(latched) {
@@ -958,10 +966,12 @@ fun AppPullToRefresh(
             kotlinx.coroutines.delay(20_000L)
             latched = false
             sawTrue = false
+            if (currentRefreshing) timedOut = true
         }
     }
-    val effectiveRefreshing = isRefreshing || latched
+    val effectiveRefreshing = (isRefreshing && !timedOut) || latched
     val latchedRefresh: () -> Unit = {
+        timedOut = false
         latched = true
         sawTrue = isRefreshing
         onRefresh()

@@ -1255,6 +1255,9 @@ private fun CustomizeSectionContent(
             }
         },
         modifier = Modifier.fillMaxSize(),
+        // Chỉ mục Lời bài có dữ liệu làm mới; mục cài đặt tĩnh
+        // không gắn pull to refresh giả.
+        enabled = activeSection == 0,
     ) {
     when (activeSection) {
         0 -> LyricsHomeSection(

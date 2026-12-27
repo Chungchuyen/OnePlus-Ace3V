@@ -113,7 +113,10 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier,
         onBack = onBack,
         snackbarHostState = snackbarHostState,
-        isRefreshing = refreshState.isRefreshing || busy,
+        // busy là việc áp dụng/kiểm tra companion riêng, không
+        // OR vào pull to refresh kẻo kéo lúc busy treo thì trang
+        // kẹt Đang làm mới và nuốt cuộn.
+        isRefreshing = refreshState.isRefreshing,
         onRefresh = {
             refreshTick++
             checkCompanion()

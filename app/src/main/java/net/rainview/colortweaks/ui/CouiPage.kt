@@ -192,10 +192,7 @@ fun CouiPage(
                 // COUI/Coogle), không ghi thẳng lên LazyColumn: ghi trên
                 // scrollable làm bản ghi lệch nội dung thấy được khi
                 // cuộn/overscroll, đầu trang chồng chữ/mất kính (v1.5.1).
-                Box(
-                    Modifier.fillMaxSize()
-                        .then(if (recordBackdrop) Modifier.layerBackdrop(backdrop) else Modifier)
-                ) {
+                Box(Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
@@ -220,15 +217,23 @@ fun CouiPage(
                 }
                 }
             }
+            // Backdrop ghi ở Box CỐ ĐỊNH bọc ngoài PullToRefresh/pager
+            // (Skill COUI scaffold.md): PullToRefresh gốc đẩy nội dung
+            // xuống theo chiều cao header kéo, ghi backdrop bên trong
+            // vùng bị đẩy làm gốc bản ghi trượt theo, glow đầu trang
+            // lấy mẫu lệch đúng khoảng kéo -> nội dung chồng/nhân đôi
+            // khi Thả/Đang làm mới (Bảo trì, Chặn quảng cáo v1.5.7).
+            // Header/overlays vẫn ngoài vùng ghi, không tự lấy mẫu.
+            Box(
+                Modifier.fillMaxSize()
+                    .then(if (recordBackdrop) Modifier.layerBackdrop(backdrop) else Modifier)
+            ) {
             if (pagerContent != null) {
                 // Pager không ghi backdrop riêng khi dùng chung bản ghi
                 // khung (recordBackdrop=false): khung đã ghi toàn bộ
                 // pane, thẻ tên app cố định lấy mẫu nội dung thật cuộn
                 // dưới nó; ghi lồng thêm lớp nữa là mất kính mờ v1.5.6.
-                Box(
-                    Modifier.fillMaxSize()
-                        .then(if (recordBackdrop) Modifier.layerBackdrop(backdrop) else Modifier)
-                ) {
+                Box(Modifier.fillMaxSize()) {
                     pagerContent(
                         PaddingValues(
                             0.dp,
@@ -253,6 +258,7 @@ fun CouiPage(
                 ) { embeddedList() }
             } else {
                 embeddedList()
+            }
             }
             if (topBarVisible) {
                 CouiGlowHeader(
@@ -418,10 +424,7 @@ fun CouiPage(
                 // nằm ngoài vùng ghi (sibling bên dưới) để blur vật liệu
                 // không tự lấy mẫu chính dialog.
                 val pageList: @Composable () -> Unit = {
-                    Box(
-                        Modifier.fillMaxSize()
-                            .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier)
-                    ) {
+                    Box(Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
@@ -442,13 +445,16 @@ fun CouiPage(
                     }
                     }
                 }
+                // Backdrop ghi ở Box cố định ngoài PullToRefresh như
+                // nhánh embedded (xem ghi chú ở đó): ghi bên trong
+                // vùng bị header kéo đẩy xuống làm glow lấy mẫu lệch,
+                // nội dung chồng/nhân đôi khi kéo làm mới.
+                Box(
+                    Modifier.fillMaxSize()
+                        .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier)
+                ) {
                 if (pagerContent != null) {
-                    Box(
-                        Modifier.fillMaxSize()
-                            .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier)
-                    ) {
-                        pagerContent(padding, scrollBehavior)
-                    }
+                    pagerContent(padding, scrollBehavior)
                 } else if (onRefresh != null) {
                     com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
                         isRefreshing = isRefreshing,
@@ -459,6 +465,7 @@ fun CouiPage(
                     ) { pageList() }
                 } else {
                     pageList()
+                }
                 }
                 overlays()
             }

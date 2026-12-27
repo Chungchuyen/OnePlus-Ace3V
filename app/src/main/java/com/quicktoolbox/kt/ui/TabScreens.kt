@@ -2380,6 +2380,53 @@ private fun FirewallScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                 }
+                // Chip tabs hành động ở ĐẦU mục danh sách app (Nguyễn chốt
+                // 28/12/2026), cuộn theo trang, không nằm cuối trang nữa.
+                item(key = "fw_actions") {
+                    Column(
+                        Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)
+                    ) {
+                        if (runPct != null) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    ProgressBar(
+                                        runPct!!,
+                                        if (runDone) colors.success else colors.primary,
+                                        heightDp = 10
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    runText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    color = colors.primary
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PillButton("Áp dụng", enabled = !busy) { fwRun("apply", "Đã áp dụng") }
+                            PillButton("Bỏ chặn hết", primary = false, enabled = !busy) {
+                                confirm = ConfirmReq(
+                                    "Bỏ chặn tất cả?",
+                                    "Gỡ toàn bộ rule và xoá danh sách app bị chặn.",
+                                    ok = "Bỏ chặn"
+                                )
+                                confirmAction = { fwRun("unblock_all", "Đã bỏ chặn tất cả") }
+                            }
+                            PillButton("Khôi phục từ hệ thống", primary = false, enabled = !busy) {
+                                confirm = ConfirmReq(
+                                    "Khôi phục từ hệ thống?",
+                                    "Ghi đè danh sách đã lưu bằng các UID đang thực sự bị chặn."
+                                )
+                                confirmAction = { fwRun("sync", "Đã đồng bộ từ hệ thống") }
+                            }
+                            PillButton("Log", primary = false, enabled = !busy) { onShowLog("fw") }
+                        }
+                    }
+                }
                 when {
                     !loaded -> item(key = "fw_loading") {
                         Box(Modifier.padding(horizontal = 16.dp)) {
@@ -2438,51 +2485,6 @@ private fun FirewallScreen(
                                     }
                                 },
                             )
-                        }
-                    }
-                }
-                item(key = "fw_actions") {
-                    Column(
-                        Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)
-                    ) {
-                        if (runPct != null) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) {
-                                    ProgressBar(
-                                        runPct!!,
-                                        if (runDone) colors.success else colors.primary,
-                                        heightDp = 10
-                                    )
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    runText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                    color = colors.primary
-                                )
-                            }
-                            Spacer(Modifier.height(10.dp))
-                        }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            PillButton("Áp dụng", enabled = !busy) { fwRun("apply", "Đã áp dụng") }
-                            PillButton("Bỏ chặn hết", primary = false, enabled = !busy) {
-                                confirm = ConfirmReq(
-                                    "Bỏ chặn tất cả?",
-                                    "Gỡ toàn bộ rule và xoá danh sách app bị chặn.",
-                                    ok = "Bỏ chặn"
-                                )
-                                confirmAction = { fwRun("unblock_all", "Đã bỏ chặn tất cả") }
-                            }
-                            PillButton("Khôi phục từ hệ thống", primary = false, enabled = !busy) {
-                                confirm = ConfirmReq(
-                                    "Khôi phục từ hệ thống?",
-                                    "Ghi đè danh sách đã lưu bằng các UID đang thực sự bị chặn."
-                                )
-                                confirmAction = { fwRun("sync", "Đã đồng bộ từ hệ thống") }
-                            }
-                            PillButton("Log", primary = false, enabled = !busy) { onShowLog("fw") }
                         }
                     }
                 }
