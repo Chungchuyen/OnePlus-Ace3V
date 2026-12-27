@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.FloatingAccessoryNavigationBar
+import io.github.suqi8.coui.kmp.basic.FloatingAccessoryNavigationBarDefaults
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarAccessory
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarDefaults
@@ -114,12 +116,29 @@ fun CouiFloatingTabBar(
             )
         }
     }
-    Box(modifier) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         if (onSearchClick != null) {
             // Accessory: kính qua LocalMaterialBackdrop của shell cho cả
             // viên tab và nút tìm kiếm; không gắn backgroundModifier trực
             // tiếp lên viên tab nữa để không blur hai lớp.
+            // Trên màn hẹp (<600dp) thư viện ghim nút accessory sát mép
+            // phải (lề 16dp) và căn viên tab giữa phần còn lại: với 3 tab
+            // viên chỉ rộng 250dp nên khe tới nút tìm kiếm phình to và cả
+            // cụm lệch trái (Nguyễn báo v1.5.8). Thu khung chứa về đúng bề
+            // rộng cụm viên tab + khe ExpansionSpacing (12dp) + nút
+            // accessory + lề hai bên của thư viện, rồi căn giữa khung:
+            // khe giữ đúng 12dp gốc COUI và cụm cân giữa màn hình. Màn
+            // hẹp hơn bề rộng cụm thì khung co theo màn, mục tab tự hẹp
+            // lại như cũ.
+            val capsuleWidth = FloatingNavigationBarDefaults.HorizontalPadding * 2 +
+                FloatingNavigationBarDefaults.ItemMaxWidth * items.size +
+                FloatingNavigationBarDefaults.ItemSpacing * (items.size - 1).coerceAtLeast(0)
+            val clusterWidth = capsuleWidth +
+                FloatingNavigationBarDefaults.ExpansionSpacing +
+                FloatingAccessoryNavigationBarDefaults.AccessorySize +
+                FloatingNavigationBarDefaults.HorizontalOutSidePadding * 2
             FloatingAccessoryNavigationBar(
+                modifier = Modifier.widthIn(max = clusterWidth).fillMaxWidth(),
                 color = if (materialProvider != null) {
                     Color.Transparent
                 } else {
