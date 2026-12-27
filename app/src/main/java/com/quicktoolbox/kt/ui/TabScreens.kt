@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,7 +46,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -524,9 +526,10 @@ private fun SheetShell(
     show: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    // Sheet dùng chung GuardSheet: COUI OverlayBottomSheet gốc + blur
-    // vật liệu qua LocalPanelMaterialBlur (shell chính đã có
-    // CouiOverlayHost làm root Scaffold), M3 ModalBottomSheet nền đặc.
+    // Dialog dùng chung GuardSheet (v1.5.4 bỏ bottom sheet): COUI
+    // OverlayDialog gốc + blur vật liệu qua LocalPanelMaterialBlur
+    // (shell chính đã có CouiOverlayHost làm root Scaffold), M3
+    // BasicAlertDialog nền đặc.
     // Nơi gọi giữ sheet luôn composed và đổi [show] (Skill COUI mục
     // Dialogs and sheets) thay vì `if (show)` compose mới mỗi lần mở
     // gây giật; cuộn ruột reset về đầu mỗi lần mở vì ruột nay sống
@@ -576,7 +579,7 @@ private fun SheetButtons(
     Spacer(Modifier.height(16.dp))
     if (colors.isCoui && !(okBad && extraLabel != null)) {
         // COUI: DialogButtonBar chuẩn, hành động nguy hiểm ở neutral
-        // (vẽ màu error), nút chính recommended, trong OverlayBottomSheet
+        // (vẽ màu error), nút chính recommended, trong OverlayDialog
         // của GuardSheet.
         io.github.suqi8.coui.kmp.layout.DialogButtonBar(
             negative = cancelLabel?.let {
@@ -2214,7 +2217,40 @@ private fun FirewallScreen(
             .thenBy { it.label.lowercase() }
     )
 
-    Column(modifier.fillMaxSize()) {
+    // Một LazyColumn duy nhất cho cả trang (v1.5.3): trước đây Column
+    // verticalScroll lồng AppPickerList maxHeight 520dp (LazyColumn
+    // riêng) + thanh nút Surface cố định ở đáy ngoài vùng cuộn, nên
+    // nút không cuộn theo trang và hai vùng cuộn lồng nhau làm nội
+    // dung chồng đè/giật khi cuộn. Nay đầu trang, hàng app, thanh
+    // tiến trình và các nút đều là item của cùng một danh sách cuộn;
+    // chỉ thẻ tên app của khung (topPadding) cố định kính mờ phía
+    // trên, nội dung cuộn qua dưới như mọi trang. Đáy chừa đúng
+    // bottomPadding khung cấp (thanh tab nổi + nút tìm kiếm + 16)
+    // trong contentPadding để nút cuối cuộn lên ấn được.
+    val entries = rows.map { a ->
+        com.quicktoolbox.kt.guard.ui.components.AppListEntry(
+            key = a.pkg + a.uid,
+            pkg = a.pkg,
+            label = a.label,
+            subtitle = buildString {
+                if (a.label != a.pkg) append(a.pkg).append(" · ")
+                append("UID ${a.uid}")
+                if (a.uid < 10000) {
+                    append(" · UID hệ thống (không cho chặn)")
+                }
+                if ((uidCount[a.uid] ?: 1) > 1) {
+                    append(
+                        " · dùng chung UID với " +
+                            "${(uidCount[a.uid] ?: 1) - 1} app khác"
+                    )
+                }
+            },
+            selected = a.uid in blocked,
+            enabled = a.uid >= 10000 && a.uid !in uidBusy && !busy,
+        )
+    }
+    val listState = rememberLazyListState()
+    Box(modifier.fillMaxSize()) {
         com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
             isRefreshing = refreshState.isRefreshing,
             onRefresh = {
@@ -2222,228 +2258,248 @@ private fun FirewallScreen(
                 onReloadState()
                 scope.launch { refreshState.run { loadFwApps() } }
             },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             indicatorTopPadding = topPadding,
         ) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                // Đáy chỉ 16dp trong vùng cuộn: thanh nút cố định dưới
-                // đã chừa bottomPadding (thanh tab nổi + nút tìm kiếm)
-                // nên thẻ cuối cuộn lên sát thanh nút, không đội hai lần.
-                .padding(horizontal = 16.dp).padding(top = topPadding + 8.dp, bottom = 16.dp)
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Quay lại", tint = colors.textPrimary)
-                }
-                Text(
-                    "Chặn mạng theo app", fontSize = 26.sp, fontWeight = FontWeight.SemiBold,
-                    color = colors.textPrimary
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            AquamorphicCard {
-                Column {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        FwBadge("iptables v4", fwInfo["ipt4"])
-                        FwBadge("v6", fwInfo["ipt6"])
-                        FwBadge("cmd", fwInfo["cmd"])
-                        FwBadge("netd", fwInfo["netd"])
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Trạng thái: " +
-                            (if (fwInfo["active"] == "yes") "ĐANG CHẶN ${applied.size} UID" else "Không chặn") +
-                            " · Đã lưu: ${blocked.size} UID",
-                        fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary
-                    )
-                    val banners = ArrayList<Pair<Int, String>>() // 0 err, 1 warn, 2 info
-                    if (fwInfo["ipt4"] != "ok" && fwInfo["cmd"] != "ok") {
-                        banners.add(
-                            0 to "Kernel/ROM không hỗ trợ iptables (${fwInfo["ipt4"] ?: "?"}) và cmd " +
-                                "connectivity. Chặn mạng sẽ KHÔNG hoạt động. Cần kernel có " +
-                                "XT_MATCH_OWNER, IP_NF_FILTER, IP_NF_TARGET_REJECT."
-                        )
-                    } else if (fwInfo["ipt4"] == "ok" && fwInfo["ipt6"] != "ok") {
-                        banners.add(
-                            1 to "ip6tables không dùng được (${fwInfo["ipt6"] ?: "?"}): IPv6 " +
-                                if (fwInfo["cmd"] == "ok") "sẽ được chặn bằng cmd connectivity."
-                                else "KHÔNG được chặn."
-                        )
-                    } else if (fwInfo["ipt4"] != "ok") {
-                        banners.add(
-                            1 to "iptables v4 không dùng được (${fwInfo["ipt4"] ?: "?"}), dùng fallback " +
-                                "cmd connectivity (theo package)."
-                        )
-                    }
-                    val safe = blocked.filter { it >= 10000 }
-                    if (safe.size != applied.size || safe.any { it !in applied }) {
-                        banners.add(
-                            2 to "Danh sách đã lưu khác với quy tắc đang chạy. " +
-                                "Bấm \"Áp dụng ngay\" để đồng bộ."
-                        )
-                    }
-                    banners.forEach { (kind, text) ->
-                        val c = when (kind) {
-                            0 -> colors.danger
-                            1 -> colors.warning
-                            else -> colors.onPrimaryContainer
-                        }
-                        Box(
-                            Modifier.fillMaxWidth().padding(top = 10.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    if (kind == 2) colors.primaryContainer else c.copy(alpha = 0.16f)
-                                )
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Text(text, fontSize = 12.5.sp, color = c)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            SearchField(q, "Tìm tên / package / UID") { q = it }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = topPadding + 8.dp,
+                    bottom = bottomPadding,
+                    end = if (entries.size >= 12) 40.dp else 0.dp,
+                ),
             ) {
-                CheckBox(checked = showSys) { showSys = it }
-                Text("App hệ thống", fontSize = 13.sp, color = colors.textSecondary)
-                Spacer(Modifier.width(14.dp))
-                CheckBox(checked = onlyBlocked) { onlyBlocked = it }
-                Text("Chỉ app bị chặn", fontSize = 13.sp, color = colors.textSecondary)
-                Spacer(Modifier.weight(1f))
-                Text("${rows.size}/${apps.size}", fontSize = 13.sp, color = colors.textSecondary)
-            }
-            AquamorphicCard {
-                val persistOn = state["fw_persist"] == "1"
-                ItemRow(
-                    title = "Giữ quy tắc sau khi khởi động lại",
-                    sub = "Nếu đang chặn khi tắt máy, tự áp dụng lại sau khi khởi động xong " +
-                        "(chạy 1 lần, không chạy nền)"
-                ) {
-                    QtSwitch(checked = persistOn, enabled = !persistBusy) { on ->
-                        if (persistBusy) return@QtSwitch
-                        persistBusy = true
-                        scope.launch {
-                            val r = tb("set fw_persist ${if (on) 1 else 0}")
-                            if (!r.out.startsWith("OK")) toast(ctx, "Không lưu được tuỳ chọn")
-                            onReloadState()
-                            persistBusy = false
+                item(key = "fw_header") {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onClose) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Quay lại", tint = colors.textPrimary)
+                            }
+                            Text(
+                                "Chặn mạng theo app", fontSize = 26.sp, fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        AquamorphicCard {
+                            Column {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    FwBadge("iptables v4", fwInfo["ipt4"])
+                                    FwBadge("v6", fwInfo["ipt6"])
+                                    FwBadge("cmd", fwInfo["cmd"])
+                                    FwBadge("netd", fwInfo["netd"])
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "Trạng thái: " +
+                                        (if (fwInfo["active"] == "yes") "ĐANG CHẶN ${applied.size} UID" else "Không chặn") +
+                                        " · Đã lưu: ${blocked.size} UID",
+                                    fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary
+                                )
+                                val banners = ArrayList<Pair<Int, String>>() // 0 err, 1 warn, 2 info
+                                if (fwInfo["ipt4"] != "ok" && fwInfo["cmd"] != "ok") {
+                                    banners.add(
+                                        0 to "Kernel/ROM không hỗ trợ iptables (${fwInfo["ipt4"] ?: "?"}) và cmd " +
+                                            "connectivity. Chặn mạng sẽ KHÔNG hoạt động. Cần kernel có " +
+                                            "XT_MATCH_OWNER, IP_NF_FILTER, IP_NF_TARGET_REJECT."
+                                    )
+                                } else if (fwInfo["ipt4"] == "ok" && fwInfo["ipt6"] != "ok") {
+                                    banners.add(
+                                        1 to "ip6tables không dùng được (${fwInfo["ipt6"] ?: "?"}): IPv6 " +
+                                            if (fwInfo["cmd"] == "ok") "sẽ được chặn bằng cmd connectivity."
+                                            else "KHÔNG được chặn."
+                                    )
+                                } else if (fwInfo["ipt4"] != "ok") {
+                                    banners.add(
+                                        1 to "iptables v4 không dùng được (${fwInfo["ipt4"] ?: "?"}), dùng fallback " +
+                                            "cmd connectivity (theo package)."
+                                    )
+                                }
+                                val safe = blocked.filter { it >= 10000 }
+                                if (safe.size != applied.size || safe.any { it !in applied }) {
+                                    banners.add(
+                                        2 to "Danh sách đã lưu khác với quy tắc đang chạy. " +
+                                            "Bấm \"Áp dụng ngay\" để đồng bộ."
+                                    )
+                                }
+                                banners.forEach { (kind, text) ->
+                                    val c = when (kind) {
+                                        0 -> colors.danger
+                                        1 -> colors.warning
+                                        else -> colors.onPrimaryContainer
+                                    }
+                                    Box(
+                                        Modifier.fillMaxWidth().padding(top = 10.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(
+                                                if (kind == 2) colors.primaryContainer else c.copy(alpha = 0.16f)
+                                            )
+                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    ) {
+                                        Text(text, fontSize = 12.5.sp, color = c)
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        SearchField(q, "Tìm tên / package / UID") { q = it }
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CheckBox(checked = showSys) { showSys = it }
+                            Text("App hệ thống", fontSize = 13.sp, color = colors.textSecondary)
+                            Spacer(Modifier.width(14.dp))
+                            CheckBox(checked = onlyBlocked) { onlyBlocked = it }
+                            Text("Chỉ app bị chặn", fontSize = 13.sp, color = colors.textSecondary)
+                            Spacer(Modifier.weight(1f))
+                            Text("${rows.size}/${apps.size}", fontSize = 13.sp, color = colors.textSecondary)
+                        }
+                        AquamorphicCard {
+                            val persistOn = state["fw_persist"] == "1"
+                            ItemRow(
+                                title = "Giữ quy tắc sau khi khởi động lại",
+                                sub = "Nếu đang chặn khi tắt máy, tự áp dụng lại sau khi khởi động xong " +
+                                    "(chạy 1 lần, không chạy nền)"
+                            ) {
+                                QtSwitch(checked = persistOn, enabled = !persistBusy) { on ->
+                                    if (persistBusy) return@QtSwitch
+                                    persistBusy = true
+                                    scope.launch {
+                                        val r = tb("set fw_persist ${if (on) 1 else 0}")
+                                        if (!r.out.startsWith("OK")) toast(ctx, "Không lưu được tuỳ chọn")
+                                        onReloadState()
+                                        persistBusy = false
+                                    }
+                                }
+                            }
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
                 }
-            }
-            Spacer(Modifier.height(12.dp))
-            AquamorphicCard {
                 when {
-                    !loaded -> EmptyText("Đang tải danh sách app…")
-                    rows.isEmpty() -> EmptyText("Không có app phù hợp")
-                    else -> com.quicktoolbox.kt.guard.ui.components.AppPickerList(
-                        entries = rows.map { a ->
-                            com.quicktoolbox.kt.guard.ui.components.AppListEntry(
-                                key = a.pkg + a.uid,
-                                pkg = a.pkg,
-                                label = a.label,
-                                subtitle = buildString {
-                                    if (a.label != a.pkg) append(a.pkg).append(" · ")
-                                    append("UID ${a.uid}")
-                                    if (a.uid < 10000) {
-                                        append(" · UID hệ thống (không cho chặn)")
-                                    }
-                                    if ((uidCount[a.uid] ?: 1) > 1) {
-                                        append(
-                                            " · dùng chung UID với " +
-                                                "${(uidCount[a.uid] ?: 1) - 1} app khác"
-                                        )
+                    !loaded -> item(key = "fw_loading") {
+                        Box(Modifier.padding(horizontal = 16.dp)) {
+                            AquamorphicCard { EmptyText("Đang tải danh sách app…") }
+                        }
+                    }
+                    rows.isEmpty() -> item(key = "fw_empty") {
+                        Box(Modifier.padding(horizontal = 16.dp)) {
+                            AquamorphicCard { EmptyText("Không có app phù hợp") }
+                        }
+                    }
+                    else -> itemsIndexed(
+                        entries,
+                        key = { _, entry -> entry.key },
+                    ) { index, entry ->
+                        // Hàng app trực tiếp trong LazyColumn trang, nền
+                        // thẻ gộp theo vị trí đầu/giữa/cuối như mẫu
+                        // FCMfix (groupItem), không lồng danh sách cuộn
+                        // riêng trong thẻ như trước.
+                        val radius = colors.cardRadius
+                        val top = if (index == 0) radius else 0.dp
+                        val bottom = if (index == entries.lastIndex) radius else 0.dp
+                        Column(
+                            Modifier.padding(horizontal = 16.dp)
+                                .clip(
+                                    RoundedCornerShape(
+                                        topStart = top, topEnd = top,
+                                        bottomStart = bottom, bottomEnd = bottom,
+                                    )
+                                )
+                                .background(colors.cardSurface)
+                        ) {
+                            com.quicktoolbox.kt.guard.ui.components.AppListRow(
+                                entry = entry,
+                                index = index,
+                                count = entries.size,
+                                trailingMode =
+                                    com.quicktoolbox.kt.guard.ui.components
+                                        .AppListTrailingMode.SWITCH,
+                                dangerSwitch = true,
+                                onToggle = { on ->
+                                    val a = rows.first { it.pkg + it.uid == entry.key }
+                                    uidBusy = uidBusy + a.uid
+                                    onBlockedChange(
+                                        if (on) blocked + a.uid else blocked - a.uid
+                                    )
+                                    scope.launch {
+                                        val r = tb("fw ${if (on) "add" else "del"} ${a.uid}")
+                                        if (r.code != 0) {
+                                            onBlockedChange(
+                                                if (on) blocked - a.uid else blocked + a.uid
+                                            )
+                                            toast(ctx, "Lỗi: ${errText(r)}")
+                                        }
+                                        uidBusy = uidBusy - a.uid
                                     }
                                 },
-                                selected = a.uid in blocked,
-                                enabled = a.uid >= 10000 && a.uid !in uidBusy && !busy,
-                            )
-                        },
-                        onToggle = { entry, on ->
-                            val a = rows.first { it.pkg + it.uid == entry.key }
-                            uidBusy = uidBusy + a.uid
-                            onBlockedChange(if (on) blocked + a.uid else blocked - a.uid)
-                            scope.launch {
-                                val r = tb("fw ${if (on) "add" else "del"} ${a.uid}")
-                                if (r.code != 0) {
-                                    onBlockedChange(
-                                        if (on) blocked - a.uid else blocked + a.uid
-                                    )
-                                    toast(ctx, "Lỗi: ${errText(r)}")
-                                }
-                                uidBusy = uidBusy - a.uid
-                            }
-                        },
-                        maxHeight = 520.dp,
-                        dangerSwitch = true,
-                    )
-                }
-            }
-        }
-        }
-        // Thanh nút dưới (.fbar): chừa đúng bottomPadding khung cấp
-        // (bottomInset + 16 = chiều cao thanh tab nổi + nút tìm kiếm
-        // + 16) ở đáy thanh, không chỉ navigationBarsPadding như
-        // trước — thanh tab nổi che mất hàng nút và không cuộn lên
-        // được vì thanh này cố định ngoài vùng cuộn.
-        Surface(
-            color = colors.navSurface,
-            shadowElevation = 0.dp,
-            modifier = Modifier.padding(bottom = bottomPadding)
-        ) {
-            Column(
-                Modifier.fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-            ) {
-
-                if (runPct != null) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) {
-                            ProgressBar(
-                                runPct!!,
-                                if (runDone) colors.success else colors.primary,
-                                heightDp = 10
                             )
                         }
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            runText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                            color = colors.primary
-                        )
                     }
-                    Spacer(Modifier.height(10.dp))
                 }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PillButton("Áp dụng", enabled = !busy) { fwRun("apply", "Đã áp dụng") }
-                    PillButton("Bỏ chặn hết", primary = false, enabled = !busy) {
-                        confirm = ConfirmReq(
-                            "Bỏ chặn tất cả?",
-                            "Gỡ toàn bộ rule và xoá danh sách app bị chặn.",
-                            ok = "Bỏ chặn"
-                        )
-                        confirmAction = { fwRun("unblock_all", "Đã bỏ chặn tất cả") }
+                item(key = "fw_actions") {
+                    Column(
+                        Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)
+                    ) {
+                        if (runPct != null) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    ProgressBar(
+                                        runPct!!,
+                                        if (runDone) colors.success else colors.primary,
+                                        heightDp = 10
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    runText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    color = colors.primary
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PillButton("Áp dụng", enabled = !busy) { fwRun("apply", "Đã áp dụng") }
+                            PillButton("Bỏ chặn hết", primary = false, enabled = !busy) {
+                                confirm = ConfirmReq(
+                                    "Bỏ chặn tất cả?",
+                                    "Gỡ toàn bộ rule và xoá danh sách app bị chặn.",
+                                    ok = "Bỏ chặn"
+                                )
+                                confirmAction = { fwRun("unblock_all", "Đã bỏ chặn tất cả") }
+                            }
+                            PillButton("Khôi phục từ hệ thống", primary = false, enabled = !busy) {
+                                confirm = ConfirmReq(
+                                    "Khôi phục từ hệ thống?",
+                                    "Ghi đè danh sách đã lưu bằng các UID đang thực sự bị chặn."
+                                )
+                                confirmAction = { fwRun("sync", "Đã đồng bộ từ hệ thống") }
+                            }
+                            PillButton("Log", primary = false, enabled = !busy) { onShowLog("fw") }
+                        }
                     }
-                    PillButton("Khôi phục từ hệ thống", primary = false, enabled = !busy) {
-                        confirm = ConfirmReq(
-                            "Khôi phục từ hệ thống?",
-                            "Ghi đè danh sách đã lưu bằng các UID đang thực sự bị chặn."
-                        )
-                        confirmAction = { fwRun("sync", "Đã đồng bộ từ hệ thống") }
-                    }
-                    PillButton("Log", primary = false, enabled = !busy) { onShowLog("fw") }
                 }
             }
         }
+        // Thanh chữ cái phủ trên LazyColumn trang (1 item đầu trang
+        // trước danh sách app), vùng thanh canh danh sách app thật,
+        // đáy chừa thanh tab nổi + nút tìm kiếm.
+        com.quicktoolbox.kt.guard.ui.components.AppAlphabetBarOverlay(
+            entries = entries,
+            listState = listState,
+            modifier = Modifier.fillMaxSize(),
+            indexOffset = 1,
+            topInset = topPadding + 8.dp,
+            bottomInset = bottomPadding,
+        )
     }
 
     // Sheet luôn composed + cờ show theo confirm (null = đóng, ruột

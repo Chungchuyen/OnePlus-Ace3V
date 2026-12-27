@@ -645,9 +645,10 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
         )
     }
 
-    // Bottom Sheets: luôn composed + cờ show (Skill COUI mục Dialogs
-    // and sheets), `if (show)` compose mới mỗi lần mở làm sheet giật;
-    // sheet theo dữ liệu nullable tự giữ bản cuối qua lúc đóng.
+    // Dialog (sheet cũ): luôn composed + cờ show (Skill COUI mục
+    // Dialogs and sheets), `if (show)` compose mới mỗi lần mở làm
+    // panel giật; panel theo dữ liệu nullable tự giữ bản cuối qua
+    // lúc đóng.
     PartitionExtractPickerSheet(
         picker = state.extractionPicker,
         language = state.language,

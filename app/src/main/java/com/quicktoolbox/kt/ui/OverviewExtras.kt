@@ -321,10 +321,10 @@ private fun OvSheetShell(
     show: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    // Sheet dùng chung GuardSheet: COUI OverlayBottomSheet gốc + blur
-    // vật liệu qua LocalPanelMaterialBlur (shell chính đã có
-    // CouiOverlayHost làm root Scaffold), M3 ModalBottomSheet nền đặc
-    // alpha 1, không nền cardBackground mờ chồng chữ. Nơi gọi giữ sheet
+    // Panel dùng chung GuardSheet: COUI OverlayDialog gốc + blur vật
+    // liệu qua LocalPanelMaterialBlur (shell chính đã có
+    // CouiOverlayHost làm root Scaffold), M3 BasicAlertDialog nền đặc
+    // alpha 1, không nền cardBackground mờ chồng chữ. Nơi gọi giữ panel
     // luôn composed và đổi [show] (Skill COUI mục Dialogs and sheets)
     // thay vì `if (show)` compose mới mỗi lần mở gây giật; cuộn ruột
     // reset về đầu mỗi lần mở vì ruột nay sống qua lần đóng.

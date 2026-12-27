@@ -437,8 +437,8 @@ fun CustomizeTabContent(
         }
     }
 
-    // Ba sheet luôn composed + cờ show (Skill COUI mục Dialogs and
-    // sheets): `if (show)` compose mới mỗi lần mở làm sheet giật.
+    // Ba panel luôn composed + cờ show (Skill COUI mục Dialogs and
+    // sheets): `if (show)` compose mới mỗi lần mở làm panel giật.
     MusicPlayersBottomSheet(
         isVi = isVi,
         state = lyricsState,
@@ -1488,7 +1488,7 @@ private fun ManualLyricsSearchBottomSheet(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1674,7 +1674,7 @@ private fun LyricsSourceOrderBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1780,7 +1780,7 @@ private fun MusicPlayersBottomSheet(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

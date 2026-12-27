@@ -613,10 +613,8 @@ private fun MainShell(
         // blur lấy mẫu. Khoảng chừa đầu/cuối nằm BÊN TRONG nội dung cuộn
         // của từng tab (topPadding/bottomPadding), item không bị che.
         val bottomInset = pad.calculateBottomPadding()
-        // Root Scaffold COUI cho OverlayDialog/OverlayBottomSheet của
-        // shell chính (Skill COUI: Overlay* không có Scaffold thì không
-        // hiện; trước đây shell chỉ có Scaffold M3 nên sheet/dialog
-        // COUI phải giữ vỏ ModalBottomSheet/WindowDialog). Nhánh M3
+        // Root Scaffold COUI cho OverlayDialog của shell chính (Skill
+        // COUI: Overlay* không có Scaffold thì không hiện). Nhánh M3
         // CouiOverlayHost không bọc gì thêm. Backdrop ghi nội dung vẫn
         // ở Box trong, header/sheet ngoài vùng ghi.
         Box(Modifier.fillMaxSize()) {
@@ -759,7 +757,7 @@ private fun MainShell(
                     COUITheme(controller = controller) {
                         SharedCouiThemeBridge(amoledDark = amoledDark) {
                             // Đảo COUI trong shell M3 cần root Scaffold
-                            // riêng cho OverlayDialog/OverlayBottomSheet
+                            // riêng cho OverlayDialog
                             // (host của shell chỉ bật ở nhánh COUI);
                             // blur lấy từ backdrop của CouiPage bên trong.
                             CouiOverlayHost(backdrop = null) {
@@ -908,11 +906,10 @@ private fun MainShell(
             // lại phần Sao lưu/Khôi phục đang mở (refreshKey ab/mr).
         }
         }
-        // Sheet Nguồn/Premium nằm trong CouiOverlayHost để nhánh COUI
-        // dùng OverlayBottomSheet + blur vật liệu, ngoài vùng ghi
-        // backdrop trang. Luôn composed + cờ show (Skill COUI mục
-        // Dialogs and sheets): `if (show)` compose mới mỗi lần mở làm
-        // sheet giật lúc trượt lên.
+        // Panel Nguồn/Premium nằm trong CouiOverlayHost để nhánh COUI
+        // dùng OverlayDialog + blur vật liệu, ngoài vùng ghi backdrop
+        // trang. Luôn composed + cờ show (Skill COUI mục Dialogs and
+        // sheets): `if (show)` compose mới mỗi lần mở làm panel giật.
         PowerSheet(actions, show = powerOpen) { powerOpen = false }
         PremiumSheet(
             actions = actions,

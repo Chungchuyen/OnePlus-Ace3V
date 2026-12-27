@@ -260,9 +260,13 @@ fun CompanionManagerScreen(
     // embedded: tắt thanh tiêu đề riêng, khoảng chừa thẻ tên app
     // (topPadding) + hàng tiêu đề/quay lại nằm ở đầu danh sách cuộn
     // (item companion_header bên dưới), nội dung tràn lên dưới header
-    // kính mờ cố định của khung (backdrop ghi cả pane, sàn glow 30dp,
-    // heightOffsetLimit ghim 0 ở CouiGlowHeader của khung), không
-    // chồng nội dung vì mục đầu vẫn bắt đầu dưới thẻ tên app.
+    // kính mờ cố định của khung (backdrop ghi cả pane, sàn glow 30dp),
+    // không chồng nội dung vì mục đầu vẫn bắt đầu dưới thẻ tên app.
+    // Chỉ thẻ tên app của khung cố định; tiêu đề Companion + toàn bộ
+    // nội dung cuộn theo trang. CouiPage embedded ghim
+    // heightOffsetLimit = 0 cho scrollBehavior của chính nó (v1.5.3):
+    // thiếu ghim thì PullToRefresh ăn hết delta cuộn lên, trang không
+    // cuộn được và hàng cuối kẹt dưới thanh tab nổi.
     // Không embedded (mở từ ColorTweaks) giữ nguyên thanh trên CouiPage.
     CouiPage(
         title = "Companion đi kèm",

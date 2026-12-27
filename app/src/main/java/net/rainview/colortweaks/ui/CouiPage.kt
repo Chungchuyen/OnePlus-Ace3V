@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -117,6 +118,24 @@ fun CouiPage(
     content: LazyListScope.() -> Unit,
 ) {
     val scrollBehavior = COUIScrollBehavior()
+    // Không có TopAppBar thật đặt heightOffsetLimit (embedded: header
+    // cố định CouiGlowHeader hoặc tắt hẳn topBarVisible=false như
+    // Companion đi kèm/Tải xuống trong khung chính; độc lập mà tắt
+    // thanh trên cũng vậy): mặc định -MAX_VALUE làm nestedScroll của
+    // PullToRefresh/danh sách ăn toàn bộ delta cuộn lên vào thanh thu
+    // gọn không tồn tại, trang kẹt không cuộn lên được, nội dung cuối
+    // nằm dưới thanh tab nổi dù contentPadding đáy đã chừa đủ
+    // (v1.5.3, cùng cơ chế v1.4.1 ở CouiGlowHeader). Ghim limit = 0:
+    // pre-scroll không tiêu thụ delta, danh sách cuộn toàn trang, glow
+    // vẫn lấy contentOffset từ post-scroll + sàn glow. Trang độc lập
+    // có thanh trên thật thì TopAppBar tự đặt limit thu gọn, không ghim.
+    if (embedded || !topBarVisible) {
+        SideEffect {
+            val state = scrollBehavior.state
+            if (state.heightOffsetLimit != 0f) state.heightOffsetLimit = 0f
+            if (state.heightOffset != 0f) state.heightOffset = 0f
+        }
+    }
     val colors = COUITheme.colorScheme
     val backdrop = rememberPageBackdrop()
     val showGlow = backdrop != null
