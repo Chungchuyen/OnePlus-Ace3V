@@ -219,7 +219,8 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                 contentPadding = PaddingValues(
                     top = padding.calculateTopPadding() + 12.dp,
                     bottom = if (AquamorphicTheme.colors.isCoui) 128.dp else 24.dp,
-                    end = if (shown.size >= 12) 40.dp else 0.dp,
+                    // Không chừa lề phải cho alphabet bar nữa (đã bỏ ở
+                    // màn này): lề 40dp cũ để lại vệt đen dọc cạnh phải.
                 ),
             ) {
                 item {
