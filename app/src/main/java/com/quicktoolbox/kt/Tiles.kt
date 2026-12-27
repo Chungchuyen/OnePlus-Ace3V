@@ -3,7 +3,9 @@ package com.quicktoolbox.kt
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.PendingIntent
+import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
@@ -360,4 +362,181 @@ class FluidLyricsTile : TileService() {
         if (Build.VERSION.SDK_INT >= 29) t.subtitle = if (on) "Đang bật" else "Đã tắt"
         t.updateTile()
     }
+}
+
+/**
+ * Ô Cài đặt nhanh "Tải xuống" (v1.4.8, Nguyễn yêu cầu): ấn ô là tải theo
+ * link vừa copy. Android 10+ không cho app nền đọc clipboard nên ô mở
+ * DownloadClipboardActivity trong suốt một thoáng để lấy link, rồi dùng
+ * đúng cơ chế nhận diện/tải của màn Tải xuống & Cập nhật. Không chạy nền
+ * chờ link, không đọc clipboard khi không ấn ô.
+ */
+class DownloadTile : TileService() {
+    override fun onStartListening() {
+        super.onStartListening()
+        paint()
+    }
+
+    override fun onClick() {
+        super.onClick()
+        val intent = Intent(this, DownloadClipboardActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (Build.VERSION.SDK_INT >= 34) {
+            val pending = PendingIntent.getActivity(
+                this, 1, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            startActivityAndCollapse(pending)
+        } else {
+            @Suppress("DEPRECATION")
+            startActivityAndCollapse(intent)
+        }
+    }
+
+    private fun paint() {
+        val t = qsTile ?: return
+        t.label = "Tải xuống"
+        t.icon = Icon.createWithResource(this, R.drawable.ic_tile_download)
+        t.state = Tile.STATE_INACTIVE
+        if (Build.VERSION.SDK_INT >= 29) t.subtitle = "Tải link vừa copy"
+        t.updateTile()
+    }
+}
+
+/** Màn trong suốt lấy clipboard sau khi ấn ô Tải xuống (exported=false). */
+class DownloadClipboardActivity : Activity() {
+    private var handled = false
+    private var pendingStart: (() -> Unit)? = null
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Chỉ khi cửa sổ có focus app mới được đọc clipboard (Android 10+).
+        if (hasFocus && !handled) {
+            handled = true
+            handleClipboard()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        pendingStart?.invoke()
+        pendingStart = null
+        finish()
+    }
+
+    private fun handleClipboard() {
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        val text = clipboard?.primaryClip
+            ?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)
+            ?.coerceToText(this)
+            ?.toString()
+            .orEmpty()
+            .trim()
+        if (text.isBlank()) {
+            toast("Clipboard trống, hãy copy link rồi ấn lại ô Tải xuống")
+            openDownloads(sharedText = "")
+            finish()
+            return
+        }
+        val url = net.rainview.colortweaks.download.DownloadEngine.extractUrl(text)
+        when {
+            url == null &&
+                net.rainview.colortweaks.download.GitHubUpdates.parseRepo(text) == null -> {
+                toast("Nội dung vừa copy không phải link tải được")
+                openDownloads(sharedText = "")
+                finish()
+            }
+            // Repo GitHub cần chọn theo dõi trong giao diện như Thêm link.
+            url == null ||
+                net.rainview.colortweaks.download.GitHubUpdates.isRepoUrl(url) -> {
+                openDownloads(sharedText = text)
+                finish()
+            }
+            net.rainview.colortweaks.download.VideoEngineClient.isVideoUrl(url) -> {
+                val engine = net.rainview.colortweaks.download.VideoEngineClient
+                    .refresh(this, requestStatus = true)
+                if (engine.installed && engine.signatureMatches) {
+                    startWithNotificationPermission {
+                        net.rainview.colortweaks.download.VideoEngineClient.enqueue(
+                            context = this,
+                            url = url,
+                            quality = net.rainview.colortweaks.download.VideoQuality.BEST,
+                        )
+                        toast("Đã bắt đầu tải video")
+                        logTile(url)
+                    }
+                } else {
+                    // Chưa có companion: mở màn Tải xuống để cài như Thêm link.
+                    openDownloads(sharedText = url)
+                    finish()
+                }
+            }
+            else -> startWithNotificationPermission {
+                val task = net.rainview.colortweaks.download.DownloadEngine
+                    .enqueue(context = this, url = url)
+                if (task.status ==
+                    net.rainview.colortweaks.download.DownloadStatus.FAILED
+                ) {
+                    toast("Link này không tải trực tiếp được")
+                    openDownloads(sharedText = url)
+                } else {
+                    toast("Đã bắt đầu tải xuống")
+                    logTile(url)
+                }
+            }
+        }
+    }
+
+    /** Xin quyền thông báo như màn Tải xuống rồi mới bắt đầu tải. */
+    private fun startWithNotificationPermission(start: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingStart = start
+            requestPermissions(
+                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7
+            )
+        } else {
+            start()
+            finish()
+        }
+    }
+
+    private fun openDownloads(sharedText: String) {
+        val intent = Intent(
+            this, net.rainview.colortweaks.MainActivity::class.java
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        if (sharedText.isNotBlank()) {
+            intent.action = Intent.ACTION_SEND
+            intent.type = "text/plain"
+            intent.putExtra(Intent.EXTRA_TEXT, sharedText)
+        } else {
+            intent.putExtra("qt_colortweaks_route", "downloads")
+            intent.putExtra(
+                net.rainview.colortweaks.download.DownloadEngine.EXTRA_OPEN_DOWNLOADS,
+                true,
+            )
+        }
+        runCatching { startActivity(intent) }
+    }
+
+    private fun logTile(url: String) {
+        val host = runCatching { android.net.Uri.parse(url).host.orEmpty() }
+            .getOrDefault("")
+        ActivityLog.record(
+            applicationContext, ActivityLog.SRC_APP,
+            "Tải xuống link vừa copy (ô nhanh)" +
+                if (host.isNotBlank()) " — $host" else "",
+            false
+        )
+    }
+
+    private fun toast(m: String) =
+        Toast.makeText(applicationContext, m, Toast.LENGTH_LONG).show()
 }

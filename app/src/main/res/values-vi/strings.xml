@@ -296,6 +296,12 @@
     <string name="ct_dl_segments_summary">Tự giảm nếu máy chủ không hỗ trợ tải nhiều đoạn</string>
     <string name="ct_dl_save_folder">Thư mục lưu</string>
     <string name="ct_dl_battery_title">Chạy khi tắt màn hình</string>
+    <string name="ct_dl_tile_title">Ô Cài đặt nhanh Tải xuống</string>
+    <string name="ct_dl_tile_summary">Ấn ô là tải ngay link vừa copy</string>
+    <string name="ct_dl_tile_label">Tải xuống</string>
+    <string name="ct_dl_tile_added">Đã thêm ô Tải xuống vào Cài đặt nhanh</string>
+    <string name="ct_dl_tile_already">Ô Tải xuống đã có trong Cài đặt nhanh</string>
+    <string name="ct_dl_tile_manual">Hãy thêm ô Tải xuống trong phần chỉnh sửa ô Cài đặt nhanh</string>
     <string name="ct_dl_battery_summary">Cho phép OnePlus Ace3V bỏ qua tối ưu pin để tải không bị dừng</string>
     <string name="ct_dl_battery_allowed">Đã được phép chạy khi tắt màn hình</string>
     <string name="ct_dl_auto_install">Mở trình cài đặt APK</string>

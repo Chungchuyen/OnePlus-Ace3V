@@ -305,6 +305,12 @@
     <string name="ct_dl_segments_summary">Automatically reduced when the server does not support ranges</string>
     <string name="ct_dl_save_folder">Save folder</string>
     <string name="ct_dl_battery_title">Run with screen off</string>
+    <string name="ct_dl_tile_title">Quick Settings download tile</string>
+    <string name="ct_dl_tile_summary">Tap the tile to download the link you just copied</string>
+    <string name="ct_dl_tile_label">Download</string>
+    <string name="ct_dl_tile_added">Download tile added to Quick Settings</string>
+    <string name="ct_dl_tile_already">Download tile is already in Quick Settings</string>
+    <string name="ct_dl_tile_manual">Add the Download tile from the Quick Settings edit screen</string>
     <string name="ct_dl_battery_summary">Allow OnePlus Ace3V to bypass battery optimization while downloading</string>
     <string name="ct_dl_battery_allowed">Allowed to run with the screen off</string>
     <string name="ct_dl_auto_install">Open APK installer</string>

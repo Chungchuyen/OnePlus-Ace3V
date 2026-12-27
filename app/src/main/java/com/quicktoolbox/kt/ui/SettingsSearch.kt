@@ -234,6 +234,7 @@ object GlobalSearchIndex {
         SearchItem("Bỏ giới hạn chụp màn hình dài", "LuckyTool", "Chụp màn hình dài không giới hạn số trang", "long screenshot limit chup man hinh dai", "ct", "luckytool", ""),
         SearchItem("Bỏ giới hạn quản lý & ghim thông báo", "LuckyTool", "Mở khóa quản lý thông báo và số thông báo ghim", "notification manager pin limit ghim thong bao", "ct", "luckytool", ""),
         SearchItem("Tải xuống & Cập nhật", "ColorTweaks", "Tải file nhiều đoạn và theo dõi bản mới từ GitHub", "downloads updates tai xuong cap nhat", "ct", "downloads", "downloads"),
+        SearchItem("Ô Cài đặt nhanh Tải xuống", "Tải xuống & Cập nhật", "Ấn ô Cài đặt nhanh là tải ngay link vừa copy", "quick settings tile download clipboard copy link o cai dat nhanh tai xuong", "ct", "downloads", "settings"),
         SearchItem("Thêm link tải xuống", "Tải xuống & Cập nhật", "Dán link file, video hoặc kho GitHub; app tự nhận diện", "add link paste url them link dan link", "ct", "downloads", "downloads"),
         SearchItem("Tải file nhiều đoạn", "Tải xuống & Cập nhật", "Tải link trực tiếp nhiều đoạn, tạm dừng và tải tiếp", "direct download multi segment resume idm tai file nhieu doan", "ct", "downloads", "downloads"),
         SearchItem("Tải video Facebook, TikTok, YouTube", "Tải xuống & Cập nhật", "Tải video bằng Video Engine và chọn chất lượng", "download video facebook tiktok youtube yt-dlp tai video", "ct", "downloads", "downloads"),

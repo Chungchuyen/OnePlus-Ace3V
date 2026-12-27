@@ -8,12 +8,15 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.SystemUpdate
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Verified
 
 import android.Manifest
+import android.app.StatusBarManager
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.graphics.drawable.Icon as AndroidIcon
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.ViewGroup
@@ -2030,6 +2033,11 @@ private fun DownloadSettingsPage(
                     summary = "Download/OnePlusAce3V",
                 )
                 ArrowPreference(
+                    title = stringResource(R.string.ct_dl_tile_title),
+                    summary = stringResource(R.string.ct_dl_tile_summary),
+                    onClick = { requestDownloadTile(context, onShowMessage) },
+                )
+                ArrowPreference(
                     title = stringResource(R.string.ct_dl_battery_title),
                     summary = stringResource(
                         if (batteryExempt) {
@@ -3099,5 +3107,40 @@ private fun errorText(context: Context, raw: String?): String {
         value == "connection_closed_early" ->
             context.getString(R.string.ct_dl_connection_closed)
         else -> context.getString(R.string.ct_dl_action_failed, value)
+    }
+}
+
+/**
+ * Mời thêm ô Cài đặt nhanh "Tải xuống" (ấn ô là tải link vừa copy).
+ * requestAddTileService có từ Android 13; máy cũ hơn hướng dẫn thêm tay
+ * trong phần chỉnh sửa ô Cài đặt nhanh.
+ */
+private fun requestDownloadTile(context: Context, onShowMessage: (String) -> Unit) {
+    if (Build.VERSION.SDK_INT < 33) {
+        onShowMessage(context.getString(R.string.ct_dl_tile_manual))
+        return
+    }
+    val manager = context.getSystemService(StatusBarManager::class.java)
+    if (manager == null) {
+        onShowMessage(context.getString(R.string.ct_dl_tile_manual))
+        return
+    }
+    manager.requestAddTileService(
+        ComponentName(context, com.quicktoolbox.kt.DownloadTile::class.java),
+        context.getString(R.string.ct_dl_tile_label),
+        AndroidIcon.createWithResource(context, R.drawable.ic_tile_download),
+        { command -> command.run() },
+    ) { result ->
+        onShowMessage(
+            context.getString(
+                when (result) {
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ->
+                        R.string.ct_dl_tile_added
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
+                        R.string.ct_dl_tile_already
+                    else -> R.string.ct_dl_tile_manual
+                }
+            )
+        )
     }
 }
