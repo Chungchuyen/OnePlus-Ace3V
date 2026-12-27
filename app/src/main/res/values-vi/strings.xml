@@ -247,6 +247,8 @@
     <string name="ct_dl_resume">Tải tiếp</string>
     <string name="ct_dl_retry">Thử lại</string>
     <string name="ct_dl_cancel">Huỷ</string>
+    <string name="ct_dl_cancel_download_action">Huỷ tải</string>
+    <string name="ct_dl_keep">Giữ lại</string>
     <string name="ct_dl_delete">Xoá</string>
     <string name="ct_dl_remove">Bỏ theo dõi</string>
     <string name="ct_dl_update">Cập nhật</string>

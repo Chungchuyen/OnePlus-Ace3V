@@ -256,6 +256,8 @@
     <string name="ct_dl_resume">Resume</string>
     <string name="ct_dl_retry">Retry</string>
     <string name="ct_dl_cancel">Cancel</string>
+    <string name="ct_dl_cancel_download_action">Cancel download</string>
+    <string name="ct_dl_keep">Keep</string>
     <string name="ct_dl_delete">Delete</string>
     <string name="ct_dl_remove">Stop tracking</string>
     <string name="ct_dl_update">Update</string>

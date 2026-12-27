@@ -469,6 +469,8 @@ class DownloadClipboardActivity : Activity() {
                         )
                         toast("Đã bắt đầu tải video")
                         logTile(url)
+                        // Vào thẳng tab Đang tải để thấy tiến độ ngay.
+                        openDownloads(sharedText = "")
                     }
                 } else {
                     // Chưa có companion: mở màn Tải xuống để cài như Thêm link.
@@ -487,6 +489,8 @@ class DownloadClipboardActivity : Activity() {
                 } else {
                     toast("Đã bắt đầu tải xuống")
                     logTile(url)
+                    // Vào thẳng tab Đang tải để thấy tiến độ ngay.
+                    openDownloads(sharedText = "")
                 }
             }
         }
@@ -512,12 +516,16 @@ class DownloadClipboardActivity : Activity() {
         val intent = Intent(
             this, net.rainview.colortweaks.MainActivity::class.java
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        // Luôn chỉ rõ route + tab Đang tải: trước đây đường ACTION_SEND
+        // không đặt route nên app đang mở ở màn/tab khác thì ở nguyên đó,
+        // không vào được tab Đang tải (Nguyễn báo v1.4.8).
+        intent.putExtra("qt_colortweaks_route", "downloads")
+        intent.putExtra("qt_colortweaks_tab", "downloads")
         if (sharedText.isNotBlank()) {
             intent.action = Intent.ACTION_SEND
             intent.type = "text/plain"
             intent.putExtra(Intent.EXTRA_TEXT, sharedText)
         } else {
-            intent.putExtra("qt_colortweaks_route", "downloads")
             intent.putExtra(
                 net.rainview.colortweaks.download.DownloadEngine.EXTRA_OPEN_DOWNLOADS,
                 true,

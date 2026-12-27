@@ -583,9 +583,13 @@ fun DownloadsScreen(
                                 ),
                                 primary = true,
                                 enabled = !checking,
+                                // Nút chính hết chiều ngang dùng bậc thường
+                                // COUI (không Small) cho chiều cao cân với
+                                // chiều rộng; lề ngang 16dp như thẻ COUI.
+                                large = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp)
+                                    .padding(horizontal = 16.dp)
                                     .padding(bottom = 12.dp),
                                 onClick = {
                                     checking = true
@@ -1054,9 +1058,12 @@ fun DownloadsScreen(
                     if (task.status == DownloadStatus.COMPLETED) {
                         R.string.ct_dl_delete
                     } else {
-                        R.string.ct_dl_cancel
+                        R.string.ct_dl_cancel_download_action
                     },
                 ),
+                // Trái "Giữ lại" đóng hộp thoại, phải mới huỷ/xoá thật:
+                // trước đây cả hai cùng ghi "Huỷ" không phân biệt được.
+                dismissText = stringResource(R.string.ct_dl_keep),
                 onDismiss = { deleteTaskTarget = null },
                 onConfirm = {
                     if (task.status == DownloadStatus.COMPLETED) {
@@ -2769,6 +2776,7 @@ private fun ConfirmDialog(
     confirmText: String,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    dismissText: String? = null,
 ) {
     val colors = COUITheme.colorScheme
     AlertDialog(
@@ -2797,7 +2805,7 @@ private fun ConfirmDialog(
         },
         dismissButton = {
             com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(R.string.ct_common_cancel),
+    label = dismissText ?: stringResource(R.string.ct_common_cancel),
     onClick = onDismiss,
     kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
     small = true,
@@ -2853,16 +2861,18 @@ private fun ActionButton(
     primary: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    large: Boolean = false,
     onClick: () -> Unit,
 ) {
-    // Nút theo Skill COUI (v1.4.3): AppButton bậc Small gốc COUI.
+    // Nút theo Skill COUI: AppButton gốc COUI, bậc Small cho nút trong thẻ,
+    // bậc thường cho nút chính hết chiều ngang (chiều cao cân chiều rộng).
     com.quicktoolbox.kt.guard.ui.components.AppButton(
         label = text,
         onClick = onClick,
         modifier = modifier,
         kind = if (primary) com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY
         else com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
-        small = true,
+        small = !large,
         enabled = enabled,
     )
 }
