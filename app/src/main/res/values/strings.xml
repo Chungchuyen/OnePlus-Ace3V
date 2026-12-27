@@ -238,6 +238,7 @@
     <string name="ct_dl_tab_downloads">Downloading</string>
     <string name="ct_dl_tab_updates">Updates</string>
     <string name="ct_dl_tab_done">Completed</string>
+    <string name="ct_dl_tab_settings">Settings</string>
     <string name="ct_dl_total_speed">Total speed</string>
     <string name="ct_dl_downloading_count">Downloading</string>
     <string name="ct_dl_no_active_download">Idle</string>

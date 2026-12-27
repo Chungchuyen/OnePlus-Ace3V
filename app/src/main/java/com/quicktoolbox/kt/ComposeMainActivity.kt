@@ -480,8 +480,9 @@ private fun MainShell(
     )
 
     // Back: đóng Tìm kiếm/Sao lưu/Cài đặt trước, rồi về Tổng quan, cuối
-    // cùng mới thoát app. (Pane Chặn mạng, cài đặt Tải xuống và Companion
-    // có BackHandler riêng khi đang hiện, chạy trước handler này.)
+    // cùng mới thoát app. (Pane Chặn mạng và Companion có BackHandler
+    // riêng khi đang hiện, chạy trước handler này; tab con Cài đặt của
+    // Tải xuống back như các tab con kia, về Tổng quan.)
     BackHandler(enabled = settingsOpen || backupOpen || searchOpen || tab != "home") {
         when {
             searchOpen -> searchOpen = false
@@ -625,8 +626,8 @@ private fun MainShell(
                 .nestedScroll(headerScrollBehavior.nestedScrollConnection)
                 .then(if (tabBackdrop != null) Modifier.layerBackdrop(tabBackdrop) else Modifier)
                 // Vuốt chuyển tab chính; ở tab Tải xuống vuốt ngang là
-                // chuyển tab con Đang tải/Cập nhật/Đã xong nên khung
-                // không giành cử chỉ ở đó.
+                // chuyển tab con Đang tải/Cập nhật/Đã xong/Cài đặt nên
+                // khung không giành cử chỉ ở đó.
                 .swipeTabs(canSwipe = { dir ->
                     !settingsOpen && !backupOpen && !searchOpen &&
                         tab != "dl" && idx + dir in TABS.indices

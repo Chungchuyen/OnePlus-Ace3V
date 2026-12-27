@@ -233,6 +233,7 @@
     <string name="ct_dl_tab_downloads">Đang tải</string>
     <string name="ct_dl_tab_updates">Cập nhật</string>
     <string name="ct_dl_tab_done">Đã xong</string>
+    <string name="ct_dl_tab_settings">Cài đặt</string>
     <string name="ct_dl_total_speed">Tổng tốc độ</string>
     <string name="ct_dl_downloading_count">Đang tải</string>
     <string name="ct_dl_no_active_download">Chưa tải</string>

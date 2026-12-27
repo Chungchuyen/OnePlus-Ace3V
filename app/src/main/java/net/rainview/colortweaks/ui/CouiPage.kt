@@ -73,9 +73,12 @@ import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
  * tự lo inset thanh trạng thái/điều hướng.
  *
  * [embedded] dùng khi trang lồng trong khung app chính (Scaffold ngoài đã có
- * thẻ tên app + thanh tab và đã trừ inset): không lồng thêm Scaffold COUI nữa
- * (lồng hai Scaffold làm nội dung tràn lên thẻ tên app, thẻ đầu bị che), hàng
- * tiêu đề COUI phủ trên danh sách cuộn qua dưới nó. Component trong [content]
+ * thẻ tên app + thanh tab): không lồng thêm Scaffold COUI nữa, hàng tiêu đề
+ * COUI (nếu hiện) phủ trên danh sách cuộn qua dưới nó. [embeddedTopInset] là
+ * chiều cao thẻ tên app của khung: khoảng chừa nằm trong contentPadding của
+ * danh sách (không padding Box bao ngoài) nên nội dung tràn cuộn chui dưới
+ * thẻ tên app, kính mờ của khung lấy mẫu nội dung thật như Skill COUI, mục
+ * đầu vẫn bắt đầu dưới thẻ, không chồng nội dung. Component trong [content]
  * giữ nguyên COUI như trang độc lập.
  *
  * Kính mờ đầu trang (v1.4.0, như Coogle/Skill): backdrop ghi nội dung trang,
@@ -136,8 +139,7 @@ fun CouiPage(
         Box(
             modifier
                 .fillMaxSize()
-                .background(colors.backgroundWithCard)
-                .padding(top = embeddedTopInset),
+                .background(colors.backgroundWithCard),
         ) {
             val embeddedList: @Composable () -> Unit = {
                 // Ghi backdrop lên Box bao ngoài danh sách (mẫu Skill
@@ -162,7 +164,8 @@ fun CouiPage(
                         )
                         .fillMaxSize(),
                     contentPadding = PaddingValues(
-                        top = if (topBarVisible) headerHeight + 8.dp else 8.dp,
+                        top = embeddedTopInset +
+                            (if (topBarVisible) headerHeight + 8.dp else 8.dp),
                         bottom = 16.dp + embeddedBottomInset,
                     ),
                 ) {
@@ -177,7 +180,10 @@ fun CouiPage(
                     onRefresh = onRefresh,
                     modifier = Modifier.fillMaxSize(),
                     topAppBarScrollBehavior = scrollBehavior,
-                    indicatorTopPadding = if (topBarVisible) headerHeight else 0.dp,
+                    // Vòng kéo-làm-mới dưới cả thẻ tên app của khung lẫn
+                    // thanh tiêu đề riêng (nếu hiện), không chui sau kính.
+                    indicatorTopPadding = embeddedTopInset +
+                        (if (topBarVisible) headerHeight else 0.dp),
                 ) { embeddedList() }
             } else {
                 embeddedList()
@@ -189,6 +195,11 @@ fun CouiPage(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
+                        // Thanh tiêu đề riêng nằm dưới thẻ tên app của
+                        // khung; onSizeChanged sau padding để headerHeight
+                        // chỉ là chiều cao thanh, không cộng inset hai lần
+                        // vào contentPadding.
+                        .padding(top = embeddedTopInset)
                         .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
                 ) {
                     Row(

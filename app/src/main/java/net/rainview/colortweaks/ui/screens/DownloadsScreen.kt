@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,6 +62,7 @@ import androidx.compose.material3.Text as MaterialText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -90,7 +92,6 @@ import com.quicktoolbox.kt.R
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Download
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.SmallTitle
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.Text
@@ -126,7 +127,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class DownloadTab { DOWNLOADS, UPDATES, DONE }
+// Cài đặt là tab con thứ 4 trong cùng thanh tab (Nguyễn chốt v1.5.2),
+// không còn trang riêng mở bằng nút bánh răng.
+private enum class DownloadTab { DOWNLOADS, UPDATES, DONE, SETTINGS }
 private enum class AddDialog { NONE, LINK, STREAM, GITHUB, VIDEO_INSTALL, VIDEO_QUALITY }
 
 /**
@@ -174,14 +177,15 @@ fun DownloadsScreen(
 
     var tab by rememberSaveable {
         mutableStateOf(
-            when (initialTab.lowercase(Locale.ROOT)) {
-                "updates" -> DownloadTab.UPDATES
-                "done" -> DownloadTab.DONE
+            when {
+                initialSettings -> DownloadTab.SETTINGS
+                initialTab.lowercase(Locale.ROOT) == "updates" -> DownloadTab.UPDATES
+                initialTab.lowercase(Locale.ROOT) == "done" -> DownloadTab.DONE
+                initialTab.lowercase(Locale.ROOT) == "settings" -> DownloadTab.SETTINGS
                 else -> DownloadTab.DOWNLOADS
             },
         )
     }
-    var showSettings by rememberSaveable { mutableStateOf(initialSettings) }
     var addDialog by rememberSaveable { mutableStateOf(AddDialog.NONE) }
     var input by rememberSaveable { mutableStateOf("") }
     var includePrerelease by remember { mutableStateOf(false) }
@@ -202,7 +206,7 @@ fun DownloadsScreen(
     var isResumed by remember {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
-    val currentShowSettings by rememberUpdatedState(showSettings)
+    val currentTab by rememberUpdatedState(tab)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             isResumed = event == Lifecycle.Event.ON_RESUME ||
@@ -210,7 +214,9 @@ fun DownloadsScreen(
                     event != Lifecycle.Event.ON_STOP && event != Lifecycle.Event.ON_DESTROY)
             if (event == Lifecycle.Event.ON_RESUME) {
                 VideoEngineClient.refresh(context, requestStatus = true)
-                if (currentShowSettings) settings = DownloadSettings.load(context)
+                if (currentTab == DownloadTab.SETTINGS) {
+                    settings = DownloadSettings.load(context)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -220,13 +226,17 @@ fun DownloadsScreen(
     LaunchedEffect(initialNonce) {
         if (initialNonce <= 0 || initialNonce == handledInitialNonce) return@LaunchedEffect
         handledInitialNonce = initialNonce
-        tab = when (initialTab.lowercase(Locale.ROOT)) {
-            "updates" -> DownloadTab.UPDATES
-            "done" -> DownloadTab.DONE
+        // Route cũ (tìm kiếm/ô nhanh/thông báo/chia sẻ) vẫn truyền
+        // initialTab + initialSettings: settings vào thẳng tab con
+        // Cài đặt, còn lại vào đúng tab con như trước.
+        tab = when {
+            initialSettings -> DownloadTab.SETTINGS
+            initialTab.lowercase(Locale.ROOT) == "updates" -> DownloadTab.UPDATES
+            initialTab.lowercase(Locale.ROOT) == "done" -> DownloadTab.DONE
+            initialTab.lowercase(Locale.ROOT) == "settings" -> DownloadTab.SETTINGS
             else -> DownloadTab.DOWNLOADS
         }
-        showSettings = initialSettings
-        if (showSettings) {
+        if (tab == DownloadTab.SETTINGS) {
             settings = DownloadSettings.load(context)
             VideoEngineClient.refresh(context, requestStatus = true)
         }
@@ -268,6 +278,24 @@ fun DownloadsScreen(
         lastMessageAt = now
         messageJob?.cancel()
         messageJob = scope.launch { snackbarHostState.showSnackbar(message) }
+    }
+
+    // Trạng thái của tab con Cài đặt (picker companion, đăng nhập mạng
+    // xã hội, pin): giữ ở màn chính vì nội dung cài đặt nay là item
+    // trong cùng danh sách cuộn với 3 tab con kia, không còn trang riêng.
+    val downloadSettingsUi = rememberDownloadSettingsUiState(
+        onShowMessage = ::showMessage,
+        socialSessionVersion = socialSessionVersion,
+    )
+
+    // Chuyển tab con: vào Cài đặt thì đọc lại cài đặt + trạng thái Video
+    // Engine như nút bánh răng cũ, các tab khác giữ nguyên trạng thái.
+    fun selectTab(newTab: DownloadTab) {
+        if (newTab == DownloadTab.SETTINGS && tab != DownloadTab.SETTINGS) {
+            settings = DownloadSettings.load(context)
+            VideoEngineClient.refresh(context, requestStatus = true)
+        }
+        tab = newTab
     }
 
     fun enqueueDownload(
@@ -485,38 +513,26 @@ fun DownloadsScreen(
         }
     }
 
-    BackHandler(enabled = active && showSettings) { showSettings = false }
-
+    // Back ở tab con Cài đặt như 3 tab con kia: khung chính xử lý
+    // (về Tổng quan), không còn trang cài đặt riêng để đóng.
     Box(modifier.fillMaxSize()) {
-        if (showSettings) {
-            DownloadSettingsPage(
-                settings = settings,
-                onSettingsChange = { updated ->
-                    settings = updated
-                    DownloadSettings.save(context, updated)
-                },
-                onBack = { showSettings = false },
-                embedded = embedded,
-                topPadding = topPadding,
-                bottomPadding = bottomPadding,
-                snackbarHostState = snackbarHostState,
-                onShowMessage = ::showMessage,
-                socialSessionVersion = socialSessionVersion,
-                onOpenLogin = { platform ->
-                    loginTaskId = null
-                    loginPlatform = platform
-                },
-            )
-        } else {
             CouiPage(
+                // Nhúng trong khung chính: bỏ thẻ tên mục riêng
+                // ("Tải xuống & Cập nhật / Tính năng trong ColorTweaks")
+                // và nút +/bánh răng cạnh nó (Nguyễn chốt v1.5.2); chỉ
+                // còn thanh tab con 4 mục ngay dưới thẻ tên app của
+                // khung. Không nhúng (mở độc lập) giữ thanh tiêu đề +
+                // nút quay lại, vẫn không nút +/bánh răng.
                 title = stringResource(R.string.ct_dl_name),
-                subtitle = stringResource(R.string.ct_dl_subtitle),
                 modifier = Modifier.fillMaxSize()
                     .swipeTabs { dir ->
                         val tabs = DownloadTab.entries
-                        tab = tabs[(tabs.indexOf(tab) + dir).coerceIn(0, tabs.lastIndex)]
+                        selectTab(
+                            tabs[(tabs.indexOf(tab) + dir).coerceIn(0, tabs.lastIndex)],
+                        )
                     },
                 onBack = onBack,
+                topBarVisible = !embedded,
                 embedded = embedded,
                 embeddedTopInset = topPadding,
                 embeddedBottomInset = bottomPadding,
@@ -760,31 +776,9 @@ fun DownloadsScreen(
             )
         }
                 },
-                actions = {
-                    IconButton(onClick = {
-                        input = clipboardUrl(context).orEmpty()
-                        addDialog = AddDialog.LINK
-                    }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.ct_dl_add),
-                            tint = COUITheme.colorScheme.labelPrimary,
-                        )
-                    }
-                    IconButton(onClick = {
-                        settings = DownloadSettings.load(context)
-                        showSettings = true
-                    }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = stringResource(R.string.ct_dl_settings),
-                            tint = COUITheme.colorScheme.labelPrimary,
-                        )
-                    }
-                },
             ) {
                 item(key = "tabs") {
-                    DownloadTabs(tab = tab, onTabChange = { tab = it })
+                    DownloadTabs(tab = tab, onTabChange = { selectTab(it) })
                 }
 
                 when (tab) {
@@ -1095,9 +1089,31 @@ fun DownloadsScreen(
                             )
                         }
                     }
+
+                    DownloadTab.SETTINGS -> downloadSettingsItems(
+                        context = context,
+                        settings = settings,
+                        onSettingsChange = { updated ->
+                            settings = updated
+                            DownloadSettings.save(context, updated)
+                        },
+                        uiState = downloadSettingsUi,
+                        videoEngineState = videoEngineState,
+                        onShowMessage = ::showMessage,
+                        onOpenLogin = { platform ->
+                            loginTaskId = null
+                            loginPlatform = platform
+                        },
+                        // Bỏ nút + ở đầu trang: Thêm link còn tới được
+                        // ngay đầu tab Cài đặt (ngoài thẻ Thêm link sẵn
+                        // có ở Đang tải/Cập nhật và lối chia sẻ/ô nhanh).
+                        onAddLink = {
+                            input = clipboardUrl(context).orEmpty()
+                            addDialog = AddDialog.LINK
+                        },
+                    )
                 }
             }
-        }
 
         loginPlatform?.let { platform ->
             SocialLoginPage(
@@ -1135,6 +1151,7 @@ private fun DownloadTabs(tab: DownloadTab, onTabChange: (DownloadTab) -> Unit) {
         DownloadTab.DOWNLOADS to CouiTabItem(stringResource(R.string.ct_dl_tab_downloads), Icons.Rounded.Download),
         DownloadTab.UPDATES to CouiTabItem(stringResource(R.string.ct_dl_tab_updates), Icons.Rounded.SystemUpdate),
         DownloadTab.DONE to CouiTabItem(stringResource(R.string.ct_dl_tab_done), Icons.Rounded.Verified),
+        DownloadTab.SETTINGS to CouiTabItem(stringResource(R.string.ct_dl_tab_settings), Icons.Rounded.Settings),
     )
     CouiFloatingTabBar(
         items = tabs.map { it.second },
@@ -1966,45 +1983,52 @@ private fun CompletedTaskCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DownloadSettingsPage(
-    settings: DownloadSettingsData,
-    onSettingsChange: (DownloadSettingsData) -> Unit,
-    onBack: () -> Unit,
-    embedded: Boolean = false,
-    topPadding: Dp = 0.dp,
-    bottomPadding: Dp = 0.dp,
-    snackbarHostState: SnackbarHostState,
-    onShowMessage: (String) -> Unit,
-    socialSessionVersion: Int = 0,
-    onOpenLogin: (SocialPlatform) -> Unit = {},
+/**
+ * Trạng thái tab con Cài đặt tải xuống. Nội dung cài đặt là item trong
+ * cùng danh sách cuộn của màn Tải xuống (tab con thứ 4), nên phần có
+ * trạng thái/launcher/effect phải giữ ở composable màn chính qua holder
+ * này; [downloadSettingsItems] chỉ dựng item từ trạng thái đã có.
+ */
+private class DownloadSettingsUiState(
+    socialLoggedIn: Map<SocialPlatform, Boolean>,
+    batteryExempt: Boolean,
 ) {
+    var socialLoggedIn by mutableStateOf(socialLoggedIn)
+    var installingCompanion by mutableStateOf(false)
+    var batteryExempt by mutableStateOf(batteryExempt)
+    var launchCompanionPicker: () -> Unit = {}
+}
+
+@Composable
+private fun rememberDownloadSettingsUiState(
+    onShowMessage: (String) -> Unit,
+    socialSessionVersion: Int,
+): DownloadSettingsUiState {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val videoEngineState by VideoEngineClient.state.collectAsState()
-    var socialLoggedIn by remember(socialSessionVersion) {
-        mutableStateOf(
-            SocialPlatform.entries.associateWith {
+    val state = remember {
+        DownloadSettingsUiState(
+            socialLoggedIn = SocialPlatform.entries.associateWith {
                 SocialSession.isLoggedIn(context, it)
             },
+            batteryExempt = context.getSystemService(PowerManager::class.java)
+                ?.isIgnoringBatteryOptimizations(context.packageName) == true,
         )
     }
-    val segmentOptions = listOf(1, 2, 4, 8, 16)
-    val ytDlpChannels = listOf("stable", "nightly")
-
-    var installingCompanion by remember { mutableStateOf(false) }
     val companionFilePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri == null || installingCompanion) return@rememberLauncherForActivityResult
-        installingCompanion = true
+        if (uri == null || state.installingCompanion) {
+            return@rememberLauncherForActivityResult
+        }
+        state.installingCompanion = true
         scope.launch {
             val result = try {
                 VideoEngineClient.installFromUri(context, uri)
             } finally {
-                installingCompanion = false
+                state.installingCompanion = false
             }
             result.onSuccess {
                 onShowMessage(
@@ -2015,14 +2039,29 @@ private fun DownloadSettingsPage(
             }
         }
     }
-    LaunchedEffect(Unit) {
-        VideoEngineClient.refresh(context, requestStatus = true)
+    SideEffect {
+        state.launchCompanionPicker = {
+            companionFilePicker.launch(
+                arrayOf(
+                    "application/vnd.android.package-archive",
+                    "*/*",
+                ),
+            )
+        }
+    }
+    LaunchedEffect(socialSessionVersion) {
+        state.socialLoggedIn = SocialPlatform.entries.associateWith {
+            SocialSession.isLoggedIn(context, it)
+        }
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                // Quay lại từ trình cài đặt/gỡ companion: đọc lại trạng thái thật.
-                VideoEngineClient.refresh(context, requestStatus = true)
+                // Quay lại từ cài đặt pin hệ thống: đọc lại trạng thái
+                // thật (Video Engine/cài đặt đã có observer ở màn chính).
+                state.batteryExempt =
+                    context.getSystemService(PowerManager::class.java)
+                        ?.isIgnoringBatteryOptimizations(context.packageName) == true
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -2041,18 +2080,30 @@ private fun DownloadSettingsPage(
         }
         wasUpdatingYtDlp = videoEngineState.updating
     }
-    val batteryExempt = remember {
-        val power = context.getSystemService(PowerManager::class.java)
-        power?.isIgnoringBatteryOptimizations(context.packageName) == true
-    }
-    CouiPage(
-        title = stringResource(R.string.ct_dl_settings_title),
-        onBack = onBack,
-        embedded = embedded,
-        embeddedTopInset = topPadding,
-        embeddedBottomInset = bottomPadding,
-        snackbarHostState = snackbarHostState,
-    ) {
+    return state
+}
+
+/** Item của tab con Cài đặt trong danh sách cuộn chung của Tải xuống. */
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.downloadSettingsItems(
+    context: Context,
+    settings: DownloadSettingsData,
+    onSettingsChange: (DownloadSettingsData) -> Unit,
+    uiState: DownloadSettingsUiState,
+    videoEngineState: net.rainview.colortweaks.download.VideoEngineState,
+    onShowMessage: (String) -> Unit,
+    onOpenLogin: (SocialPlatform) -> Unit,
+    onAddLink: () -> Unit,
+) {
+    val segmentOptions = listOf(1, 2, 4, 8, 16)
+    val ytDlpChannels = listOf("stable", "nightly")
+        item(key = "settings_add_link") {
+            AddCard(
+                title = stringResource(R.string.ct_dl_add_link),
+                summary = stringResource(R.string.ct_dl_add_link_summary),
+                onClick = onAddLink,
+            )
+        }
         item(key = "download_settings_title") {
             SmallTitle(text = stringResource(R.string.ct_dl_settings_downloads))
         }
@@ -2096,7 +2147,7 @@ private fun DownloadSettingsPage(
                 ArrowPreference(
                     title = stringResource(R.string.ct_dl_battery_title),
                     summary = stringResource(
-                        if (batteryExempt) {
+                        if (uiState.batteryExempt) {
                             R.string.ct_dl_battery_allowed
                         } else {
                             R.string.ct_dl_battery_summary
@@ -2253,16 +2304,9 @@ private fun DownloadSettingsPage(
                             R.string.ct_dl_install_companion_from_file,
                         ),
                         primary = true,
-                        enabled = !installingCompanion,
-                        loading = installingCompanion,
-                        onClick = {
-                            companionFilePicker.launch(
-                                arrayOf(
-                                    "application/vnd.android.package-archive",
-                                    "*/*",
-                                ),
-                            )
-                        },
+                        enabled = !uiState.installingCompanion,
+                        loading = uiState.installingCompanion,
+                        onClick = { uiState.launchCompanionPicker() },
                     )
                     ActionButton(
                         text = stringResource(
@@ -2309,7 +2353,7 @@ private fun DownloadSettingsPage(
                     .padding(bottom = 12.dp),
             ) {
                 SocialPlatform.entries.forEach { platform ->
-                    val loggedIn = socialLoggedIn[platform] == true
+                    val loggedIn = uiState.socialLoggedIn[platform] == true
                     BasicComponent(
                         title = platform.label,
                         summary = stringResource(
@@ -2341,7 +2385,7 @@ private fun DownloadSettingsPage(
                                 primary = false,
                                 onClick = {
                                     SocialSession.clear(context, platform)
-                                    socialLoggedIn = SocialPlatform.entries
+                                    uiState.socialLoggedIn = SocialPlatform.entries
                                         .associateWith {
                                             SocialSession.isLoggedIn(context, it)
                                         }
@@ -2444,7 +2488,6 @@ private fun DownloadSettingsPage(
                 }
             }
         }
-    }
 }
 
 
