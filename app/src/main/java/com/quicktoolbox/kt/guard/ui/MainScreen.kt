@@ -454,8 +454,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                             Surface(
                                 shape = CircleShape,
                                 color = colors.cardSurface,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
-
+                                border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder),
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
@@ -552,8 +551,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                                     Surface(
                                         shape = CircleShape,
                                         color = colors.cardSurface,
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
-
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder),
                                         modifier = Modifier
                                             .size(40.dp)
                                             .clip(CircleShape)

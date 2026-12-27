@@ -404,7 +404,7 @@ private fun OvSheetRow(
 /** Danh sách hàng dialog Premium/Nguồn: một Card COUI chứa CardListGroup. */
 @Composable
 private fun OvSheetList(
-    content: @Composable io.github.suqi8.coui.kmp.basic.CardListGroupScope.() -> Unit
+    content: io.github.suqi8.coui.kmp.basic.CardListGroupScope.() -> Unit
 ) {
     io.github.suqi8.coui.kmp.basic.Card(
         modifier = Modifier.fillMaxWidth(),
