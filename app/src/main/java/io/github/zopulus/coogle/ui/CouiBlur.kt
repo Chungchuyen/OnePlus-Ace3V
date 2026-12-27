@@ -92,6 +92,11 @@ internal fun <T : Any> CouiRetainedDialog(
     }
     OverlayDialog(
         show = visible,
+        // Nguyễn chốt 28/12/2026: dialog phải hiện giữa màn hình
+        // như dialog thật, không neo đáy trượt lên như bottom sheet
+        // (mặc định OverlayDialog trên điện thoại neo BottomCenter;
+        // largeScreen = true ép căn giữa + phóng mờ theo thư viện).
+        largeScreen = true,
         title = title(active),
         summary = summary?.invoke(active),
         onDismissRequest = { if (visible) onDismissRequest() },

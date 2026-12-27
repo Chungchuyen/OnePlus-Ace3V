@@ -264,6 +264,11 @@ fun GuardSheet(
     if (colors.isCoui) {
         OverlayDialog(
             show = show && !hideRequested,
+            // Nguyễn chốt 28/12/2026: dialog phải hiện giữa màn hình
+            // như dialog thật, không neo đáy trượt lên như bottom sheet
+            // (mặc định OverlayDialog trên điện thoại neo BottomCenter;
+            // largeScreen = true ép căn giữa + phóng mờ theo thư viện).
+            largeScreen = true,
             modifier = modifier,
             onDismissRequest = { if (allowDismiss) hideRequested = true },
             onDismissFinished = {
@@ -354,6 +359,11 @@ fun CouiConfirmDialog(
     var hideRequested by remember { mutableStateOf(false) }
     OverlayDialog(
         show = show && !hideRequested,
+        // Nguyễn chốt 28/12/2026: dialog phải hiện giữa màn hình
+        // như dialog thật, không neo đáy trượt lên như bottom sheet
+        // (mặc định OverlayDialog trên điện thoại neo BottomCenter;
+        // largeScreen = true ép căn giữa + phóng mờ theo thư viện).
+        largeScreen = true,
         modifier = modifier,
         title = title,
         summary = summary,
@@ -442,6 +452,11 @@ fun AppDialog(
     if (colors.isCoui) {
         OverlayDialog(
             show = show && !hideRequested,
+            // Nguyễn chốt 28/12/2026: dialog phải hiện giữa màn hình
+            // như dialog thật, không neo đáy trượt lên như bottom sheet
+            // (mặc định OverlayDialog trên điện thoại neo BottomCenter;
+            // largeScreen = true ép căn giữa + phóng mờ theo thư viện).
+            largeScreen = true,
             modifier = modifier,
             title = title,
             summary = summary,
