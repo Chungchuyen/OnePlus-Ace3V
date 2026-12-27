@@ -1571,7 +1571,7 @@ fun OverviewSection(
             uiLogTick++
             if (code != 0) ovToast(ctx, "Lỗi: " + (out.ifBlank { err }).trim())
             keeponBusy = false
-            loadState()
+            loadAll(fromRetry = false)
         }
     }
 

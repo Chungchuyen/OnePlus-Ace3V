@@ -80,6 +80,7 @@ fun SettingsScreen(
     val couiScrollBehavior = COUIScrollBehavior()
     val glowBackdrop = rememberCouiBackdrop()
     val showGlow = glowBackdrop != null
+    val glowFloor = com.quicktoolbox.kt.guard.ui.components.glowFloorPx()
     val content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit = { padding ->
         // Màn công tắc cấu hình tĩnh: không gắn pull to refresh giả
         // (v1.5.1). Ghi backdrop lên Box bao ngoài, không ghi thẳng
@@ -208,10 +209,7 @@ fun SettingsScreen(
                             TopAppBarGlow(
                                 backdrop = glowBackdrop,
                                 scrollOffsetPx = {
-                                    maxOf(
-                                        couiScrollBehavior.glowScrollOffsetPx(),
-                                        com.quicktoolbox.kt.guard.ui.components.glowFloorPx(),
-                                    )
+                                    maxOf(couiScrollBehavior.glowScrollOffsetPx(), glowFloor)
                                 },
                                 isDark = COUITheme.colorScheme.isDark,
                                 baseColor = COUITheme.colorScheme.backgroundWithCard,

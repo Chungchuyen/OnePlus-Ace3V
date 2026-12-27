@@ -117,6 +117,7 @@ fun CouiPage(
     val colors = COUITheme.colorScheme
     val backdrop = rememberPageBackdrop()
     val showGlow = backdrop != null
+    val glowFloor = com.quicktoolbox.kt.guard.ui.components.glowFloorPx()
     val popupBlur = rememberPopupMaterialBlur(if (showGlow) backdrop else null)
 
     if (embedded) {
@@ -275,10 +276,7 @@ fun CouiPage(
                             TopAppBarGlow(
                                 backdrop = backdrop,
                                 scrollOffsetPx = {
-                                    maxOf(
-                                        scrollBehavior.glowScrollOffsetPx(),
-                                        com.quicktoolbox.kt.guard.ui.components.glowFloorPx(),
-                                    )
+                                    maxOf(scrollBehavior.glowScrollOffsetPx(), glowFloor)
                                 },
                                 isDark = colors.isDark,
                                 baseColor = colors.backgroundWithCard,
