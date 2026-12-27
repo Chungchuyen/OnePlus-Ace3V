@@ -802,18 +802,19 @@ fun DownloadsScreen(
                     // riêng cuộn toàn bộ, đáy chừa qua thanh tab nổi +
                     // nút tìm kiếm nên nút cuối luôn cuộn lên ấn được.
                     // Chỉ thẻ tên app cố định kính mờ phía trên.
+                    // Nguyễn chốt 28/12/2026: chỉ thẻ tên app cố định;
+                    // segmented tab phụ cuộn theo nội dung từng trang
+                    // (item đầu LazyColumn mỗi trang con), chỉ ấn để
+                    // chuyển tab phụ, tắt vuốt pager phụ để vuốt ngang
+                    // chuyển tab chính Tổng quan/Mạng/Tải xuống.
                     Column(
                         Modifier.fillMaxSize()
                             .padding(top = insets.calculateTopPadding()),
                     ) {
-                        DownloadSegmentedTabs(
-                            selectedIndex = pagerState.targetPage,
-                            onSelect = { selectTab(DownloadTab.entries[it]) },
-                        )
-                        Spacer(Modifier.height(12.dp))
                         HorizontalPager(
                             state = pagerState,
                             beyondViewportPageCount = 1,
+                            userScrollEnabled = false,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                         ) { page ->
                             com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
@@ -833,6 +834,15 @@ fun DownloadsScreen(
                                         bottom = insets.calculateBottomPadding(),
                                     ),
                                 ) {
+                                    item(key = "segmented_tabs") {
+                                        DownloadSegmentedTabs(
+                                            selectedIndex = page,
+                                            onSelect = {
+                                                selectTab(DownloadTab.entries[it])
+                                            },
+                                        )
+                                        Spacer(Modifier.height(12.dp))
+                                    }
                 when (DownloadTab.entries[page]) {
                     DownloadTab.DOWNLOADS -> {
                         val activeTasks = tasks.filter {

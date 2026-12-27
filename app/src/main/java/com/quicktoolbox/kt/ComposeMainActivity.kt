@@ -622,12 +622,12 @@ private fun MainShell(
             Modifier.fillMaxSize()
                 .nestedScroll(headerScrollBehavior.nestedScrollConnection)
                 .then(if (tabBackdrop != null) Modifier.layerBackdrop(tabBackdrop) else Modifier)
-                // Vuốt chuyển tab chính; ở tab Tải xuống vuốt ngang là
-                // chuyển tab con Đang tải/Cập nhật/Đã xong/Cài đặt nên
-                // khung không giành cử chỉ ở đó.
+                // Vuốt ngang chuyển tab chính ở mọi tab, gồm Tải
+                // xuống (Nguyễn chốt 28/12/2026: tab phụ Tải xuống
+                // chỉ ấn segmented để chuyển, không vuốt).
                 .swipeTabs(canSwipe = { dir ->
                     !settingsOpen && !backupOpen && !searchOpen &&
-                        tab != "dl" && idx + dir in TABS.indices
+                        idx + dir in TABS.indices
                 }) { dir ->
                     openTab(TABS[idx + dir].key)
                 }
