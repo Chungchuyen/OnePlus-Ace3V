@@ -209,7 +209,7 @@ fun SettingsScreen(
                             TopAppBarGlow(
                                 backdrop = glowBackdrop,
                                 scrollOffsetPx = {
-                                    maxOf(couiScrollBehavior.glowScrollOffsetPx(), glowFloor)
+                                    maxOf(couiScrollBehavior.state.glowScrollOffsetPx, glowFloor)
                                 },
                                 isDark = COUITheme.colorScheme.isDark,
                                 baseColor = COUITheme.colorScheme.backgroundWithCard,

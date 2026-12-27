@@ -276,7 +276,7 @@ fun CouiPage(
                             TopAppBarGlow(
                                 backdrop = backdrop,
                                 scrollOffsetPx = {
-                                    maxOf(scrollBehavior.glowScrollOffsetPx(), glowFloor)
+                                    maxOf(scrollBehavior.state.glowScrollOffsetPx, glowFloor)
                                 },
                                 isDark = colors.isDark,
                                 baseColor = colors.backgroundWithCard,
