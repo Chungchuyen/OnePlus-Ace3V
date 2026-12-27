@@ -50,19 +50,14 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.Vibration
 import com.quicktoolbox.kt.guard.ui.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -118,7 +113,6 @@ fun SettingsBottomSheet(
     val colors = AquamorphicTheme.colors
     val strings = AppI18n.strings
     val isVi = language == AppLanguage.VI
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     GuardSheet(onDismiss = onDismiss, containerColor = colors.background) {
         Column(
@@ -485,7 +479,6 @@ fun ExtraPartitionsBottomSheet(
 ) {
     val colors = AquamorphicTheme.colors
     val strings = AppI18n.strings
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     GuardSheet(onDismiss = onDismiss) {
         Column(
@@ -517,7 +510,7 @@ fun ExtraPartitionsBottomSheet(
                         .height(200.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(color = colors.primary)
+                    AppRefreshProgress()
                 }
             } else {
                 LazyColumn(
@@ -593,7 +586,6 @@ fun PowerMenuBottomSheet(
 ) {
     val colors = AquamorphicTheme.colors
     val strings = AppI18n.strings
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var confirmEdl by remember { mutableStateOf(false) }
 
     GuardSheet(onDismiss = onDismiss) {
@@ -1037,14 +1029,6 @@ fun FlashLogBottomSheet(
     var confirmReboot by remember { mutableStateOf(false) }
 
     val latestIsRunning by rememberUpdatedState(state.isRunning)
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = remember {
-            { targetValue ->
-                !(latestIsRunning && targetValue == SheetValue.Hidden)
-            }
-        }
-    )
 
     LaunchedEffect(state.logs.size) {
         if (state.logs.isNotEmpty()) {
@@ -1096,19 +1080,14 @@ fun FlashLogBottomSheet(
                 }
             }
 
-            LinearProgressIndicator(
-                progress = { state.progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(50)),
+            AppLinearProgress(
+                progress = state.progress,
+                modifier = Modifier.fillMaxWidth().height(8.dp),
                 color = when {
                     state.isRunning -> colors.primary
                     state.isSuccess -> colors.success
                     else -> colors.danger
                 },
-                trackColor = colors.secondarySurface,
-                strokeCap = StrokeCap.Round
             )
 
             if (showDiagnosis) {

@@ -5,12 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text as MaterialText
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -34,6 +28,7 @@ import com.quicktoolbox.kt.R
 import net.rainview.colortweaks.config.XposedBridgeState
 import io.github.suqi8.coui.kmp.basic.Card
 import net.rainview.colortweaks.ui.CouiPage
+import com.quicktoolbox.kt.guard.ui.components.AppDialog
 
 private data class LtSwitch(
     val key: String,
@@ -295,6 +290,26 @@ private fun ClockScreen(
     CouiPage(
         title = stringResource(R.string.ct_lt_clock_screen_title),
         onBack = onBack,
+        overlays = {
+            if (showFormatDialog) {
+                ClockFormatDialog(
+                    initial = format,
+                    onDismiss = { showFormatDialog = false },
+                    onSaved = { value ->
+                        val current = XposedBridgeState.remotePrefs
+                        if (current == null) {
+                            onUnavailable()
+                        } else {
+                            val safe = value.ifBlank { "HH:mm\nEEEEE d/M" }
+                            current.edit().putString("lt_clock_format", safe).apply()
+                            format = safe
+                            onFormatSaved(safe)
+                        }
+                        showFormatDialog = false
+                    },
+                )
+            }
+        },
     ) {
         item(key = "clock_card") {
             Card(
@@ -394,24 +409,6 @@ private fun ClockScreen(
         }
     }
 
-    if (showFormatDialog) {
-        ClockFormatDialog(
-            initial = format,
-            onDismiss = { showFormatDialog = false },
-            onSaved = { value ->
-                val current = XposedBridgeState.remotePrefs
-                if (current == null) {
-                    onUnavailable()
-                } else {
-                    val safe = value.ifBlank { "HH:mm\nEEEEE d/M" }
-                    current.edit().putString("lt_clock_format", safe).apply()
-                    format = safe
-                    onFormatSaved(safe)
-                }
-                showFormatDialog = false
-            },
-        )
-    }
 }
 
 @Composable
@@ -422,42 +419,22 @@ private fun ClockSlider(
     hintRes: Int = R.string.ct_lt_clock_slider_hint,
     onChange: (Int) -> Unit,
 ) {
-    val colors = COUITheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 15.dp, vertical = 8.dp),
-    ) {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            MaterialText(
-                text = stringResource(titleRes),
-                color = colors.labelPrimary,
-                fontSize = 15.sp,
-                modifier = Modifier.weight(1f),
-            )
-            MaterialText(
-                text = value.toString(),
-                color = colors.labelSecondary,
-                fontSize = 14.sp,
-            )
-        }
-        MaterialText(
-            text = stringResource(hintRes),
-            color = colors.labelSecondary,
-            fontSize = 12.5.sp,
-        )
-        Slider(
-            value = value.toFloat(),
-            onValueChange = { onChange(it.toInt().coerceIn(range.first, range.last)) },
-            valueRange = range.first.toFloat()..range.last.toFloat(),
-            steps = (range.last - range.first - 1).coerceAtLeast(0),
-            colors = SliderDefaults.colors(
-                thumbColor = colors.labelPrimary,
-                activeTrackColor = colors.primary,
-                inactiveTrackColor = colors.secondaryContainer,
-            ),
-        )
-    }
+    // Slider theo Skill COUI giống slider tab Hiệu ứng của Fluid
+    // (AppSliderRow -> SliderPreference gốc, nhánh M3 Slider tương
+    // đương); insideMargin mặc định của hàng preference để thẳng hàng
+    // với các hàng COUI khác trong cùng thẻ. Giá trị/bước/khoảng giữ
+    // như cũ (bước rời từng số nguyên), gợi ý 0 = không sửa giữ ở
+    // summary vì nó giải thích chính giá trị đang chọn.
+    com.quicktoolbox.kt.guard.ui.components.AppSliderRow(
+        label = stringResource(titleRes),
+        value = value,
+        valueLabel = value.toString(),
+        range = range,
+        summary = stringResource(hintRes),
+        steps = (range.last - range.first - 1).coerceAtLeast(0),
+        insideMargin = io.github.suqi8.coui.kmp.basic.BasicComponentDefaults.InsideMargin,
+        onValueChange = { onChange(it.coerceIn(range.first, range.last)) },
+    )
 }
 
 /** Hộp thoại định dạng đồng hồ như LuckyTool gốc: bảng ký hiệu + ô nhập nhiều dòng. */
@@ -469,27 +446,18 @@ private fun ClockFormatDialog(
 ) {
     val colors = COUITheme.colorScheme
     var format by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        // cardBackground ở COUI tối/AMOLED là lớp trắng mờ (alpha 0x1A/0x24)
-        // phủ trên nền trang: dùng thẳng làm nền hộp
-        // thoại sẽ trong suốt. Trộn lên nền trang rồi ép alpha 1 để nền đục
-        // hẳn mọi kiểu/chủ đề (AMOLED ra xám đậm #242424 trên đen tuyền).
-        containerColor = colors.cardBackground.compositeOver(colors.background)
-            .copy(alpha = 1f),
-        title = {
-            MaterialText(
-                text = stringResource(R.string.ct_lt_clock_format),
-                color = colors.labelPrimary,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-            ) {
+    // AppDialog dùng chung: OverlayDialog COUI + DialogButtonBar, blur
+    // vật liệu qua LocalPanelMaterialBlur của CouiPage, không nền
+    // cardBackground mờ chồng chữ.
+    com.quicktoolbox.kt.guard.ui.components.AppDialog(
+        title = stringResource(R.string.ct_lt_clock_format),
+        onDismiss = onDismiss,
+        negativeText = stringResource(R.string.ct_common_cancel),
+        onNegative = onDismiss,
+        positiveText = "OK",
+        onPositive = { onSaved(format) },
+        customContent = {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 MaterialText(
                     text = stringResource(R.string.ct_lt_clock_format_guide),
                     color = colors.labelPrimary,
@@ -505,22 +473,6 @@ private fun ClockFormatDialog(
                     minLines = 2,
                 )
             }
-        },
-        confirmButton = {
-            com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = "OK",
-    onClick = { onSaved(format) },
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-        },
-        dismissButton = {
-            com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(R.string.ct_common_cancel),
-    onClick = onDismiss,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
         },
     )
 }

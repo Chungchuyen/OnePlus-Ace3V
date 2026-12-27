@@ -47,7 +47,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Shield
 import com.quicktoolbox.kt.guard.ui.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -100,6 +99,8 @@ import com.quicktoolbox.kt.guard.ui.components.PartitionPickerBottomSheet
 import com.quicktoolbox.kt.guard.ui.components.PostOtaFlashCard
 import com.quicktoolbox.kt.guard.ui.components.PowerMenuBottomSheet
 import com.quicktoolbox.kt.guard.ui.components.AppSwitch
+import com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh
+import com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress
 import com.quicktoolbox.kt.guard.ui.components.UpdateAndExtractTabContent
 import com.quicktoolbox.kt.guard.ui.i18n.AppI18n
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
@@ -256,6 +257,27 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                 modifier = Modifier.fillMaxSize().nestedScroll(headerScrollBehavior.nestedScrollConnection).couiRecord(backdrop),
                 label = "guardTabs"
             ) { tab ->
+                // Kéo xuống làm mới theo Skill COUI: tab Sao lưu quét
+                // lại phân vùng, các tab còn lại đọc lại thông tin máy
+                // đúng hàm nút Làm mới ở header; vuốt ngang chuyển tab
+                // giữ ở guardSwipe trên nội dung trong.
+                AppPullToRefresh(
+                    isRefreshing = if (tab == MainTab.BACKUP) {
+                        state.isScanningPartitions
+                    } else {
+                        state.isRefreshingDevice
+                    },
+                    onRefresh = {
+                        if (tab == MainTab.BACKUP) {
+                            viewModel.rescanBackupPartitions()
+                        } else {
+                            viewModel.refreshDeviceInfo()
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    topAppBarScrollBehavior = headerScrollBehavior,
+                    indicatorTopPadding = headerHeight,
+                ) {
                 if (tab == MainTab.BACKUP) {
                         Box(
                             modifier = guardSwipe
@@ -421,6 +443,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                             }
                         }
                 }
+                }
             }
         }
 
@@ -554,6 +577,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                                     Triple(Icons.Rounded.Refresh, strings.refresh) { viewModel.refreshDeviceInfo() },
                                     Triple(Icons.Rounded.PowerSettingsNew, strings.powerOptions) { showPowerSheet = true }
                                 ).forEach { (icon, description, action) ->
+                                    val isRefreshButton = description == strings.refresh
                                     Surface(
                                         shape = CircleShape,
                                         color = if (colors.isCoui) colors.cardSurface else Color.Transparent,
@@ -563,15 +587,24 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                                         modifier = Modifier
                                             .size(40.dp)
                                             .clip(CircleShape)
-                                            .clickable { action() }
+                                            .clickable(
+                                                enabled = !isRefreshButton ||
+                                                    !state.isRefreshingDevice
+                                            ) { action() }
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = icon,
-                                                contentDescription = description,
-                                                tint = colors.textPrimary,
-                                                modifier = Modifier.size(22.dp)
-                                            )
+                                            if (isRefreshButton &&
+                                                state.isRefreshingDevice
+                                            ) {
+                                                AppRefreshProgress(small = true)
+                                            } else {
+                                                Icon(
+                                                    imageVector = icon,
+                                                    contentDescription = description,
+                                                    tint = colors.textPrimary,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -580,12 +613,8 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                     }
 
                     if (state.isImportingFile || state.isScanningPayload) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.dp),
-                            color = colors.primary,
-                            trackColor = colors.secondarySurface
+                        com.quicktoolbox.kt.guard.ui.components.AppLinearProgress(
+                            modifier = Modifier.fillMaxWidth().height(2.dp),
                         )
                     }
                 }

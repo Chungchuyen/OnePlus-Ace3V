@@ -35,13 +35,11 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import com.quicktoolbox.kt.guard.ui.components.AppChoiceChip
 import com.quicktoolbox.kt.guard.ui.components.AppSwitch
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Smartphone
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import com.quicktoolbox.kt.ActivityLog
 import com.quicktoolbox.kt.ScriptInstaller
 import com.quicktoolbox.kt.guard.ui.components.AquamorphicCard
+import com.quicktoolbox.kt.guard.ui.icons.rounded.Backup
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Bolt
 import com.quicktoolbox.kt.guard.ui.icons.rounded.ContentCopy
 import com.quicktoolbox.kt.guard.ui.icons.rounded.DeleteOutline
@@ -84,6 +83,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.quicktoolbox.kt.guard.ui.components.GuardSheet
 
 /**
  * Phần còn lại của tab Tổng quan chuyển từ WebView (assets/webroot/index.html
@@ -246,10 +246,11 @@ private fun OvVersionBadge(label: String) {
 }
 
 /**
- * Header app chính như index.html: tên app + badge root/phiên bản bên trái,
- * nút Premium (vương miện) / Làm mới / Cài đặt / Nguồn bên phải. Sheet
- * Premium và Nguồn mở ngay tại đây; Cài đặt và Làm mới qua callback của
- * khung ([onOpenSettings], [onRefresh] — khung tăng refreshKey).
+ * Header app chính: tên app + badge root/phiên bản bên trái, nút Premium
+ * (ngôi sao, v1.5.0 đưa từ thanh tab lên đây) / Làm mới / Cài đặt / Nguồn
+ * bên phải. Sheet Nguồn mở ngay tại đây; Premium, Cài đặt và Làm mới qua
+ * callback của khung ([onOpenPremium], [onOpenSettings], [onRefresh] —
+ * khung tăng refreshKey).
  * [versionLabel] khung truyền phiên bản thật (mặc định phiên bản app).
  */
 @Composable
@@ -260,6 +261,7 @@ fun OverviewHeader(
     refreshing: Boolean = false,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenPremium: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = AquamorphicTheme.colors
@@ -286,8 +288,17 @@ fun OverviewHeader(
                 OvVersionBadge(versionLabel)
             }
         }
+        IconButton(onClick = onOpenPremium) {
+            Icon(Icons.Filled.Star, "Premium", tint = colors.textPrimary, modifier = Modifier.size(if (colors.isCoui) 24.dp else 22.dp))
+        }
         IconButton(onClick = onRefresh, enabled = !refreshing) {
-            Icon(Icons.Rounded.Refresh, "Làm mới", tint = colors.textPrimary, modifier = Modifier.size(if (colors.isCoui) 24.dp else 22.dp))
+            // Đang làm mới: CompProgressIndicator COUI (M3 tương
+            // đương) thay icon, hết làm mới hiện lại icon.
+            if (refreshing) {
+                com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(small = true)
+            } else {
+                Icon(Icons.Rounded.Refresh, "Làm mới", tint = colors.textPrimary, modifier = Modifier.size(if (colors.isCoui) 24.dp else 22.dp))
+            }
         }
         IconButton(onClick = onOpenSettings) {
             Icon(Icons.Rounded.Settings, "Cài đặt", tint = colors.textPrimary, modifier = Modifier.size(if (colors.isCoui) 24.dp else 22.dp))
@@ -303,20 +314,11 @@ fun OverviewHeader(
 
 @Composable
 private fun OvSheetShell(onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    val colors = AquamorphicTheme.colors
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(
-            topStart = if (colors.isCoui) 45.dp else colors.sheetRadius,
-            topEnd = if (colors.isCoui) 45.dp else colors.sheetRadius
-        ),
-        // cardBackground COUI là lớp trắng mờ (alpha thấp) chỉ để phủ lên
-        // nền trang trong thẻ; dùng làm nền sheet thì chữ phía sau xuyên
-        // qua chồng lên chữ trong sheet (ảnh Premium v1.4.1). cardSurface
-        // đã composite đặc trên nền trang, ép alpha 1 cho cả nhánh M3.
-        containerColor = colors.cardSurface.copy(alpha = 1f)
-    ) {
+    // Sheet dùng chung GuardSheet: COUI OverlayBottomSheet gốc + blur
+    // vật liệu qua LocalPanelMaterialBlur (shell chính đã có
+    // CouiOverlayHost làm root Scaffold), M3 ModalBottomSheet nền đặc
+    // alpha 1, không nền cardBackground mờ chồng chữ.
+    com.quicktoolbox.kt.guard.ui.components.GuardSheet(onDismiss = onDismiss) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
@@ -465,18 +467,29 @@ private fun OvConfirmSheet(
 // ---------- Sheet Premium (btnGuard) ----------
 
 /**
- * Sheet Premium đúng thứ tự app.js: ColorTweaks → Lời bài hát Fluid Cloud →
- * OnePlus Guard → FCMfix ColorOS → Coogle. Bấm hàng nào đóng sheet rồi mở
- * đúng module qua [NativeActions] (cùng intent/hiệu ứng như Bridge.open*).
+ * Sheet Premium: Sao lưu và khôi phục (gộp hai tab cũ Ứng dụng/Module,
+ * v1.5.0) → ColorTweaks → Lời bài hát Fluid Cloud → OnePlus Guard →
+ * FCMfix ColorOS → Coogle. Bấm hàng module đóng sheet rồi mở đúng module
+ * qua [NativeActions]; hàng Sao lưu và khôi phục đóng sheet rồi khung mở
+ * màn sao lưu qua [onOpenBackup]. Tải xuống & Cập nhật đã ra tab chính
+ * riêng, không còn trong ColorTweaks/Premium.
  */
 @Composable
-fun PremiumSheet(actions: NativeActions, onDismiss: () -> Unit) {
+fun PremiumSheet(
+    actions: NativeActions,
+    onOpenBackup: () -> Unit = {},
+    onDismiss: () -> Unit
+) {
     OvSheetShell(onDismiss) {
         OvSheetTitle("Premium")
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OvSheetRow(
+                Icons.Rounded.Backup, "Sao lưu và khôi phục",
+                "Sao lưu/khôi phục ứng dụng và module root"
+            ) { onDismiss(); onOpenBackup() }
+            OvSheetRow(
                 Icons.Rounded.Tune, "ColorTweaks",
-                "Tùy biến ColorOS, InxLocker, tải xuống & cập nhật app"
+                "Tùy biến ColorOS, InxLocker, LuckyTool, bảo trì và chặn quảng cáo"
             ) { onDismiss(); actions.openColorTweaks() }
             OvSheetRow(
                 Icons.Rounded.MusicNote, "Lời bài hát Fluid Cloud",
@@ -639,10 +652,16 @@ fun RootWarningCard(
                     .padding(horizontal = 22.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    if (retrying) "Đang thử lại…" else "Thử lại",
-                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onPrimary
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (retrying) {
+                        com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(small = true)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        if (retrying) "Đang thử lại…" else "Thử lại",
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onPrimary
+                    )
+                }
             }
         }
     }
@@ -1522,6 +1541,14 @@ fun OverviewSection(
 
     LaunchedEffect(refreshKey, reloadTick) {
         loadAll(fromRetry = reloadTick > 0 && retrying)
+    }
+    // Thử lại root: callback exec không về (lệnh treo) thì tự tắt
+    // trạng thái đang thử sau 15 giây, không kẹt nút.
+    LaunchedEffect(retrying) {
+        if (retrying) {
+            kotlinx.coroutines.delay(15_000L)
+            retrying = false
+        }
     }
 
     fun toggleKeepon(on: Boolean) {

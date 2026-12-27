@@ -99,7 +99,9 @@ private fun tabBarBlurColors(darkTheme: Boolean): BlurColors = BlurColors(
 fun Modifier.mainTabBarGlass(
     backdrop: LayerBackdrop?,
     shape: Shape,
-    blurRadius: Float = 20f
+    blurRadius: Float = 20f,
+    borderWidth: androidx.compose.ui.unit.Dp = 0.5.dp,
+    fallbackColor: Color? = null
 ): Modifier {
     val colors = AquamorphicTheme.colors
     // AquamorphicColors không có cờ isDark và textPrimary tối không phải
@@ -115,10 +117,10 @@ fun Modifier.mainTabBarGlass(
                 colors = tabBarBlurColors(darkTheme)
             )
             .background(colors.navSurface.copy(alpha = 0.55f), shape)
-            .border(0.5.dp, colors.cardBorder, shape)
+            .border(borderWidth, colors.cardBorder, shape)
     } else {
         Modifier
-            .background(colors.navSurface, shape)
-            .border(0.5.dp, colors.cardBorder, shape)
+            .background(fallbackColor ?: colors.navSurface, shape)
+            .border(borderWidth, colors.cardBorder, shape)
     }
 }

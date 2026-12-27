@@ -50,12 +50,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -889,16 +887,29 @@ fun BackupScannerCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    com.quicktoolbox.kt.guard.ui.components.AppButton(
-                        label = strings.rescan,
-                        onClick = onRescan,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(36.dp),
-                        kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
-                        enabled = deviceInfo.isRooted && !isScanningPartitions && !isBusy,
-                        icon = Icons.Rounded.Refresh,
-                    )
+                    Box(
+                        Modifier.weight(1f).height(36.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        com.quicktoolbox.kt.guard.ui.components.AppButton(
+                            label = if (isScanningPartitions) {
+                                strings.scanningPartitions
+                            } else {
+                                strings.rescan
+                            },
+                            onClick = onRescan,
+                            modifier = Modifier.fillMaxWidth().height(36.dp),
+                            kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                            enabled = deviceInfo.isRooted && !isScanningPartitions && !isBusy,
+                            icon = if (isScanningPartitions) null else Icons.Rounded.Refresh,
+                        )
+                        if (isScanningPartitions) {
+                            AppRefreshProgress(
+                                small = true,
+                                modifier = Modifier.padding(start = 12.dp),
+                            )
+                        }
+                    }
 
                     com.quicktoolbox.kt.guard.ui.components.AppButton(
                         label = if (allSelected) strings.deselectAll else strings.selectAll,
@@ -912,13 +923,8 @@ fun BackupScannerCard(
                 }
 
                 if (isScanningSha) {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.5.dp)
-                            .clip(RoundedCornerShape(50)),
-                        color = colors.primary,
-                        trackColor = colors.secondarySurface
+                    AppLinearProgress(
+                        modifier = Modifier.fillMaxWidth().height(2.5.dp),
                     )
                 }
             }
@@ -937,11 +943,7 @@ fun BackupScannerCard(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = colors.primary
-                        )
+                        AppRefreshProgress(small = true)
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = strings.scanningPartitions,

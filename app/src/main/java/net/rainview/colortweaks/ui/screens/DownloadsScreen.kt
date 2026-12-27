@@ -56,11 +56,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.Switch as CouiSwitch
 import androidx.compose.material3.Text as MaterialText
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -77,11 +74,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -132,15 +129,28 @@ import java.util.Locale
 private enum class DownloadTab { DOWNLOADS, UPDATES, DONE }
 private enum class AddDialog { NONE, LINK, STREAM, GITHUB, VIDEO_INSTALL, VIDEO_QUALITY }
 
+/**
+ * Màn Tải xuống & Cập nhật. Nay là tab chính "Tải xuống" của app chính
+ * ([embedded] = true, không nút quay lại, chừa header/thanh tab chính qua
+ * [topPadding]/[bottomPadding]); lối vào cũ trong ColorTweaks đã bỏ và
+ * trỏ về tab này. [active] cho biết pane tab có đang hiện không (pane ẩn
+ * giữ composition nhưng không nhận Back). [refreshKey] tăng khi bấm Làm
+ * mới ở header app chính.
+ */
 @Composable
 fun DownloadsScreen(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     sharedText: String = "",
     sharedNonce: Int = 0,
     initialTab: String = "",
     initialSettings: Boolean = false,
     initialNonce: Int = 0,
+    embedded: Boolean = false,
+    topPadding: Dp = 0.dp,
+    bottomPadding: Dp = 0.dp,
+    active: Boolean = true,
+    refreshKey: Int = 0,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -425,10 +435,34 @@ fun DownloadsScreen(
             }
             if (stale) {
                 checking = true
+                try {
+                    GitHubUpdates.checkAll(context)
+                } finally {
+                    checking = false
+                }
+            }
+        }
+    }
+
+    // Làm mới (nút header app chính/kéo xuống): đọc lại cài đặt +
+    // Video Engine, kiểm tra cập nhật GitHub nếu người dùng bật kiểm
+    // tra khi mở mục. Cờ checking/refreshing tắt chắc chắn ở finally.
+    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
+    suspend fun doRefresh() {
+        settings = DownloadSettings.load(context)
+        VideoEngineClient.refresh(context, requestStatus = true)
+        if (settings.checkOnOpen && DownloadStore.trackedApps.value.isNotEmpty()) {
+            checking = true
+            try {
                 GitHubUpdates.checkAll(context)
+            } finally {
                 checking = false
             }
         }
+    }
+    LaunchedEffect(refreshKey) {
+        if (refreshKey <= 0) return@LaunchedEffect
+        refreshState.run { doRefresh() }
     }
 
     val initiallyCompleted = remember {
@@ -451,7 +485,7 @@ fun DownloadsScreen(
         }
     }
 
-    BackHandler(enabled = showSettings) { showSettings = false }
+    BackHandler(enabled = active && showSettings) { showSettings = false }
 
     Box(modifier.fillMaxSize()) {
         if (showSettings) {
@@ -462,6 +496,9 @@ fun DownloadsScreen(
                     DownloadSettings.save(context, updated)
                 },
                 onBack = { showSettings = false },
+                embedded = embedded,
+                topPadding = topPadding,
+                bottomPadding = bottomPadding,
                 snackbarHostState = snackbarHostState,
                 onShowMessage = ::showMessage,
                 socialSessionVersion = socialSessionVersion,
@@ -480,7 +517,249 @@ fun DownloadsScreen(
                         tab = tabs[(tabs.indexOf(tab) + dir).coerceIn(0, tabs.lastIndex)]
                     },
                 onBack = onBack,
+                embedded = embedded,
+                embeddedTopInset = topPadding,
+                embeddedBottomInset = bottomPadding,
                 snackbarHostState = snackbarHostState,
+                isRefreshing = refreshState.isRefreshing || checking,
+                onRefresh = { scope.launch { refreshState.run { doRefresh() } } },
+                overlays = {
+        when (addDialog) {
+            AddDialog.NONE -> Unit
+            AddDialog.LINK -> InputDialog(
+                title = stringResource(R.string.ct_dl_add_link),
+                label = stringResource(R.string.ct_dl_link_label),
+                value = input,
+                onValueChange = { input = it },
+                confirmText = stringResource(R.string.ct_dl_continue),
+                busy = busy,
+                extra = {
+                    Text(
+                        text = stringResource(R.string.ct_dl_link_dialog_summary),
+                        color = COUITheme.colorScheme.labelSecondary,
+                        fontSize = 12.sp,
+                    )
+                },
+                onDismiss = { if (!busy) addDialog = AddDialog.NONE },
+                onConfirm = { handleUnifiedLink(input) },
+            )
+            AddDialog.STREAM -> InputDialog(
+                title = stringResource(R.string.ct_dl_add_stream),
+                label = stringResource(R.string.ct_dl_stream_label),
+                value = input,
+                onValueChange = { input = it },
+                confirmText = stringResource(R.string.ct_dl_continue),
+                busy = busy,
+                extra = {
+                    Text(
+                        text = stringResource(R.string.ct_dl_stream_dialog_summary),
+                        color = COUITheme.colorScheme.labelSecondary,
+                        fontSize = 12.sp,
+                    )
+                },
+                onDismiss = { if (!busy) addDialog = AddDialog.NONE },
+                onConfirm = {
+                    val url = DownloadEngine.extractUrl(input)
+                    if (url == null || !VideoEngineClient.isStreamUrl(url)) {
+                        showMessage(context.getString(R.string.ct_dl_invalid_stream))
+                    } else {
+                        handleVideoLink(url)
+                    }
+                },
+            )
+            AddDialog.VIDEO_INSTALL -> VideoEngineInstallDialog(
+                state = videoEngineState,
+                busy = busy,
+                installOpened = companionInstallOpened,
+                onDismiss = {
+                    if (!busy) {
+                        addDialog = AddDialog.NONE
+                        pendingVideoUrl = ""
+                        companionInstallOpened = false
+                    }
+                },
+                onInstall = ::installCompanion,
+                onCheckAgain = {
+                    val engine = VideoEngineClient.refresh(
+                        context,
+                        requestStatus = true,
+                    )
+                    if (engine.installed && engine.signatureMatches) {
+                        companionInstallOpened = false
+                        if (pendingVideoUrl.isNotBlank()) {
+                            openVideoQuality(pendingVideoUrl)
+                        } else {
+                            addDialog = AddDialog.NONE
+                        }
+                    } else {
+                        showMessage(
+                            errorText(
+                                context,
+                                engine.lastError.ifBlank {
+                                    "video_engine_not_installed"
+                                },
+                            ),
+                        )
+                    }
+                },
+            )
+            AddDialog.VIDEO_QUALITY -> VideoQualityDialog(
+                selected = selectedVideoQuality,
+                onSelect = { selectedVideoQuality = it },
+                onDismiss = {
+                    addDialog = AddDialog.NONE
+                    pendingVideoUrl = ""
+                },
+                onConfirm = {
+                    val url = pendingVideoUrl
+                    if (url.isNotBlank()) {
+                        requestNotificationPermissionIfNeeded()
+                        VideoEngineClient.enqueue(
+                            context = context,
+                            url = url,
+                            quality = selectedVideoQuality,
+                        )
+                        tab = DownloadTab.DOWNLOADS
+                    }
+                    addDialog = AddDialog.NONE
+                    pendingVideoUrl = ""
+                    input = ""
+                },
+            )
+            AddDialog.GITHUB -> InputDialog(
+                title = stringResource(R.string.ct_dl_add_github),
+                label = stringResource(R.string.ct_dl_github_label),
+                value = input,
+                onValueChange = { input = it },
+                confirmText = stringResource(R.string.ct_dl_add_and_check),
+                busy = busy,
+                extra = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.ct_dl_include_prerelease),
+                                color = COUITheme.colorScheme.labelPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.ct_dl_include_prerelease_summary,
+                                ),
+                                color = COUITheme.colorScheme.labelSecondary,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        CouiSwitch(
+                            checked = includePrerelease,
+                            onCheckedChange = { includePrerelease = it },
+                        )
+                    }
+                },
+                onDismiss = { if (!busy) addDialog = AddDialog.NONE },
+                onConfirm = {
+                    if (GitHubUpdates.parseRepo(input) == null) {
+                        showMessage(context.getString(R.string.ct_dl_invalid_github))
+                    } else {
+                        busy = true
+                        scope.launch {
+                            val result = GitHubUpdates.addAndCheck(
+                                context,
+                                input,
+                                includePrerelease,
+                            )
+                            busy = false
+                            result.onSuccess {
+                                addDialog = AddDialog.NONE
+                                input = ""
+                                tab = DownloadTab.UPDATES
+                                showMessage(
+                                    context.getString(R.string.ct_dl_github_added, it.name),
+                                )
+                            }.onFailure {
+                                showMessage(errorText(context, it.message))
+                            }
+                        }
+                    }
+                },
+            )
+        }
+
+        linkTarget?.let { (tracked, asset) ->
+            LinkAppDialog(
+                tracked = tracked,
+                asset = asset,
+                onDismiss = { linkTarget = null },
+                onSelect = { app ->
+                    DownloadStore.updateTracked(tracked.id) {
+                        it.setLinkFor(asset, app.packageName)
+                    }
+                    linkTarget = null
+                },
+                onUnlink = {
+                    DownloadStore.updateTracked(tracked.id) {
+                        it.setLinkFor(asset, "")
+                    }
+                    linkTarget = null
+                },
+            )
+        }
+
+        removeTarget?.let { tracked ->
+            ConfirmDialog(
+                title = stringResource(R.string.ct_dl_remove_tracking_title),
+                message = stringResource(
+                    R.string.ct_dl_remove_tracking_summary,
+                    tracked.name,
+                ),
+                confirmText = stringResource(R.string.ct_dl_remove),
+                destructive = true,
+                onDismiss = { removeTarget = null },
+                onConfirm = {
+                    DownloadStore.removeTracked(tracked.id)
+                    removeTarget = null
+                },
+            )
+        }
+        deleteTaskTarget?.let { task ->
+            ConfirmDialog(
+                title = stringResource(
+                    if (task.status == DownloadStatus.COMPLETED) {
+                        R.string.ct_dl_delete_file_title
+                    } else {
+                        R.string.ct_dl_cancel_download_title
+                    },
+                ),
+                message = stringResource(
+                    R.string.ct_dl_delete_file_summary,
+                    task.fileName.ifBlank { task.url },
+                ),
+                confirmText = stringResource(
+                    if (task.status == DownloadStatus.COMPLETED) {
+                        R.string.ct_dl_delete
+                    } else {
+                        R.string.ct_dl_cancel_download_action
+                    },
+                ),
+                // Trái "Giữ lại" đóng hộp thoại, phải mới huỷ/xoá thật:
+                // trước đây cả hai cùng ghi "Huỷ" không phân biệt được.
+                dismissText = stringResource(R.string.ct_dl_keep),
+                destructive = true,
+                onDismiss = { deleteTaskTarget = null },
+                onConfirm = {
+                    if (task.status == DownloadStatus.COMPLETED) {
+                        DownloadEngine.delete(context, task.id)
+                    } else {
+                        DownloadEngine.cancel(context, task.id)
+                    }
+                    deleteTaskTarget = null
+                },
+            )
+        }
+                },
                 actions = {
                     IconButton(onClick = {
                         input = clipboardUrl(context).orEmpty()
@@ -583,6 +862,7 @@ fun DownloadsScreen(
                                 ),
                                 primary = true,
                                 enabled = !checking,
+                                loading = checking,
                                 // Nút chính hết chiều ngang dùng bậc thường
                                 // COUI (không Small) cho chiều cao cân với
                                 // chiều rộng; lề ngang 16dp như thẻ COUI.
@@ -594,8 +874,11 @@ fun DownloadsScreen(
                                 onClick = {
                                     checking = true
                                     scope.launch {
-                                        val result = GitHubUpdates.checkAll(context)
-                                        checking = false
+                                        val result = try {
+                                            GitHubUpdates.checkAll(context)
+                                        } finally {
+                                            checking = false
+                                        }
                                         result.onSuccess {
                                             showMessage(
                                                 context.getString(
@@ -816,209 +1099,10 @@ fun DownloadsScreen(
             }
         }
 
-        when (addDialog) {
-            AddDialog.NONE -> Unit
-            AddDialog.LINK -> InputDialog(
-                title = stringResource(R.string.ct_dl_add_link),
-                label = stringResource(R.string.ct_dl_link_label),
-                value = input,
-                onValueChange = { input = it },
-                confirmText = stringResource(R.string.ct_dl_continue),
-                busy = busy,
-                extra = {
-                    Text(
-                        text = stringResource(R.string.ct_dl_link_dialog_summary),
-                        color = COUITheme.colorScheme.labelSecondary,
-                        fontSize = 12.sp,
-                    )
-                },
-                onDismiss = { if (!busy) addDialog = AddDialog.NONE },
-                onConfirm = { handleUnifiedLink(input) },
-            )
-            AddDialog.STREAM -> InputDialog(
-                title = stringResource(R.string.ct_dl_add_stream),
-                label = stringResource(R.string.ct_dl_stream_label),
-                value = input,
-                onValueChange = { input = it },
-                confirmText = stringResource(R.string.ct_dl_continue),
-                busy = busy,
-                extra = {
-                    Text(
-                        text = stringResource(R.string.ct_dl_stream_dialog_summary),
-                        color = COUITheme.colorScheme.labelSecondary,
-                        fontSize = 12.sp,
-                    )
-                },
-                onDismiss = { if (!busy) addDialog = AddDialog.NONE },
-                onConfirm = {
-                    val url = DownloadEngine.extractUrl(input)
-                    if (url == null || !VideoEngineClient.isStreamUrl(url)) {
-                        showMessage(context.getString(R.string.ct_dl_invalid_stream))
-                    } else {
-                        handleVideoLink(url)
-                    }
-                },
-            )
-            AddDialog.VIDEO_INSTALL -> VideoEngineInstallDialog(
-                state = videoEngineState,
-                busy = busy,
-                installOpened = companionInstallOpened,
-                onDismiss = {
-                    if (!busy) {
-                        addDialog = AddDialog.NONE
-                        pendingVideoUrl = ""
-                        companionInstallOpened = false
-                    }
-                },
-                onInstall = ::installCompanion,
-                onCheckAgain = {
-                    val engine = VideoEngineClient.refresh(
-                        context,
-                        requestStatus = true,
-                    )
-                    if (engine.installed && engine.signatureMatches) {
-                        companionInstallOpened = false
-                        if (pendingVideoUrl.isNotBlank()) {
-                            openVideoQuality(pendingVideoUrl)
-                        } else {
-                            addDialog = AddDialog.NONE
-                        }
-                    } else {
-                        showMessage(
-                            errorText(
-                                context,
-                                engine.lastError.ifBlank {
-                                    "video_engine_not_installed"
-                                },
-                            ),
-                        )
-                    }
-                },
-            )
-            AddDialog.VIDEO_QUALITY -> VideoQualityDialog(
-                selected = selectedVideoQuality,
-                onSelect = { selectedVideoQuality = it },
-                onDismiss = {
-                    addDialog = AddDialog.NONE
-                    pendingVideoUrl = ""
-                },
-                onConfirm = {
-                    val url = pendingVideoUrl
-                    if (url.isNotBlank()) {
-                        requestNotificationPermissionIfNeeded()
-                        VideoEngineClient.enqueue(
-                            context = context,
-                            url = url,
-                            quality = selectedVideoQuality,
-                        )
-                        tab = DownloadTab.DOWNLOADS
-                    }
-                    addDialog = AddDialog.NONE
-                    pendingVideoUrl = ""
-                    input = ""
-                },
-            )
-            AddDialog.GITHUB -> InputDialog(
-                title = stringResource(R.string.ct_dl_add_github),
-                label = stringResource(R.string.ct_dl_github_label),
-                value = input,
-                onValueChange = { input = it },
-                confirmText = stringResource(R.string.ct_dl_add_and_check),
-                busy = busy,
-                extra = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.ct_dl_include_prerelease),
-                                color = COUITheme.colorScheme.labelPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.ct_dl_include_prerelease_summary,
-                                ),
-                                color = COUITheme.colorScheme.labelSecondary,
-                                fontSize = 12.sp,
-                            )
-                        }
-                        CouiSwitch(
-                            checked = includePrerelease,
-                            onCheckedChange = { includePrerelease = it },
-                        )
-                    }
-                },
-                onDismiss = { if (!busy) addDialog = AddDialog.NONE },
-                onConfirm = {
-                    if (GitHubUpdates.parseRepo(input) == null) {
-                        showMessage(context.getString(R.string.ct_dl_invalid_github))
-                    } else {
-                        busy = true
-                        scope.launch {
-                            val result = GitHubUpdates.addAndCheck(
-                                context,
-                                input,
-                                includePrerelease,
-                            )
-                            busy = false
-                            result.onSuccess {
-                                addDialog = AddDialog.NONE
-                                input = ""
-                                tab = DownloadTab.UPDATES
-                                showMessage(
-                                    context.getString(R.string.ct_dl_github_added, it.name),
-                                )
-                            }.onFailure {
-                                showMessage(errorText(context, it.message))
-                            }
-                        }
-                    }
-                },
-            )
-        }
-
-        linkTarget?.let { (tracked, asset) ->
-            LinkAppDialog(
-                tracked = tracked,
-                asset = asset,
-                onDismiss = { linkTarget = null },
-                onSelect = { app ->
-                    DownloadStore.updateTracked(tracked.id) {
-                        it.setLinkFor(asset, app.packageName)
-                    }
-                    linkTarget = null
-                },
-                onUnlink = {
-                    DownloadStore.updateTracked(tracked.id) {
-                        it.setLinkFor(asset, "")
-                    }
-                    linkTarget = null
-                },
-            )
-        }
-
-        removeTarget?.let { tracked ->
-            ConfirmDialog(
-                title = stringResource(R.string.ct_dl_remove_tracking_title),
-                message = stringResource(
-                    R.string.ct_dl_remove_tracking_summary,
-                    tracked.name,
-                ),
-                confirmText = stringResource(R.string.ct_dl_remove),
-                onDismiss = { removeTarget = null },
-                onConfirm = {
-                    DownloadStore.removeTracked(tracked.id)
-                    removeTarget = null
-                },
-            )
-        }
-
         loginPlatform?.let { platform ->
             SocialLoginPage(
                 platform = platform,
+                active = active,
                 onClose = {
                     loginPlatform = null
                     loginTaskId = null
@@ -1038,40 +1122,6 @@ fun DownloadsScreen(
                         DownloadEngine.resume(context, taskId)
                     }
                     loginTaskId = null
-                },
-            )
-        }
-        deleteTaskTarget?.let { task ->
-            ConfirmDialog(
-                title = stringResource(
-                    if (task.status == DownloadStatus.COMPLETED) {
-                        R.string.ct_dl_delete_file_title
-                    } else {
-                        R.string.ct_dl_cancel_download_title
-                    },
-                ),
-                message = stringResource(
-                    R.string.ct_dl_delete_file_summary,
-                    task.fileName.ifBlank { task.url },
-                ),
-                confirmText = stringResource(
-                    if (task.status == DownloadStatus.COMPLETED) {
-                        R.string.ct_dl_delete
-                    } else {
-                        R.string.ct_dl_cancel_download_action
-                    },
-                ),
-                // Trái "Giữ lại" đóng hộp thoại, phải mới huỷ/xoá thật:
-                // trước đây cả hai cùng ghi "Huỷ" không phân biệt được.
-                dismissText = stringResource(R.string.ct_dl_keep),
-                onDismiss = { deleteTaskTarget = null },
-                onConfirm = {
-                    if (task.status == DownloadStatus.COMPLETED) {
-                        DownloadEngine.delete(context, task.id)
-                    } else {
-                        DownloadEngine.cancel(context, task.id)
-                    }
-                    deleteTaskTarget = null
                 },
             )
         }
@@ -1340,6 +1390,7 @@ private fun DownloadTaskCard(
 @Composable
 private fun SocialLoginPage(
     platform: SocialPlatform,
+    active: Boolean = true,
     onClose: () -> Unit,
     onSuccess: () -> Unit,
 ) {
@@ -1348,7 +1399,7 @@ private fun SocialLoginPage(
     var loading by remember(platform) { mutableStateOf(true) }
     var loadError by remember(platform) { mutableStateOf<String?>(null) }
     var webView by remember(platform) { mutableStateOf<WebView?>(null) }
-    BackHandler {
+    BackHandler(enabled = active) {
         val view = webView
         if (view != null && view.canGoBack()) view.goBack() else onClose()
     }
@@ -1534,20 +1585,10 @@ private fun SocialLoginPage(
                 },
             )
             if (loading && loadError == null) {
-                Column(
+                com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(
                     modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(
-                            R.string.ct_dl_account_login_loading,
-                        ),
-                        color = COUITheme.colorScheme.labelSecondary,
-                        fontSize = 13.sp,
-                    )
-                }
+                    text = stringResource(R.string.ct_dl_account_login_loading),
+                )
             }
             loadError?.let { detail ->
                 Column(
@@ -1931,6 +1972,9 @@ private fun DownloadSettingsPage(
     settings: DownloadSettingsData,
     onSettingsChange: (DownloadSettingsData) -> Unit,
     onBack: () -> Unit,
+    embedded: Boolean = false,
+    topPadding: Dp = 0.dp,
+    bottomPadding: Dp = 0.dp,
     snackbarHostState: SnackbarHostState,
     onShowMessage: (String) -> Unit,
     socialSessionVersion: Int = 0,
@@ -1957,8 +2001,11 @@ private fun DownloadSettingsPage(
         if (uri == null || installingCompanion) return@rememberLauncherForActivityResult
         installingCompanion = true
         scope.launch {
-            val result = VideoEngineClient.installFromUri(context, uri)
-            installingCompanion = false
+            val result = try {
+                VideoEngineClient.installFromUri(context, uri)
+            } finally {
+                installingCompanion = false
+            }
             result.onSuccess {
                 onShowMessage(
                     context.getString(R.string.ct_dl_companion_update_started),
@@ -1998,11 +2045,27 @@ private fun DownloadSettingsPage(
         val power = context.getSystemService(PowerManager::class.java)
         power?.isIgnoringBatteryOptimizations(context.packageName) == true
     }
+    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
 
     CouiPage(
         title = stringResource(R.string.ct_dl_settings_title),
         onBack = onBack,
+        embedded = embedded,
+        embeddedTopInset = topPadding,
+        embeddedBottomInset = bottomPadding,
         snackbarHostState = snackbarHostState,
+        isRefreshing = refreshState.isRefreshing || videoEngineState.checking,
+        onRefresh = {
+            scope.launch {
+                refreshState.run {
+                    onSettingsChange(DownloadSettings.load(context))
+                    socialLoggedIn = SocialPlatform.entries.associateWith {
+                        SocialSession.isLoggedIn(context, it)
+                    }
+                    VideoEngineClient.refresh(context, requestStatus = true)
+                }
+            }
+        },
     ) {
         item(key = "download_settings_title") {
             SmallTitle(text = stringResource(R.string.ct_dl_settings_downloads))
@@ -2196,6 +2259,7 @@ private fun DownloadSettingsPage(
                         primary = false,
                         enabled = videoEngineState.installed &&
                             !videoEngineState.checking,
+                        loading = videoEngineState.checking,
                         onClick = { VideoEngineClient.testConnection(context) },
                     )
                     ActionButton(
@@ -2204,6 +2268,7 @@ private fun DownloadSettingsPage(
                         ),
                         primary = true,
                         enabled = !installingCompanion,
+                        loading = installingCompanion,
                         onClick = {
                             companionFilePicker.launch(
                                 arrayOf(
@@ -2224,6 +2289,7 @@ private fun DownloadSettingsPage(
                         primary = false,
                         enabled = videoEngineState.installed &&
                             !videoEngineState.updating,
+                        loading = videoEngineState.updating,
                         onClick = {
                             VideoEngineClient.updateYtDlp(
                                 context,
@@ -2406,27 +2472,26 @@ private fun VideoEngineInstallDialog(
     onCheckAgain: () -> Unit,
 ) {
     val colors = COUITheme.colorScheme
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        // Ép nền hộp thoại đục hẳn (surface có thể là lớp mờ ở một số
-        // kiểu/chủ đề): trộn lên nền trang rồi đặt alpha 1.
-        containerColor = colors.surface.compositeOver(colors.background)
-            .copy(alpha = 1f),
-        title = {
-            MaterialText(
-                text = stringResource(R.string.ct_dl_install_video_engine_title),
-                color = colors.labelPrimary,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
-        text = {
+    // AppDialog dùng chung: OverlayDialog COUI + DialogButtonBar, blur
+    // vật liệu qua LocalPanelMaterialBlur của trang/host.
+    com.quicktoolbox.kt.guard.ui.components.AppDialog(
+        title = stringResource(R.string.ct_dl_install_video_engine_title),
+        summary = stringResource(R.string.ct_dl_install_video_engine_summary),
+        onDismiss = onDismiss,
+        negativeText = stringResource(R.string.ct_dl_later),
+        onNegative = onDismiss,
+        negativeEnabled = !busy,
+        positiveText = stringResource(
+            if (installOpened) {
+                R.string.ct_dl_check_companion_again
+            } else {
+                R.string.ct_dl_install_companion_from_file
+            }
+        ),
+        onPositive = if (installOpened) onCheckAgain else onInstall,
+        positiveEnabled = !busy,
+        customContent = {
             Column {
-                Text(
-                    text = stringResource(R.string.ct_dl_install_video_engine_summary),
-                    color = colors.labelSecondary,
-                    fontSize = 13.sp,
-                )
-                Spacer(Modifier.height(10.dp))
                 Text(
                     text = stringResource(R.string.ct_dl_install_companion_once),
                     color = colors.labelSecondary,
@@ -2452,34 +2517,6 @@ private fun VideoEngineInstallDialog(
                 }
             }
         },
-        confirmButton = {
-            if (installOpened) {
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(R.string.ct_dl_check_companion_again),
-    onClick = onCheckAgain,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-    enabled = !busy,
-)
-            } else {
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-                    label = stringResource(R.string.ct_dl_install_companion_from_file),
-                    onClick = onInstall,
-                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-                    small = true,
-                    enabled = !busy,
-                )
-            }
-        },
-        dismissButton = {
-            com.quicktoolbox.kt.guard.ui.components.AppButton(
-                label = stringResource(R.string.ct_dl_later),
-                onClick = onDismiss,
-                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-                small = true,
-                enabled = !busy,
-            )
-        },
     )
 }
 
@@ -2490,7 +2527,6 @@ private fun VideoQualityDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val colors = COUITheme.colorScheme
     val options = listOf(
         VideoQuality.BEST to
             (R.string.ct_dl_quality_best to R.string.ct_dl_quality_best_summary),
@@ -2503,76 +2539,25 @@ private fun VideoQualityDialog(
         VideoQuality.AUDIO to
             (R.string.ct_dl_quality_audio to R.string.ct_dl_quality_audio_summary),
     )
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        // Ép nền hộp thoại đục hẳn (surface có thể là lớp mờ ở một số
-        // kiểu/chủ đề): trộn lên nền trang rồi đặt alpha 1.
-        containerColor = colors.surface.compositeOver(colors.background)
-            .copy(alpha = 1f),
-        title = {
-            MaterialText(
-                text = stringResource(R.string.ct_dl_choose_quality),
-                color = colors.labelPrimary,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
-        text = {
+    com.quicktoolbox.kt.guard.ui.components.AppDialog(
+        title = stringResource(R.string.ct_dl_choose_quality),
+        summary = stringResource(R.string.ct_dl_choose_quality_summary),
+        onDismiss = onDismiss,
+        negativeText = stringResource(R.string.ct_common_cancel),
+        onNegative = onDismiss,
+        positiveText = stringResource(R.string.ct_dl_start_video_download),
+        onPositive = onConfirm,
+        customContent = {
             Column {
-                Text(
-                    text = stringResource(R.string.ct_dl_choose_quality_summary),
-                    color = colors.labelSecondary,
-                    fontSize = 12.sp,
-                )
-                Spacer(Modifier.height(10.dp))
                 options.forEach { (quality, labels) ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelect(quality) }
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(labels.first),
-                                color = colors.labelPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = stringResource(labels.second),
-                                color = colors.labelSecondary,
-                                fontSize = 12.sp,
-                            )
-                        }
-                        if (quality == selected) {
-                            Box(
-                                Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF2ECC71)),
-                            )
-                        }
-                    }
+                    io.github.suqi8.coui.kmp.preference.MarkPreference(
+                        title = stringResource(labels.first),
+                        summary = stringResource(labels.second),
+                        checked = quality == selected,
+                        onClick = { onSelect(quality) },
+                    )
                 }
             }
-        },
-        confirmButton = {
-            com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(R.string.ct_dl_start_video_download),
-    onClick = onConfirm,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-        },
-        dismissButton = {
-            com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(R.string.ct_common_cancel),
-    onClick = onDismiss,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
         },
     )
 }
@@ -2589,21 +2574,16 @@ private fun InputDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val colors = COUITheme.colorScheme
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        // Ép nền hộp thoại đục hẳn (surface có thể là lớp mờ ở một số
-        // kiểu/chủ đề): trộn lên nền trang rồi đặt alpha 1.
-        containerColor = colors.surface.compositeOver(colors.background)
-            .copy(alpha = 1f),
-        title = {
-            MaterialText(
-                text = title,
-                color = colors.labelPrimary,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
-        text = {
+    com.quicktoolbox.kt.guard.ui.components.AppDialog(
+        title = title,
+        onDismiss = onDismiss,
+        negativeText = stringResource(R.string.ct_common_cancel),
+        onNegative = onDismiss,
+        negativeEnabled = !busy,
+        positiveText = confirmText,
+        onPositive = onConfirm,
+        positiveEnabled = !busy,
+        customContent = {
             Column {
                 com.quicktoolbox.kt.guard.ui.components.AppTextField(
                     value = value,
@@ -2617,24 +2597,6 @@ private fun InputDialog(
                     extra()
                 }
             }
-        },
-        confirmButton = {
-            com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = confirmText,
-    onClick = onConfirm,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-    enabled = !busy,
-)
-        },
-        dismissButton = {
-            com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(R.string.ct_common_cancel),
-    onClick = onDismiss,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-    enabled = !busy,
-)
         },
     )
 }
@@ -2657,38 +2619,49 @@ private fun LinkAppDialog(
         loading = false
     }
     val currentPackage = tracked.linkFor(asset)?.packageName.orEmpty()
-    val filtered = remember(apps, query, currentPackage) {
-        val key = query.trim().lowercase(Locale.ROOT)
+    // Danh sách chọn app dùng chung: app đang liên kết lên đầu, phần còn
+    // lại xếp theo tên, AlphabetIndexBar nhảy theo chữ cái đầu; tìm kiếm
+    // AppSearchField theo Skill COUI (Huỷ khi ấn thanh tìm kiếm).
+    val entries = remember(apps, query, currentPackage) {
+        val key = com.quicktoolbox.kt.guard.ui.components.foldAppName(query.trim())
         val matched = if (key.isBlank()) apps else apps.filter {
-            it.label.lowercase(Locale.ROOT).contains(key) ||
+            com.quicktoolbox.kt.guard.ui.components.foldAppName(it.label).contains(key) ||
                 it.packageName.lowercase(Locale.ROOT).contains(key)
         }
-        // App đang được chọn hiện lên đầu tiên (quy tắc chung toàn app).
-        matched.sortedByDescending { it.packageName == currentPackage }
+        com.quicktoolbox.kt.guard.ui.components.sortAppListEntries(
+            matched.map { app ->
+                com.quicktoolbox.kt.guard.ui.components.AppListEntry(
+                    key = app.packageName,
+                    pkg = app.packageName,
+                    label = app.label,
+                    subtitle = listOf(app.packageName, app.versionName)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · "),
+                    selected = app.packageName == currentPackage,
+                )
+            }
+        )
     }
     val colors = COUITheme.colorScheme
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        // Ép nền hộp thoại đục hẳn (surface có thể là lớp mờ ở một số
-        // kiểu/chủ đề): trộn lên nền trang rồi đặt alpha 1.
-        containerColor = colors.surface.compositeOver(colors.background)
-            .copy(alpha = 1f),
-        title = {
-            MaterialText(
-                text = stringResource(R.string.ct_dl_link_app_title, asset.name),
-                color = colors.labelPrimary,
-                fontWeight = FontWeight.SemiBold,
-            )
+    com.quicktoolbox.kt.guard.ui.components.AppDialog(
+        title = stringResource(R.string.ct_dl_link_app_title, asset.name),
+        onDismiss = onDismiss,
+        negativeText = stringResource(R.string.ct_common_cancel),
+        onNegative = onDismiss,
+        neutralText = if (currentPackage.isNotBlank()) {
+            stringResource(R.string.ct_dl_unlink_app)
+        } else {
+            null
         },
-        text = {
+        onNeutral = onUnlink,
+        customContent = {
             Column {
-                com.quicktoolbox.kt.guard.ui.components.AppTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = stringResource(R.string.ct_dl_search_app),
+                com.quicktoolbox.kt.guard.ui.components.AppSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = stringResource(R.string.ct_dl_search_app),
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
                 )
                 Spacer(Modifier.height(10.dp))
                 if (loading) {
@@ -2698,73 +2671,22 @@ private fun LinkAppDialog(
                             .height(160.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(color = colors.primary)
+                        com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress()
                     }
                 } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 420.dp),
-                    ) {
-                        items(filtered, key = { it.packageName }) { app ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onSelect(app) }
-                                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = app.label,
-                                        color = colors.labelPrimary,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = listOf(app.packageName, app.versionName)
-                                            .filter { it.isNotBlank() }
-                                            .joinToString(" · "),
-                                        color = colors.labelSecondary,
-                                        fontSize = 11.5.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                if (app.packageName == currentPackage) {
-                                    Box(
-                                        Modifier
-                                            .size(10.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFF2ECC71)),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    com.quicktoolbox.kt.guard.ui.components.AppPickerList(
+                        entries = entries,
+                        onToggle = { entry, _ ->
+                            apps.firstOrNull { it.packageName == entry.key }
+                                ?.let(onSelect)
+                        },
+                        maxHeight = 420.dp,
+                        trailingMode =
+                            com.quicktoolbox.kt.guard.ui.components.AppListTrailingMode.MARK,
+                        emptyText = "Không tìm thấy ứng dụng",
+                    )
                 }
             }
-        },
-        confirmButton = {
-            if (currentPackage.isNotBlank()) {
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(R.string.ct_dl_unlink_app),
-    onClick = onUnlink,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-            }
-        },
-        dismissButton = {
-            com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(R.string.ct_common_cancel),
-    onClick = onDismiss,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
         },
     )
 }
@@ -2777,40 +2699,20 @@ private fun ConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     dismissText: String? = null,
+    destructive: Boolean = false,
 ) {
-    val colors = COUITheme.colorScheme
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        // Ép nền hộp thoại đục hẳn (surface có thể là lớp mờ ở một số
-        // kiểu/chủ đề): trộn lên nền trang rồi đặt alpha 1.
-        containerColor = colors.surface.compositeOver(colors.background)
-            .copy(alpha = 1f),
-        title = {
-            MaterialText(
-                text = title,
-                color = colors.labelPrimary,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
-        text = {
-            MaterialText(text = message, color = colors.labelSecondary)
-        },
-        confirmButton = {
-            com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = confirmText,
-    onClick = onConfirm,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-        },
-        dismissButton = {
-            com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = dismissText ?: stringResource(R.string.ct_common_cancel),
-    onClick = onDismiss,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-        },
+    // Hành động nguy hiểm (xoá/huỷ tải/bỏ theo dõi) ở neutral màu error,
+    // nút giữ lại/huỷ ở negative; nhãn giữ nguyên như trước.
+    com.quicktoolbox.kt.guard.ui.components.AppDialog(
+        title = title,
+        summary = message,
+        onDismiss = onDismiss,
+        negativeText = dismissText ?: stringResource(R.string.ct_common_cancel),
+        onNegative = onDismiss,
+        positiveText = if (destructive) null else confirmText,
+        onPositive = onConfirm,
+        neutralText = if (destructive) confirmText else null,
+        onNeutral = onConfirm,
     )
 }
 
@@ -2862,19 +2764,32 @@ private fun ActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     large: Boolean = false,
+    loading: Boolean = false,
     onClick: () -> Unit,
 ) {
     // Nút theo Skill COUI: AppButton gốc COUI, bậc Small cho nút trong thẻ,
     // bậc thường cho nút chính hết chiều ngang (chiều cao cân chiều rộng).
-    com.quicktoolbox.kt.guard.ui.components.AppButton(
-        label = text,
-        onClick = onClick,
-        modifier = modifier,
-        kind = if (primary) com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY
-        else com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
-        small = !large,
-        enabled = enabled,
-    )
+    // Đang chạy (kiểm tra cập nhật): CompProgressIndicator COUI ở đầu
+    // nút, hết chạy thì thôi.
+    // Không fillMaxWidth: nút nhỏ trong FlowRow phải giữ bề rộng theo
+    // chữ như trước; chỉ nút large mới hết chiều ngang.
+    Box(modifier, contentAlignment = Alignment.CenterStart) {
+        com.quicktoolbox.kt.guard.ui.components.AppButton(
+            label = text,
+            onClick = onClick,
+            modifier = if (large) Modifier.fillMaxWidth() else Modifier,
+            kind = if (primary) com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY
+            else com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+            small = !large,
+            enabled = enabled,
+        )
+        if (loading) {
+            com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(
+                small = true,
+                modifier = Modifier.padding(start = 16.dp),
+            )
+        }
+    }
 }
 
 @Composable

@@ -423,6 +423,9 @@ private fun CouiAboutPage(
                                     title = stringResource(R.string.cg_about_check_updates),
                                     enabled = !checkingUpdate,
                                     endActions = {
+                                        if (checkingUpdate) {
+                                            com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(small = true)
+                                        }
                                         CouiTrailingLabel(
                                             if (checkingUpdate) stringResource(R.string.cg_about_checking_updates)
                                             else BuildConfig.VERSION_NAME
@@ -732,6 +735,9 @@ private fun MaterialAboutPage(
                     enabled = !checkingUpdate,
                     onClick = onCheckUpdate,
                 ) {
+                    if (checkingUpdate) {
+                        com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(small = true)
+                    }
                     MaterialTrailingLabel(
                         if (checkingUpdate) stringResource(R.string.cg_about_checking_updates) else BuildConfig.VERSION_NAME
                     )

@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -28,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -107,14 +105,22 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
         modifier = modifier,
         scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(),
         actions = {
-            IconButton(onClick = actions::refreshStatus) { Icon(painterResource(R.drawable.ic_refresh), contentDescription = stringResource(R.string.refresh)) }
+            IconButton(onClick = actions::refreshStatus, enabled = !state.refreshing) {
+                if (state.refreshing) {
+                    com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(small = true)
+                } else {
+                    Icon(painterResource(R.drawable.ic_refresh), contentDescription = stringResource(R.string.refresh))
+                }
+            }
             IconButton(onClick = nav.openSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings)) }
         },
-    ) { padding, _ ->
-        PullToRefreshBox(
+    ) { padding, _, scrollBehavior ->
+        com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
             isRefreshing = state.refreshing && !state.loading,
             onRefresh = actions::refreshStatus,
             modifier = Modifier.fillMaxSize(),
+            topAppBarScrollBehavior = scrollBehavior,
+            indicatorTopPadding = padding.calculateTopPadding(),
         ) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = if (AquamorphicTheme.colors.isCoui) 104.dp else 24.dp)) {
                 item {
@@ -144,7 +150,7 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
                 when {
                     state.loading -> item {
                         Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                            com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress()
                         }
                     }
                     rows.isEmpty() -> item {

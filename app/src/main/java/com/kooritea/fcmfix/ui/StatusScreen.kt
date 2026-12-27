@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -32,7 +31,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -101,14 +99,22 @@ fun StatusTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier:
         titleText = "FCMFix",
         modifier = modifier,
         actions = {
-            IconButton(onClick = actions::refreshStatus) { Icon(painterResource(R.drawable.ic_refresh), contentDescription = stringResource(R.string.refresh)) }
+            IconButton(onClick = actions::refreshStatus, enabled = !state.refreshing) {
+                if (state.refreshing) {
+                    com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(small = true)
+                } else {
+                    Icon(painterResource(R.drawable.ic_refresh), contentDescription = stringResource(R.string.refresh))
+                }
+            }
             IconButton(onClick = nav.openSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings)) }
         },
-    ) { padding, _ ->
-        PullToRefreshBox(
+    ) { padding, _, scrollBehavior ->
+        com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
             isRefreshing = state.refreshing && !state.loading,
             onRefresh = actions::refreshStatus,
             modifier = Modifier.fillMaxSize(),
+            topAppBarScrollBehavior = scrollBehavior,
+            indicatorTopPadding = padding.calculateTopPadding(),
         ) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = if (AquamorphicTheme.colors.isCoui) 104.dp else 24.dp)) {
                 item { SummaryCard(if (state.loading) null else report?.summary()) }
@@ -209,7 +215,7 @@ fun SummaryCard(summary: Summary?, modifier: Modifier = Modifier) {
         ) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
                 if (summary == null) {
-                    CircularProgressIndicator(Modifier.size(48.dp).padding(6.dp), strokeWidth = 3.dp)
+                    com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(modifier = Modifier.size(48.dp).padding(6.dp))
                 } else {
                     LevelIcon(level, size = 48.dp)
                 }
@@ -255,7 +261,7 @@ fun SummaryCard(summary: Summary?, modifier: Modifier = Modifier) {
     ) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.Top) {
             if (summary == null) {
-                CircularProgressIndicator(Modifier.size(48.dp).padding(6.dp), strokeWidth = 3.dp)
+                com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(modifier = Modifier.size(48.dp).padding(6.dp))
             } else {
                 LevelIcon(level, size = 48.dp)
             }

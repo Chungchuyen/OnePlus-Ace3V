@@ -84,6 +84,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
             </intent-filter>
+            <!-- Chia sẻ link tải/GitHub vào tab Tải xuống chính. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
@@ -126,14 +132,7 @@
             android:label="ColorTweaks"
             android:launchMode="singleTop"
             android:theme="@style/Theme.ColorTweaks"
-            android:windowSoftInputMode="adjustResize">
-            <!-- Chia sẻ link tải/GitHub vào mục Tải xuống & Cập nhật -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-        </activity>
+            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name="net.rainview.colortweaks.download.DownloadService"

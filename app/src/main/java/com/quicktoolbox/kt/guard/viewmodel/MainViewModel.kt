@@ -224,15 +224,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshDeviceInfo() {
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isRefreshingDevice = true) }
-            val info = RootUtils.fetchDeviceInfo(getApplication())
-            _uiState.update { state ->
-                state.copy(
-                    deviceInfo = info,
-                    isRefreshingDevice = false
-                )
-            }
-            if (info.isRooted) {
-                scanBackupPartitionsInternal(info.activeSlot)
+            try {
+                val info = RootUtils.fetchDeviceInfo(getApplication())
+                _uiState.update { state -> state.copy(deviceInfo = info) }
+                if (info.isRooted) {
+                    scanBackupPartitionsInternal(info.activeSlot)
+                }
+            } finally {
+                // Cờ làm mới tắt chắc chắn kể cả lỗi đọc thông tin máy.
+                _uiState.update { it.copy(isRefreshingDevice = false) }
             }
         }
     }
@@ -256,20 +256,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun scanBackupPartitionsInternal(activeSlot: String) {
         _uiState.update { it.copy(isScanningPartitions = true) }
-        val existingShaByPath = _uiState.value.backupPartitions
-            .mapNotNull { item -> item.sha256?.let { item.blockPath to it } }
-            .toMap()
+        try {
+            val existingShaByPath = _uiState.value.backupPartitions
+                .mapNotNull { item -> item.sha256?.let { item.blockPath to it } }
+                .toMap()
 
-        val scanned = RootUtils.scanCoreActivePartitions(activeSlot).map { item ->
-            item.copy(sha256 = existingShaByPath[item.blockPath])
+            val scanned = RootUtils.scanCoreActivePartitions(activeSlot).map { item ->
+                item.copy(sha256 = existingShaByPath[item.blockPath])
+            }
+            _uiState.update { it.copy(backupPartitions = scanned) }
+            autoComputeShaForVisiblePartitions(scanned)
+        } finally {
+            _uiState.update { it.copy(isScanningPartitions = false) }
         }
-        _uiState.update {
-            it.copy(
-                backupPartitions = scanned,
-                isScanningPartitions = false
-            )
-        }
-        autoComputeShaForVisiblePartitions(scanned)
     }
 
     private fun autoComputeShaForVisiblePartitions(items: List<BackupPartitionItem>) {

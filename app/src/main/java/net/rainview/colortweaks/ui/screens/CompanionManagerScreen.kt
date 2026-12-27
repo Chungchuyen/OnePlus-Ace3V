@@ -3,9 +3,6 @@ package net.rainview.colortweaks.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -232,6 +229,14 @@ fun CompanionManagerScreen(
         VideoEngineClient.refresh(context)
         checkModules()
     }
+    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
+    // busy tắt chắc chắn kể cả callback cài/xoá root không về.
+    LaunchedEffect(busy) {
+        if (busy) {
+            kotlinx.coroutines.delay(120_000L)
+            busy = false
+        }
+    }
 
     CouiPage(
         title = "Companion đi kèm",
@@ -240,6 +245,60 @@ fun CompanionManagerScreen(
         embedded = embedded,
         embeddedTopInset = topPadding,
         snackbarHostState = snackbarHostState,
+        isRefreshing = refreshState.isRefreshing,
+        onRefresh = {
+            scope.launch {
+                refreshState.run {
+                    VideoEngineClient.refresh(context, requestStatus = true)
+                    modules = withContext(Dispatchers.IO) {
+                        KernelModuleManager.statusAll()
+                    }
+                }
+            }
+        },
+        overlays = {
+            confirm?.let { target ->
+                com.quicktoolbox.kt.guard.ui.components.AppDialog(
+                    title = when (target) {
+                        CompanionConfirm.VIDEO -> "Xoá Video Engine?"
+                        CompanionConfirm.BOOT -> "Xoá Boot Helper?"
+                        CompanionConfirm.COOGLE -> "Xoá Coogle Companion?"
+                        CompanionConfirm.ZYGISK -> "Xoá lõi chặn quảng cáo?"
+                        CompanionConfirm.ALL -> "Xoá tất cả companion?"
+                    },
+                    summary = when (target) {
+                        CompanionConfirm.VIDEO ->
+                            "Tải video sẽ không dùng được cho tới khi cài lại Video Engine."
+                        CompanionConfirm.BOOT ->
+                            "Khôi phục cấu hình LSPosed lúc khởi động sẽ không áp dụng nữa. " +
+                                "Xoá xong hãy khởi động lại máy."
+                        CompanionConfirm.COOGLE ->
+                            "Hey Google và Android Auto của Coogle sẽ ngừng sau khi khởi động lại máy."
+                        CompanionConfirm.ZYGISK ->
+                            "Chặn quảng cáo trong app sẽ ngừng sau khi khởi động lại máy."
+                        CompanionConfirm.ALL ->
+                            "Video Engine và cả 3 module KernelSU sẽ bị gỡ. " +
+                                "Xoá xong hãy khởi động lại máy."
+                    },
+                    onDismiss = { confirm = null },
+                    negativeText = "Huỷ",
+                    onNegative = { confirm = null },
+                    neutralText = "Xoá",
+                    onNeutral = {
+                        confirm = null
+                        when (target) {
+                            CompanionConfirm.VIDEO -> deleteVideo()
+                            CompanionConfirm.BOOT ->
+                                removeModule(ScriptInstaller.BOOT_MODULE_ID, "Boot Helper")
+                            CompanionConfirm.COOGLE ->
+                                removeModule("coogle_companion", "Coogle Companion")
+                            CompanionConfirm.ZYGISK -> deleteZygisk()
+                            CompanionConfirm.ALL -> deleteAll()
+                        }
+                    },
+                )
+            }
+        },
     ) {
         item(key = "companion_all") {
             SmallTitle(text = "TẤT CẢ COMPANION")
@@ -256,6 +315,14 @@ fun CompanionManagerScreen(
                 ArrowPreference(
                     title = if (busy) "Đang xử lý…" else "Cài / cập nhật tất cả",
                     summary = "3 module KernelSU qua root, sau đó chọn file Video Engine",
+                    endActions = if (busy) {
+                        {
+                            com.quicktoolbox.kt.guard.ui.components
+                                .AppRefreshProgress(small = true)
+                        }
+                    } else {
+                        null
+                    },
                     onClick = { installAll() },
                 )
                 ArrowPreference(
@@ -265,11 +332,31 @@ fun CompanionManagerScreen(
                     onClick = { if (!busy) confirm = CompanionConfirm.ALL },
                 )
                 ArrowPreference(
-                    title = "Kiểm tra lại trạng thái",
+                    title = if (refreshState.isRefreshing) {
+                        "Đang kiểm tra lại trạng thái…"
+                    } else {
+                        "Kiểm tra lại trạng thái"
+                    },
                     summary = "Đọc lại trạng thái Video Engine và 3 module KernelSU",
+                    endActions = if (refreshState.isRefreshing) {
+                        {
+                            com.quicktoolbox.kt.guard.ui.components
+                                .AppRefreshProgress(small = true)
+                        }
+                    } else {
+                        null
+                    },
                     onClick = {
-                        VideoEngineClient.refresh(context)
-                        checkModules()
+                        scope.launch {
+                            refreshState.run {
+                                VideoEngineClient.refresh(
+                                    context, requestStatus = true,
+                                )
+                                modules = withContext(Dispatchers.IO) {
+                                    KernelModuleManager.statusAll()
+                                }
+                            }
+                        }
                     },
                 )
             }
@@ -375,65 +462,4 @@ fun CompanionManagerScreen(
         }
     }
 
-    confirm?.let { target ->
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = {
-                Text(
-                    when (target) {
-                        CompanionConfirm.VIDEO -> "Xoá Video Engine?"
-                        CompanionConfirm.BOOT -> "Xoá Boot Helper?"
-                        CompanionConfirm.COOGLE -> "Xoá Coogle Companion?"
-                        CompanionConfirm.ZYGISK -> "Xoá lõi chặn quảng cáo?"
-                        CompanionConfirm.ALL -> "Xoá tất cả companion?"
-                    },
-                )
-            },
-            text = {
-                Text(
-                    when (target) {
-                        CompanionConfirm.VIDEO ->
-                            "Tải video sẽ không dùng được cho tới khi cài lại Video Engine."
-                        CompanionConfirm.BOOT ->
-                            "Khôi phục cấu hình LSPosed lúc khởi động sẽ không áp dụng nữa. " +
-                                "Xoá xong hãy khởi động lại máy."
-                        CompanionConfirm.COOGLE ->
-                            "Hey Google và Android Auto của Coogle sẽ ngừng sau khi khởi động lại máy."
-                        CompanionConfirm.ZYGISK ->
-                            "Chặn quảng cáo trong app sẽ ngừng sau khi khởi động lại máy."
-                        CompanionConfirm.ALL ->
-                            "Video Engine và cả 3 module KernelSU sẽ bị gỡ. " +
-                                "Xoá xong hãy khởi động lại máy."
-                    },
-                )
-            },
-            confirmButton = {
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-                    label = "Xoá",
-                    onClick = {
-                        confirm = null
-                        when (target) {
-                            CompanionConfirm.VIDEO -> deleteVideo()
-                            CompanionConfirm.BOOT ->
-                                removeModule(ScriptInstaller.BOOT_MODULE_ID, "Boot Helper")
-                            CompanionConfirm.COOGLE ->
-                                removeModule("coogle_companion", "Coogle Companion")
-                            CompanionConfirm.ZYGISK -> deleteZygisk()
-                            CompanionConfirm.ALL -> deleteAll()
-                        }
-                    },
-                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-                    small = true,
-                )
-            },
-            dismissButton = {
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = "Huỷ",
-    onClick = { confirm = null },
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-            },
-        )
-    }
 }

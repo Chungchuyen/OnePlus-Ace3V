@@ -32,13 +32,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -232,15 +230,29 @@ fun UpdateAndExtractTabContent(
                 }
 
                 if (hasLocalZip) {
-                    com.quicktoolbox.kt.guard.ui.components.AppButton(
-                        label = if (isVi) "Quét phân vùng từ tệp ZIP" else "Scan Partitions from Local ZIP",
-                        onClick = onScanLocalZip,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp),
-                        kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
-                        enabled = !isScanningPayload,
-                    )
+                    Box(
+                        Modifier.fillMaxWidth().height(46.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        com.quicktoolbox.kt.guard.ui.components.AppButton(
+                            label = when {
+                                isScanningPayload && isVi -> "Đang quét phân vùng…"
+                                isScanningPayload -> "Scanning partitions…"
+                                isVi -> "Quét phân vùng từ tệp ZIP"
+                                else -> "Scan Partitions from Local ZIP"
+                            },
+                            onClick = onScanLocalZip,
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                            enabled = !isScanningPayload,
+                        )
+                        if (isScanningPayload) {
+                            AppRefreshProgress(
+                                small = true,
+                                modifier = Modifier.padding(start = 16.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

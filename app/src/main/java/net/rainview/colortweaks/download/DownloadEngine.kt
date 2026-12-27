@@ -43,7 +43,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import net.rainview.colortweaks.MainActivity
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -1422,8 +1421,12 @@ object DownloadNotifications {
         val openIntent = PendingIntent.getActivity(
             context,
             100,
-            Intent(context, MainActivity::class.java).apply {
-                putExtra(DownloadEngine.EXTRA_OPEN_DOWNLOADS, true)
+            // Ấn thông báo vào thẳng tab Tải xuống chính -> Đang tải.
+            Intent().setClassName(
+                context.packageName, "com.quicktoolbox.kt.ComposeMainActivity"
+            ).apply {
+                putExtra("qt_tab", "dl")
+                putExtra("qt_downloads_tab", "downloads")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -1494,8 +1497,12 @@ object DownloadNotifications {
         val openIntent = PendingIntent.getActivity(
             context,
             200 + task.id.hashCode(),
-            Intent(context, MainActivity::class.java).apply {
-                putExtra(DownloadEngine.EXTRA_OPEN_DOWNLOADS, true)
+            // Ấn thông báo vào thẳng tab Tải xuống chính -> Đang tải.
+            Intent().setClassName(
+                context.packageName, "com.quicktoolbox.kt.ComposeMainActivity"
+            ).apply {
+                putExtra("qt_tab", "dl")
+                putExtra("qt_downloads_tab", "downloads")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -1559,8 +1566,12 @@ object DownloadNotifications {
         val openIntent = PendingIntent.getActivity(
             context,
             400 + task.id.hashCode(),
-            Intent(context, MainActivity::class.java).apply {
-                putExtra(DownloadEngine.EXTRA_OPEN_DOWNLOADS, true)
+            // Ấn thông báo vào thẳng tab Tải xuống chính -> Đang tải.
+            Intent().setClassName(
+                context.packageName, "com.quicktoolbox.kt.ComposeMainActivity"
+            ).apply {
+                putExtra("qt_tab", "dl")
+                putExtra("qt_downloads_tab", "downloads")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

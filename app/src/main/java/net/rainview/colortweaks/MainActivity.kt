@@ -52,7 +52,6 @@ import net.rainview.colortweaks.download.DownloadStore
 import net.rainview.colortweaks.config.XposedBridgeState
 import net.rainview.colortweaks.ui.ColorOSMotion
 import net.rainview.colortweaks.ui.Route
-import net.rainview.colortweaks.ui.screens.DownloadsScreen
 import net.rainview.colortweaks.ui.screens.LuckyToolScreen
 import net.rainview.colortweaks.ui.screens.MaintenanceScreen
 import net.rainview.colortweaks.ui.screens.StatusBarHiderScreen
@@ -78,6 +77,13 @@ class MainActivity : ComponentActivity() {
     private var requestedRouteNonce by mutableStateOf(0)
     private var requestedDownloadsTab by mutableStateOf("")
     private var requestedDownloadsSettings by mutableStateOf(false)
+    // Tải xuống đã ra tab chính của app chính: intent cũ (route downloads,
+    // chia sẻ link, thông báo tải) chuyển về tab đó thay vì mở màn riêng
+    // trong ColorTweaks nữa. Embedded trong Cài đặt hệ thống giữ nguyên.
+    private var pendingDownloadsForward = false
+    private var forwardDownloadsTab = ""
+    private var forwardDownloadsSettings = false
+    private var forwardSharedText = ""
     private var embeddedResources: Resources? = null
     private var embeddedTheme: Resources.Theme? = null
 
@@ -126,6 +132,29 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleDownloadIntent(intent)
+        if (pendingDownloadsForward && !isEmbeddedHost()) {
+            forwardDownloadsToMainTab()
+        }
+    }
+
+    private fun isEmbeddedHost(): Boolean =
+        applicationContext.packageName != BuildConfig.APPLICATION_ID ||
+            intent?.hasExtra(EmbeddedActivityHost.EXTRA_EMBEDDED_ACTIVITY) == true
+
+    /** Chuyển về tab Tải xuống của app chính rồi đóng ColorTweaks. */
+    private fun forwardDownloadsToMainTab() {
+        pendingDownloadsForward = false
+        val target = Intent()
+            .setClassName(packageName, "com.quicktoolbox.kt.ComposeMainActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra("qt_tab", "dl")
+            .putExtra("qt_downloads_tab", forwardDownloadsTab)
+            .putExtra("qt_downloads_settings", forwardDownloadsSettings)
+        if (forwardSharedText.isNotBlank()) {
+            target.putExtra("qt_shared_text", forwardSharedText)
+        }
+        runCatching { startActivity(target) }
+        finish()
     }
 
     private fun handleDownloadIntent(intent: Intent?) {
@@ -152,7 +181,12 @@ class MainActivity : ComponentActivity() {
                 it in setOf("downloads", "updates", "done")
             }.orEmpty()
             requestedRouteNonce++
-            if (requestedRoute == Route.Downloads) requestedDownloadsNonce++
+            if (requestedRoute == Route.Downloads) {
+                requestedDownloadsNonce++
+                pendingDownloadsForward = true
+                forwardDownloadsTab = requestedDownloadsTab
+                forwardDownloadsSettings = requestedDownloadsSettings
+            }
             intent.removeExtra(EXTRA_ROUTE)
             intent.removeExtra(EXTRA_TAB)
         }
@@ -178,6 +212,9 @@ class MainActivity : ComponentActivity() {
             sharedDownloadText = shared
             sharedDownloadNonce++
             requestedDownloadsNonce++
+            pendingDownloadsForward = true
+            forwardSharedText = shared
+            if (forwardDownloadsTab.isBlank()) forwardDownloadsTab = "downloads"
             // Tiêu thụ intent để recreate activity không mở lại hộp thoại chia sẻ.
             intent.action = Intent.ACTION_MAIN
             intent.removeExtra(Intent.EXTRA_TEXT)
@@ -186,6 +223,8 @@ class MainActivity : ComponentActivity() {
             intent.clipData = null
         } else if (intent.getBooleanExtra(DownloadEngine.EXTRA_OPEN_DOWNLOADS, false)) {
             requestedDownloadsNonce++
+            pendingDownloadsForward = true
+            if (forwardDownloadsTab.isBlank()) forwardDownloadsTab = "downloads"
             intent.removeExtra(DownloadEngine.EXTRA_OPEN_DOWNLOADS)
         }
     }
@@ -204,6 +243,10 @@ class MainActivity : ComponentActivity() {
             )
         }
         super.onCreate(savedInstanceState)
+        if (pendingDownloadsForward && !isEmbedded) {
+            forwardDownloadsToMainTab()
+            return
+        }
         if (!isEmbedded) {
             // OnePlus Ace3V: hiệu ứng trượt/mờ cùng app chính khi mở/đóng màn ColorTweaks.
             if (android.os.Build.VERSION.SDK_INT >= 34) {
@@ -324,12 +367,10 @@ class MainActivity : ComponentActivity() {
                                 .fillMaxSize()
                                 .swipeTabs { dir ->
                                     // Vuốt ngang chuyển trang chính ColorTweaks như tab app chính.
-                                    // Downloads có vuốt tab con riêng nên không giành cử chỉ ở đó;
                                     // OpenSourceCredits là trang con của ModuleSettings, giữ Back.
-                                    if (currentRoute != Route.Downloads && currentRoute != Route.OpenSourceCredits) {
+                                    if (currentRoute != Route.OpenSourceCredits) {
                                         val routes = buildList {
                                             add(Route.Home)
-                                            if (!isEmbedded) add(Route.Downloads)
                                             add(Route.LuckyTool)
                                             add(Route.SettingsScope)
                                             add(Route.InxLocker)
@@ -355,7 +396,6 @@ class MainActivity : ComponentActivity() {
                                 Route.Home -> HomeScreen(
                                     onNavigate = { currentRoute = it },
                                     onBack = if (isEmbedded) ({ finish() }) else null,
-                                    showDownloads = !isEmbedded,
                                 )
                                 Route.SettingsScope -> SettingsScopeScreen(
                                     onBack = { currentRoute = Route.Home },
@@ -366,21 +406,22 @@ class MainActivity : ComponentActivity() {
                                 Route.InxLocker -> InxLockerScreen(
                                     onBack = { currentRoute = Route.Home },
                                 )
+                                // Tải xuống đã ra tab chính: route cũ chỉ
+                                // còn để chuyển hướng, không mở màn riêng.
                                 Route.Downloads -> if (isEmbedded) {
                                     HomeScreen(
                                         onNavigate = { currentRoute = it },
                                         onBack = { finish() },
-                                        showDownloads = false,
                                     )
                                 } else {
-                                    DownloadsScreen(
-                                        onBack = { currentRoute = Route.Home },
-                                        sharedText = sharedDownloadText,
-                                        sharedNonce = sharedDownloadNonce,
-                                        initialTab = requestedDownloadsTab,
-                                        initialSettings = requestedDownloadsSettings,
-                                        initialNonce = requestedRouteNonce,
-                                    )
+                                    LaunchedEffect(Unit) {
+                                        forwardDownloadsTab = requestedDownloadsTab
+                                        forwardDownloadsSettings =
+                                            requestedDownloadsSettings
+                                        forwardSharedText = sharedDownloadText
+                                        forwardDownloadsToMainTab()
+                                    }
+                                    Box(Modifier.fillMaxSize())
                                 }
                                 Route.LuckyTool -> LuckyToolScreen(
                                     onBack = { currentRoute = Route.Home },

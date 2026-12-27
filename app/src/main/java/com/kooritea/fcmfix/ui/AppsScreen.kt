@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -32,15 +31,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import com.quicktoolbox.kt.guard.ui.components.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -135,7 +131,19 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
     var searching by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(AppFilter.ALL) }
     val items = remember(state.apps, state.config, state.report) { appItems(state) }
-    val shown = remember(items, query, filter) { items.filter { filter.matches(it) && it.matches(query) } }
+    // Quy tắc chung danh sách chọn app: app đã cho phép lên đầu, phần
+    // còn lại xếp theo tên (chỉ mục chữ cái tính trên phần còn lại).
+    val shown = remember(items, query, filter) {
+        items.filter { filter.matches(it) && it.matches(query) }
+            .sortedWith(
+                compareByDescending<AppItem> { it.allowed }
+                    .thenBy {
+                        com.quicktoolbox.kt.guard.ui.components.foldAppName(it.app.label)
+                    }
+                    .thenBy { it.app.packageName }
+            )
+    }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val editable = state.config != null
     val focus = remember { FocusRequester() }
 
@@ -194,16 +202,24 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                 IconButton(onClick = nav.openSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings)) }
             }
         },
-    ) { padding, searchState ->
-        PullToRefreshBox(
+    ) { padding, searchState, scrollBehavior ->
+        Box(Modifier.fillMaxSize()) {
+        com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
             isRefreshing = state.scanning && state.apps != null,
             onRefresh = actions::scanApps,
             modifier = Modifier.fillMaxSize(),
+            topAppBarScrollBehavior = scrollBehavior,
+            indicatorTopPadding = padding.calculateTopPadding(),
         ) {
             LazyColumn(
-                Modifier.fillMaxSize()
+                state = listState,
+                modifier = Modifier.fillMaxSize()
                     .then(if (searchState != null) Modifier.topAppBarSearchContent(searchState) else Modifier),
-                contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = if (AquamorphicTheme.colors.isCoui) 104.dp else 24.dp),
+                contentPadding = PaddingValues(
+                    top = padding.calculateTopPadding() + 12.dp,
+                    bottom = if (AquamorphicTheme.colors.isCoui) 104.dp else 24.dp,
+                    end = if (shown.size >= 12) 40.dp else 0.dp,
+                ),
             ) {
                 item {
                     AutoAllowCard(
@@ -221,7 +237,7 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                 when {
                     state.apps == null -> item {
                         Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                            com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress()
                         }
                     }
                     shown.isEmpty() -> item {
@@ -249,6 +265,24 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                     }
                 }
             }
+        }
+        // AlphabetIndexBar dùng chung: sao = nhóm đã cho phép ở đầu,
+        // A-Z nhảy theo phần còn lại; offset gồm thẻ tự động + hàng lọc
+        // + dòng đếm (nếu hiện) đứng trước danh sách app.
+        com.quicktoolbox.kt.guard.ui.components.AppAlphabetBar(
+            entries = shown.map { item ->
+                com.quicktoolbox.kt.guard.ui.components.AppListEntry(
+                    key = item.app.packageName,
+                    pkg = item.app.packageName,
+                    label = item.app.label,
+                    selected = item.allowed,
+                )
+            },
+            listState = listState,
+            modifier = Modifier.align(Alignment.CenterEnd)
+                .padding(top = padding.calculateTopPadding()),
+            indexOffset = 2 + if (state.apps != null && shown.isNotEmpty()) 1 else 0,
+        )
         }
     }
 }

@@ -10,12 +10,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateTopPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -94,9 +94,24 @@ fun CouiPage(
     embedded: Boolean = false,
     // Khoảng chừa trên khi nhúng dưới header app chính (kính mờ đầu trang).
     embeddedTopInset: Dp = 0.dp,
+    // Khoảng chừa dưới khi nhúng trên thanh tab chính (nội dung tràn xuống
+    // dưới thanh tab, mục cuối vẫn cuộn lên được).
+    embeddedBottomInset: Dp = 0.dp,
     actions: @Composable RowScope.() -> Unit = {},
     snackbarHostState: SnackbarHostState? = null,
     listState: LazyListState = rememberLazyListState(),
+    // Dialog/sheet của trang (Skill COUI: overlays, không đặt trong lazy
+    // item kẻo cuộn khỏi màn hình là dialog bị dispose). Overlays nằm
+    // trong Scaffold (popup host cho Overlay*) và được cấp
+    // LocalPanelMaterialBlur từ backdrop trang, nhưng NGOÀI vùng ghi
+    // backdrop để không tự lấy mẫu chính nó.
+    overlays: @Composable () -> Unit = {},
+    // Kéo xuống làm mới (v1.5.0, Skill COUI): chỉ truyền khi màn có dữ
+    // liệu làm mới thật; null thì không gắn giả. Truyền scrollBehavior
+    // của thanh trên cho PullToRefresh, header kính mờ vẫn ngoài vùng
+    // ghi backdrop như cũ.
+    isRefreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val scrollBehavior = COUIScrollBehavior()
@@ -109,27 +124,50 @@ fun CouiPage(
     if (embedded) {
         val density = LocalDensity.current
         var headerHeight by remember { mutableStateOf(56.dp) }
+        // Nhúng trong shell chính vẫn phải cấp blur vật liệu từ backdrop
+        // của CHÍNH trang này (trước đây embedded thiếu provider,
+        // dialog/sheet/menu lấy blur của shell ghi cả header trang con
+        // nên lệch mẫu/chồng chữ). Header và overlays nằm ngoài vùng
+        // ghi LazyColumn như Skill COUI.
+        CompositionLocalProvider(
+            LocalPageBackdrop provides backdrop,
+            LocalPopupMaterialBlur provides popupBlur,
+            LocalPanelMaterialBlur provides popupBlur,
+        ) {
         Box(
             modifier
                 .fillMaxSize()
                 .background(colors.background)
                 .padding(top = embeddedTopInset),
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .scrollEndHaptic()
-                    .overScrollVertical()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                    .fillMaxSize()
-                    .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier),
-                contentPadding = PaddingValues(
-                    top = if (topBarVisible) headerHeight + 8.dp else 8.dp,
-                    bottom = 16.dp,
-                ),
-            ) {
-                content()
-                item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
+            val embeddedList: @Composable () -> Unit = {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .scrollEndHaptic()
+                        .overScrollVertical()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .fillMaxSize()
+                        .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier),
+                    contentPadding = PaddingValues(
+                        top = if (topBarVisible) headerHeight + 8.dp else 8.dp,
+                        bottom = 16.dp + embeddedBottomInset,
+                    ),
+                ) {
+                    content()
+                    item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
+                }
+            }
+            if (onRefresh != null) {
+                com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
+                    isRefreshing = isRefreshing,
+                    onRefresh = onRefresh,
+                    modifier = Modifier.fillMaxSize(),
+                    topAppBarScrollBehavior = scrollBehavior,
+                    indicatorTopPadding = if (topBarVisible) headerHeight else 0.dp,
+                ) { embeddedList() }
+            } else {
+                embeddedList()
             }
             if (topBarVisible) {
                 CouiGlowHeader(
@@ -187,11 +225,14 @@ fun CouiPage(
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(16.dp),
+                        .padding(16.dp)
+                        .padding(bottom = embeddedBottomInset),
                 ) {
                     SnackbarHost(state = snackbarHostState)
                 }
             }
+            overlays()
+        }
         }
         return
     }
@@ -275,27 +316,42 @@ fun CouiPage(
                     max(innerPadding.calculateBottomPadding(), navBottom)
             }
         }
-        Box(
-            Modifier.fillMaxSize()
-                .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier)
-        ) {
+        Box(Modifier.fillMaxSize()) {
             CompositionLocalProvider(
                 LocalPageBackdrop provides backdrop,
                 LocalPopupMaterialBlur provides popupBlur,
                 LocalPanelMaterialBlur provides popupBlur,
             ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .scrollEndHaptic()
-                        .overScrollVertical()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection)
-                        .fillMaxHeight(),
-                    contentPadding = padding,
-                ) {
-                    content()
-                    item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
+                // Chỉ ghi nội dung cuộn vào backdrop; overlays/dialog
+                // nằm ngoài vùng ghi (sibling bên dưới) để blur vật liệu
+                // không tự lấy mẫu chính dialog.
+                val pageList: @Composable () -> Unit = {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .scrollEndHaptic()
+                            .overScrollVertical()
+                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                            .fillMaxSize()
+                            .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier),
+                        contentPadding = padding,
+                    ) {
+                        content()
+                        item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
+                    }
                 }
+                if (onRefresh != null) {
+                    com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
+                        isRefreshing = isRefreshing,
+                        onRefresh = onRefresh,
+                        modifier = Modifier.fillMaxSize(),
+                        topAppBarScrollBehavior = scrollBehavior,
+                        indicatorTopPadding = padding.calculateTopPadding(),
+                    ) { pageList() }
+                } else {
+                    pageList()
+                }
+                overlays()
             }
         }
     }

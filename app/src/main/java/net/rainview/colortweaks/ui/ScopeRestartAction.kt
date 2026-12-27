@@ -31,7 +31,12 @@ fun ScopeRestartAction(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showRestartDialog by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
 
+    // Bắt buộc WindowDialog: nút nằm trong actions của top bar CouiPage,
+    // ngoài vùng cấp LocalPanelMaterialBlur và có thể bị dispose khi bar
+    // thu gọn; OverlayDialog ở đây không blur và dễ mất dialog. Window*
+    // mở cửa sổ riêng, không lấy blur trang theo Skill COUI.
     WindowDialog(
         show = showRestartDialog,
         title = stringResource(R.string.ct_scope_restart_dialog_title, scopeName),
@@ -42,11 +47,19 @@ fun ScopeRestartAction(
             negative = DialogButtonBarAction(stringResource(R.string.ct_common_cancel)) {
                 showRestartDialog = false
             },
-            positive = DialogButtonBarAction(stringResource(R.string.ct_common_confirm)) {
+            positive = DialogButtonBarAction(
+                stringResource(R.string.ct_common_confirm),
+                recommended = true,
+            ) {
                 showRestartDialog = false
+                busy = true
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) {
-                        RootProcessHelper.restartPackage(packageName)
+                    val result = try {
+                        withContext(Dispatchers.IO) {
+                            RootProcessHelper.restartPackage(packageName)
+                        }
+                    } finally {
+                        busy = false
                     }
                     result.onSuccess {
                         Toast.makeText(
@@ -68,10 +81,16 @@ fun ScopeRestartAction(
     }
 
     IconButton(
+        enabled = !busy,
         onClick = {
+            busy = true
             scope.launch {
-                val runningResult = withContext(Dispatchers.IO) {
-                    RootProcessHelper.isPackageRunning(packageName)
+                val runningResult = try {
+                    withContext(Dispatchers.IO) {
+                        RootProcessHelper.isPackageRunning(packageName)
+                    }
+                } finally {
+                    busy = false
                 }
                 runningResult.onSuccess { running ->
                     if (running) {
@@ -94,10 +113,14 @@ fun ScopeRestartAction(
             }
         },
     ) {
-        Icon(
-            imageVector = COUIIcons.Refresh,
-            contentDescription = stringResource(R.string.ct_action_restart_scope),
-            tint = COUITheme.colorScheme.labelPrimary,
-        )
+        if (busy) {
+            com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(small = true)
+        } else {
+            Icon(
+                imageVector = COUIIcons.Refresh,
+                contentDescription = stringResource(R.string.ct_action_restart_scope),
+                tint = COUITheme.colorScheme.labelPrimary,
+            )
+        }
     }
 }

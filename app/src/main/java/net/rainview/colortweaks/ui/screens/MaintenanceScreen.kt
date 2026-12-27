@@ -5,7 +5,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
 import com.quicktoolbox.kt.guard.ui.theme.OneplusGuardTheme
 import com.quicktoolbox.kt.ui.SystemTabScreen
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -19,10 +25,18 @@ import net.rainview.colortweaks.ui.CouiPage
  */
 @Composable
 fun MaintenanceScreen(uiSettings: UiSettingsState, onBack: () -> Unit) {
+    var refreshKey by remember { mutableIntStateOf(0) }
+    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
+    val scope = rememberCoroutineScope()
     CouiPage(
         title = "Bảo trì",
         onBack = onBack,
         useLargeTitle = false,
+        isRefreshing = refreshState.isRefreshing,
+        onRefresh = {
+            refreshKey++
+            scope.launch { refreshState.run { kotlinx.coroutines.delay(600L) } }
+        },
     ) {
         item(key = "maintenance_content") {
             OneplusGuardTheme(
@@ -39,7 +53,7 @@ fun MaintenanceScreen(uiSettings: UiSettingsState, onBack: () -> Unit) {
                     Modifier.fillMaxWidth()
                         .background(COUITheme.colorScheme.background)
                 ) {
-                    SystemTabScreen(Modifier.fillMaxWidth(), maintenanceOnly = true)
+                    SystemTabScreen(Modifier.fillMaxWidth(), refreshKey = refreshKey, maintenanceOnly = true)
                 }
             }
         }

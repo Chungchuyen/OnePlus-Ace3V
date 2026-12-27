@@ -1,8 +1,14 @@
 package com.quicktoolbox.kt.guard.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -144,7 +150,23 @@ fun CouiGlowHeader(
             if (state.heightOffset != 0f) state.heightOffset = 0f
         }
     }
-    Box(modifier) {
+    val colors = AquamorphicTheme.colors
+    Box(
+        modifier.then(
+            // Không có backdrop (kiểu M3/không hỗ trợ shader/tắt hiệu ứng
+            // vật liệu): header phải có nền đặc dự phòng, nếu không nội
+            // dung cuộn qua dưới header hiện rõ chồng lên chữ header
+            // (lỗi kính mờ Companion đi kèm). Có backdrop thì nền trong
+            // suốt để TopAppBarGlow lấy mẫu nội dung như Skill COUI.
+            if (backdrop == null && colors.isCoui) {
+                androidx.compose.foundation.background(
+                    COUITheme.colorScheme.backgroundWithCard
+                )
+            } else {
+                Modifier
+            }
+        )
+    ) {
         // Nơi gọi quyết định bật/tắt bằng backdrop null (kiểu M3/không hỗ
         // trợ shader); ở đây chỉ vẽ glow khi có backdrop ghi trang.
         if (backdrop != null) {
@@ -237,10 +259,13 @@ fun CouiConfirmDialog(
     summary: String? = null,
     negativeText: String? = null,
     onNegative: () -> Unit = onDismiss,
+    negativeEnabled: Boolean = true,
     positiveText: String? = null,
     onPositive: () -> Unit = {},
+    positiveEnabled: Boolean = true,
     neutralText: String? = null,
     onNeutral: () -> Unit = {},
+    neutralEnabled: Boolean = true,
     content: @Composable () -> Unit = {},
 ) {
     OverlayDialog(
@@ -253,14 +278,156 @@ fun CouiConfirmDialog(
         content()
         DialogButtonBar(
             negative = negativeText?.let {
-                DialogButtonBarAction(it, onClick = onNegative)
+                DialogButtonBarAction(it, enabled = negativeEnabled, onClick = onNegative)
             },
             positive = positiveText?.let {
-                DialogButtonBarAction(it, recommended = neutralText == null, onClick = onPositive)
+                DialogButtonBarAction(
+                    it,
+                    enabled = positiveEnabled,
+                    recommended = neutralText == null,
+                    onClick = onPositive,
+                )
             },
             neutral = neutralText?.let {
-                DialogButtonBarAction(it, onClick = onNeutral)
+                DialogButtonBarAction(it, enabled = neutralEnabled, onClick = onNeutral)
             },
         )
     }
+}
+
+/**
+ * Dialog dùng chung toàn app (Skill COUI mục "Dialogs and sheets"):
+ * style=coui dùng OverlayDialog gốc + DialogButtonBar (negative/positive,
+ * hành động nguy hiểm ở neutral màu error, nút chính recommended), blur
+ * vật liệu tự lấy qua LocalPanelMaterialBlur của khung trang/host, không
+ * truyền backgroundModifier/backgroundColor/materialStroke và không nền
+ * cardBackground mờ chồng chữ. style=m3 giữ AlertDialog tương đương.
+ * [customContent] là ruột tuỳ biến (ô nhập, danh sách chọn…) nằm giữa
+ * summary và hàng nút; ở COUI nó vào customContent slot của OverlayDialog
+ * (tự co/cuộn khi panel hết chiều cao, hàng nút luôn thấy).
+ *
+ * Điều kiện nhánh COUI: phải nằm dưới một Scaffold COUI (CouiOverlayHost
+ * của shell/module hoặc CouiPage) — Overlay* không có Scaffold thì không
+ * hiện (pitfalls Skill). Module tự bọc COUITheme riêng phải qua
+ * SharedCouiThemeBridge để AquamorphicTheme đúng sáng/tối.
+ */
+@Composable
+fun AppDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    negativeText: String? = null,
+    onNegative: () -> Unit = onDismiss,
+    negativeEnabled: Boolean = true,
+    positiveText: String? = null,
+    onPositive: () -> Unit = {},
+    positiveEnabled: Boolean = true,
+    neutralText: String? = null,
+    onNeutral: () -> Unit = {},
+    neutralEnabled: Boolean = true,
+    customContent: (@Composable () -> Unit)? = null,
+) {
+    val colors = AquamorphicTheme.colors
+    if (colors.isCoui) {
+        OverlayDialog(
+            show = true,
+            modifier = modifier,
+            title = title,
+            summary = summary,
+            onDismissRequest = onDismiss,
+            customContent = customContent,
+        ) {
+            DialogButtonBar(
+                negative = negativeText?.let {
+                    DialogButtonBarAction(it, enabled = negativeEnabled, onClick = onNegative)
+                },
+                positive = positiveText?.let {
+                    DialogButtonBarAction(
+                        it,
+                        enabled = positiveEnabled,
+                        recommended = neutralText == null,
+                        onClick = onPositive,
+                    )
+                },
+                neutral = neutralText?.let {
+                    DialogButtonBarAction(it, enabled = neutralEnabled, onClick = onNeutral)
+                },
+            )
+        }
+        return
+    }
+    // Nhánh Material 3 tương đương: AlertDialog nền đặc alpha 1, nút
+    // AppButton trong suốt bậc Small như các dialog M3 hiện có.
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        containerColor = colors.cardSurface.copy(alpha = 1f),
+        title = {
+            androidx.compose.material3.Text(
+                title,
+                color = colors.textPrimary,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            )
+        },
+        text = if (summary == null && customContent == null) {
+            null
+        } else {
+            {
+                // Ruột tuỳ biến có thể chứa LazyColumn tự cuộn: không bọc
+                // verticalScroll ngoài kẻo đo chiều cao vô hạn.
+                Column(
+                    if (customContent == null) {
+                        Modifier.verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier
+                    }
+                ) {
+                    if (summary != null) {
+                        androidx.compose.material3.Text(
+                            summary,
+                            color = colors.textSecondary,
+                        )
+                    }
+                    if (customContent != null) {
+                        if (summary != null) Spacer(Modifier.height(12.dp))
+                        customContent()
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row {
+                if (neutralText != null) {
+                    AppButton(
+                        label = neutralText,
+                        onClick = onNeutral,
+                        kind = AppButtonKind.DANGER,
+                        small = true,
+                        enabled = neutralEnabled,
+                    )
+                }
+                if (positiveText != null) {
+                    AppButton(
+                        label = positiveText,
+                        onClick = onPositive,
+                        kind = AppButtonKind.TRANSPARENT,
+                        small = true,
+                        enabled = positiveEnabled,
+                    )
+                }
+            }
+        },
+        dismissButton = negativeText?.let { label ->
+            {
+                AppButton(
+                    label = label,
+                    onClick = onNegative,
+                    kind = AppButtonKind.TRANSPARENT,
+                    small = true,
+                    enabled = negativeEnabled,
+                )
+            }
+        },
+    )
 }

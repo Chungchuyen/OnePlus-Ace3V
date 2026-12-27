@@ -37,6 +37,7 @@ data class CoogleState(
     val restartTargets: List<String> = emptyList(),
     val iconHidden: Boolean = false,
     val checkingUpdate: Boolean = false,
+    val refreshing: Boolean = false,
     val availableUpdate: AppUpdateInfo? = null,
     val dialog: DialogKind = DialogKind.NONE,
     val dialogText: String = "",

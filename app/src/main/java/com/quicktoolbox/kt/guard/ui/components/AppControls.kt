@@ -13,27 +13,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,7 +46,15 @@ import io.github.suqi8.coui.kmp.basic.InputField
 import io.github.suqi8.coui.kmp.basic.TextButton as CouiTextButton
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Info
+import io.github.suqi8.coui.kmp.basic.Tooltip
 import io.github.suqi8.coui.kmp.basic.preciseClickAnchor
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateTopPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextAlign
+import kotlin.math.roundToInt
 
 /**
  * Điều khiển dùng chung toàn app (v1.4.3, Nguyễn chốt theo Skill COUI):
@@ -250,10 +256,12 @@ fun splitGuideSummary(summary: String?): Pair<String?, String?> {
 
 /**
  * Icon chữ i trong vòng tròn (COUIIcons.Info của thư viện COUI icons)
- * cạnh tên mục: ấn vào hiện sheet hướng dẫn nền đặc (không chồng chữ).
- * [title] là tên mục, [guide] là nội dung hướng dẫn đã ẩn.
+ * cạnh tên mục: ấn vào hiện tooltip hướng dẫn theo Skill COUI
+ * (TooltipBox + Tooltip mode Info của thư viện COUI 2.3.0), không còn
+ * mở sheet. [title] là tên mục, [guide] là nội dung hướng dẫn đã ẩn.
+ * Quy tắc giữ nguyên: chỉ hướng dẫn/phụ lục mới sau icon i, trạng
+ * thái/giá trị/số liệu luôn hiện trên hàng (splitGuideSummary).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InfoIconButton(
     title: String,
@@ -261,58 +269,104 @@ fun InfoIconButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = AquamorphicTheme.colors
-    var show by remember { mutableStateOf(false) }
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .clickable(role = Role.Button) { show = true }
-            .semantics { contentDescription = "Hướng dẫn: $title" },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = COUIIcons.Info,
-            contentDescription = null,
-            tint = colors.textSecondary,
-            modifier = Modifier.size(20.dp),
-        )
-    }
-    if (show) {
-        ModalBottomSheet(
-            onDismissRequest = { show = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            // Nền đặc alpha 1, không lấy lớp mờ cardBackground COUI kẻo
-            // chữ phía sau xuyên qua chồng chữ (bài học v1.4.2).
-            containerColor = colors.cardSurface.copy(alpha = 1f),
+    AppInfoTooltip(title = title, guide = guide, modifier = modifier) { onClick ->
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = "Hướng dẫn: $title" },
+            contentAlignment = Alignment.Center,
         ) {
-            Column(
-                Modifier.fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 22.dp)
-            ) {
-                Text(
-                    title,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.textPrimary,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    guide,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    color = colors.textSecondary,
-                )
-                Spacer(Modifier.height(16.dp))
-                AppButton(
-                    label = "Đóng",
-                    onClick = { show = false },
-                    kind = AppButtonKind.PRIMARY,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            Icon(
+                imageVector = COUIIcons.Info,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Tooltip hướng dẫn dùng chung cho mọi icon chữ i (app chính, Guard,
+ * Fluid, FCMfix, ColorTweaks, Coogle): TooltipBox gốc COUI neo tại
+ * [anchor], bong bóng Tooltip mode Info (nền đặc, chữ phụ) chứa tiêu đề
+ * + nội dung; nội dung dài thư viện tự cho cuộn trong bong bóng khi
+ * phải co lại. Đóng khi ấn ngoài hoặc Back (dismissOnTouchOutside),
+ * ấn lại icon cũng đóng. Nhánh Material 3 dùng cùng Tooltip COUI gốc
+ * (API tooltip M3 còn experimental, đổi chữ ký giữa các bản alpha) bọc
+ * COUITheme sáng/tối khớp theme hiện tại để hành vi hai nhánh như nhau.
+ */
+@Composable
+fun AppInfoTooltip(
+    title: String,
+    guide: String,
+    modifier: Modifier = Modifier,
+    anchor: @Composable (onClick: () -> Unit) -> Unit,
+) {
+    val colors = AquamorphicTheme.colors
+    val content: @Composable () -> Unit = {
+        val state = io.github.suqi8.coui.kmp.basic.rememberTooltipState()
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        io.github.suqi8.coui.kmp.basic.TooltipBox(
+            state = state,
+            tooltip = {
+                Tooltip(
+                    mode = io.github.suqi8.coui.kmp.basic.TooltipMode.Info,
+                ) {
+                    Column {
+                        io.github.suqi8.coui.kmp.basic.Text(
+                            text = title,
+                            style = io.github.suqi8.coui.kmp.theme.COUITheme
+                                .textStyles.bodyM,
+                            color = io.github.suqi8.coui.kmp.theme.COUITheme
+                                .colorScheme.labelPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        io.github.suqi8.coui.kmp.basic.Text(
+                            text = guide,
+                            style = io.github.suqi8.coui.kmp.theme.COUITheme
+                                .textStyles.bodyS,
+                            color = io.github.suqi8.coui.kmp.theme.COUITheme
+                                .colorScheme.labelSecondary,
+                        )
+                    }
+                }
+            },
+            modifier = modifier,
+            placement = io.github.suqi8.coui.kmp.basic.TooltipAnchorPosition.Below,
+            dismissOnTouchOutside = true,
+        ) {
+            anchor {
+                if (state.isVisible) {
+                    state.dismiss()
+                } else {
+                    scope.launch { state.show() }
+                }
             }
+        }
+    }
+    if (colors.isCoui) {
+        content()
+    } else {
+        // Nhánh M3 không có COUITheme ở gốc: bọc theme sáng/tối khớp
+        // bảng màu hiện tại (đoán tối bằng độ sáng chữ như TabBarGlass)
+        // để bong bóng không rơi về mặc định sáng khi đang tối/AMOLED.
+        val dark = colors.textPrimary.let {
+            (0.299f * it.red + 0.587f * it.green + 0.114f * it.blue) > 0.5f
+        }
+        val controller = remember(dark) {
+            io.github.suqi8.coui.kmp.theme.ThemeController(
+                colorSchemeMode = if (dark) {
+                    io.github.suqi8.coui.kmp.theme.ColorSchemeMode.Dark
+                } else {
+                    io.github.suqi8.coui.kmp.theme.ColorSchemeMode.Light
+                },
+            )
+        }
+        io.github.suqi8.coui.kmp.theme.COUITheme(controller = controller) {
+            content()
         }
     }
 }
@@ -391,6 +445,9 @@ fun AppSearchField(
     modifier: Modifier = Modifier,
     onSearchingChange: (Boolean) -> Unit = {},
     onSearch: (String) -> Unit = {},
+    // Tăng nonce để mở rộng + focus ô tìm từ ngoài (nút tìm kiếm cạnh
+    // thanh tab); 0 = không tự mở như cũ.
+    autoExpandNonce: Int = 0,
 ) {
     val colors = AquamorphicTheme.colors
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -398,6 +455,16 @@ fun AppSearchField(
         searching = value
         onSearchingChange(value)
         if (!value) onQueryChange("")
+    }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(autoExpandNonce) {
+        if (autoExpandNonce > 0) {
+            setSearching(true)
+            // Nhánh COUI InputField tự focus khi expanded; nhánh M3 cần
+            // xin focus tường minh. Pane tìm kiếm ẩn ngoài màn hình thì
+            // focusRequester chưa gắn nút nào, runCatching bỏ qua.
+            runCatching { focusRequester.requestFocus() }
+        }
     }
     if (colors.isCoui) {
         Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -421,7 +488,7 @@ fun AppSearchField(
         androidx.compose.material3.OutlinedTextField(
             value = query,
             onValueChange = { onQueryChange(it); if (!searching) setSearching(true) },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).focusRequester(focusRequester),
             singleLine = true,
             placeholder = { Text(placeholder) },
             leadingIcon = {
@@ -763,5 +830,363 @@ fun AppDropdownButton(
                 )
             }
         }
+    }
+}
+
+/**
+ * Tiến trình làm mới dùng chung (v1.5.0, Skill COUI): kiểu COUI dùng
+ * CompProgressIndicator gốc (Large 26dp / Small 14dp, kèm chữ khi có
+ * [text]), kiểu Material 3 dùng CircularProgressIndicator tương đương.
+ * Nút làm mới khi đang chạy hiện cái này thay icon/spinner tự chế; hết
+ * làm mới thì nơi gọi bỏ đi, không tự chạy nền.
+ */
+@Composable
+fun AppRefreshProgress(
+    modifier: Modifier = Modifier,
+    small: Boolean = false,
+    text: String? = null,
+) {
+    val colors = AquamorphicTheme.colors
+    if (colors.isCoui) {
+        io.github.suqi8.coui.kmp.basic.CompProgressIndicator(
+            modifier = modifier,
+            type = when {
+                text.isNullOrBlank() && small ->
+                    io.github.suqi8.coui.kmp.basic.CompProgressIndicatorType.Small
+                text.isNullOrBlank() ->
+                    io.github.suqi8.coui.kmp.basic.CompProgressIndicatorType.Large
+                small ->
+                    io.github.suqi8.coui.kmp.basic.CompProgressIndicatorType.SmallWithTextHorizontal
+                else ->
+                    io.github.suqi8.coui.kmp.basic.CompProgressIndicatorType.LargeWithTextVertical
+            },
+            text = text,
+        )
+        return
+    }
+    if (text.isNullOrBlank()) {
+        androidx.compose.material3.CircularProgressIndicator(
+            modifier = modifier.size(if (small) 16.dp else 26.dp),
+            strokeWidth = if (small) 2.dp else 2.5.dp,
+            color = colors.primary,
+        )
+    } else if (small) {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = colors.primary,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(text, fontSize = 13.sp, color = colors.textSecondary, maxLines = 1)
+        }
+    } else {
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+            androidx.compose.material3.CircularProgressIndicator(
+                modifier = Modifier.size(26.dp),
+                strokeWidth = 2.5.dp,
+                color = colors.primary,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text, fontSize = 13.sp, color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/**
+ * Kéo xuống làm mới dùng chung (v1.5.0, Skill COUI): kiểu COUI dùng
+ * PullToRefresh gốc (truyền [topAppBarScrollBehavior] của thanh trên
+ * khi màn có, chữ trạng thái tiếng Việt), kiểu Material 3 dùng
+ * PullToRefreshBox tương đương. [isRefreshing] do nơi gọi giữ và phải
+ * tắt chắc chắn khi xong/lỗi/timeout; kéo xuống gọi đúng [onRefresh]
+ * hiện có của màn, không thêm chạy nền/polling. Nội dung cuộn nằm
+ * trong [content] như cũ để kính mờ đầu trang (header ngoài vùng ghi,
+ * sàn glow) không đổi.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun AppPullToRefresh(
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    topAppBarScrollBehavior: io.github.suqi8.coui.kmp.basic.ScrollBehavior? = null,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    // Khoảng chừa đầu trang (header kính mờ phủ trên nội dung): chỉ
+    // đẩy vòng chỉ báo xuống dưới header, nội dung vẫn tràn lên dưới
+    // header như cũ.
+    indicatorTopPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    content: @Composable () -> Unit,
+) {
+    val colors = AquamorphicTheme.colors
+    if (colors.isCoui) {
+        io.github.suqi8.coui.kmp.basic.PullToRefresh(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = modifier,
+            contentPadding = PaddingValues(
+                top = contentPadding.calculateTopPadding() + indicatorTopPadding,
+            ),
+            topAppBarScrollBehavior = topAppBarScrollBehavior,
+            refreshTexts = listOf(
+                "Kéo xuống để làm mới",
+                "Thả để làm mới",
+                "Đang làm mới…",
+                "Đã làm mới",
+            ),
+        ) { content() }
+        return
+    }
+    val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier,
+        state = pullState,
+        indicator = {
+            androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                state = pullState,
+                isRefreshing = isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .padding(top = indicatorTopPadding),
+            )
+        },
+    ) { content() }
+}
+
+/**
+ * Stepper +/− dùng chung (v1.5.0, Skill COUI): kiểu COUI dùng Stepper
+ * gốc (nút tròn 32dp, giữ để lặp, rung từng bước), kiểu Material 3 giữ
+ * nút tròn tương đương. [onValueClick] (ấn vào số để nhập tay) và
+ * [valueText] (vd ∞ khi 0 = không giới hạn) chỉ áp ở nhánh M3; nhánh
+ * COUI Stepper tự vẽ số nên hiện đúng giá trị, ấn vào vùng số vẫn mở
+ * nhập tay qua lớp phủ trong suốt ở giữa.
+ */
+@Composable
+fun AppStepper(
+    value: Int,
+    onValueChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    minValue: Int = 0,
+    maxValue: Int = 99,
+    enabled: Boolean = true,
+    valueText: String? = null,
+    valueContentDescription: String? = null,
+    onValueClick: (() -> Unit)? = null,
+) {
+    val colors = AquamorphicTheme.colors
+    if (colors.isCoui) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            io.github.suqi8.coui.kmp.basic.Stepper(
+                value = value.coerceIn(minValue, maxValue),
+                onValueChange = onValueChange,
+                minValue = minValue,
+                maxValue = maxValue,
+                enabled = enabled,
+            )
+            if (onValueClick != null) {
+                Box(
+                    Modifier.size(width = 44.dp, height = 36.dp)
+                        .clickable(enabled = enabled, role = Role.Button) { onValueClick() }
+                        .semantics {
+                            if (valueContentDescription != null) {
+                                contentDescription = valueContentDescription
+                            }
+                        },
+                )
+            }
+        }
+        return
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        AppStepperButton("−", enabled = enabled && value > minValue) {
+            onValueChange((value - 1).coerceIn(minValue, maxValue))
+        }
+        Text(
+            valueText ?: value.toString(),
+            fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.primary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.heightIn(min = 48.dp)
+                .then(
+                    if (onValueClick != null) {
+                        Modifier.clickable(enabled = enabled, role = Role.Button) {
+                            onValueClick()
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
+                .semantics {
+                    if (valueContentDescription != null) {
+                        contentDescription = valueContentDescription
+                    }
+                }
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+        )
+        AppStepperButton("+", enabled = enabled && value < maxValue) {
+            onValueChange((value + 1).coerceIn(minValue, maxValue))
+        }
+    }
+}
+
+@Composable
+private fun AppStepperButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val colors = AquamorphicTheme.colors
+    Box(
+        Modifier.size(48.dp).clip(CircleShape)
+            .background(
+                if (enabled) colors.secondarySurface
+                else colors.secondarySurface.copy(alpha = 0.4f)
+            )
+            .clickable(enabled = enabled, role = Role.Button) { onClick() }
+            .semantics {
+                contentDescription = if (label == "−") "Giảm" else "Tăng"
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label, fontSize = 20.sp, fontWeight = FontWeight.Medium,
+            color = colors.textPrimary.copy(alpha = if (enabled) 1f else 0.4f),
+        )
+    }
+}
+
+/**
+ * Hàng slider số nguyên dùng chung (v1.5.0, Skill COUI): kiểu COUI dùng
+ * SliderPreference gốc đúng tham số slider tab Hiệu ứng của Fluid
+ * (title + valueText cuối hàng + valueRange, insideMargin ngang 0 dọc
+ * 10dp khi nằm trong thẻ đã có lề), kiểu Material 3 giữ Slider M3
+ * tương đương. Giá trị/bước/khoảng do nơi gọi giữ như cũ; [summary]
+ * chỉ hiện ở nhánh COUI (phụ đề của SliderPreference).
+ */
+@Composable
+fun AppSliderRow(
+    label: String,
+    value: Int,
+    valueLabel: String,
+    range: IntRange,
+    enabled: Boolean = true,
+    summary: String? = null,
+    steps: Int = 0,
+    insideMargin: PaddingValues = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
+    modifier: Modifier = Modifier,
+    onValueChange: (Int) -> Unit,
+) {
+    val colors = AquamorphicTheme.colors
+    if (colors.isCoui) {
+        io.github.suqi8.coui.kmp.preference.SliderPreference(
+            value = value.toFloat().coerceIn(range.first.toFloat(), range.last.toFloat()),
+            onValueChange = { onValueChange(it.roundToInt()) },
+            modifier = modifier,
+            title = label,
+            summary = summary,
+            valueText = valueLabel,
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = steps,
+            enabled = enabled,
+            insideMargin = insideMargin,
+        )
+        return
+    }
+    Column(modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (enabled) colors.textPrimary else colors.textSecondary,
+            )
+            Text(
+                text = valueLabel,
+                fontSize = 12.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                color = colors.primary,
+            )
+        }
+        if (!summary.isNullOrBlank()) {
+            Text(text = summary, fontSize = 12.sp, color = colors.textSecondary)
+        }
+        androidx.compose.material3.Slider(
+            value = value.toFloat().coerceIn(range.first.toFloat(), range.last.toFloat()),
+            onValueChange = { onValueChange(it.roundToInt()) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = steps,
+            enabled = enabled,
+            colors = androidx.compose.material3.SliderDefaults.colors(
+                thumbColor = colors.primary,
+                activeTrackColor = colors.primary,
+                inactiveTrackColor = colors.secondarySurface,
+            ),
+        )
+    }
+}
+
+/**
+ * Trạng thái đang làm mới dùng chung cho nút Làm mới/kéo xuống làm mới:
+ * [run] bật cờ, chạy đúng hàm nạp lại hiện có của màn, tắt cờ chắc
+ * chắn ở finally kể cả lỗi và quá [timeoutMs] (không chạy nền, không
+ * polling; lệnh root bên dưới vẫn tự hết hạn theo RootShell).
+ */
+class AppRefreshingState {
+    var isRefreshing by mutableStateOf(false)
+        private set
+
+    suspend fun run(timeoutMs: Long = 20_000L, block: suspend () -> Unit) {
+        if (isRefreshing) return
+        isRefreshing = true
+        try {
+            kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { block() }
+        } finally {
+            isRefreshing = false
+        }
+    }
+}
+
+@Composable
+fun rememberAppRefreshing(): AppRefreshingState = remember { AppRefreshingState() }
+
+/**
+ * Thanh tiến trình ngang dùng chung: kiểu COUI dùng
+ * LinearProgressIndicator gốc, kiểu Material 3 dùng bản M3 tương
+ * đương. [progress] null = không xác định.
+ */
+@Composable
+fun AppLinearProgress(
+    modifier: Modifier = Modifier,
+    progress: Float? = null,
+    color: androidx.compose.ui.graphics.Color? = null,
+) {
+    val colors = AquamorphicTheme.colors
+    if (colors.isCoui) {
+        io.github.suqi8.coui.kmp.basic.LinearProgressIndicator(
+            modifier = modifier,
+            progress = progress,
+            colors = io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
+                .progressIndicatorColors(
+                    foregroundColor = color ?: COUITheme.colorScheme.primary,
+                ),
+        )
+        return
+    }
+    if (progress == null) {
+        androidx.compose.material3.LinearProgressIndicator(
+            modifier = modifier,
+            color = color ?: colors.primary,
+            trackColor = colors.secondarySurface,
+        )
+    } else {
+        androidx.compose.material3.LinearProgressIndicator(
+            progress = { progress },
+            modifier = modifier,
+            color = color ?: colors.primary,
+            trackColor = colors.secondarySurface,
+        )
     }
 }

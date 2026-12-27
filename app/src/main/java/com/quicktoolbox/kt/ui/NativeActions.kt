@@ -125,15 +125,30 @@ class NativeActions(
 
     /**
      * Mở đúng mục ColorTweaks từ thanh tìm kiếm toàn app ở app chính.
-     * route: home/downloads/inxlocker/luckytool/system/settings/moduleSettings;
-     * tab chỉ dùng cho downloads: downloads/updates/done/settings.
-     * Giá trị lạ bị đưa về home/rỗng đúng như Bridge.
+     * route: home/inxlocker/luckytool/system/settings/moduleSettings;
+     * route cũ downloads chuyển về tab Tải xuống chính (tab là tab con
+     * downloads/updates/done/settings). Giá trị lạ bị đưa về home/rỗng
+     * đúng như Bridge.
      */
     fun openColorTweaksRoute(route: String, tab: String) {
         act.runOnUiThread {
             try {
+                if (route.trim().lowercase() == "downloads") {
+                    val safeTab = tab.trim().lowercase()
+                    val intent = Intent()
+                        .setClassName(act.packageName, "com.quicktoolbox.kt.ComposeMainActivity")
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra("qt_tab", "dl")
+                        .putExtra(
+                            "qt_downloads_tab",
+                            if (safeTab == "settings") "downloads" else safeTab
+                        )
+                        .putExtra("qt_downloads_settings", safeTab == "settings")
+                    act.startActivity(intent)
+                    return@runOnUiThread
+                }
                 val safeRoute = route.trim().lowercase()
-                    .takeIf { it in setOf("home", "downloads", "inxlocker", "luckytool", "system", "settings", "modulesettings", "maintenance", "statusbarhider", "adblock", "companions", "credits") }
+                    .takeIf { it in setOf("home", "inxlocker", "luckytool", "system", "settings", "modulesettings", "maintenance", "statusbarhider", "adblock", "companions", "credits") }
                     ?: "home"
                 val safeTab = tab.trim().lowercase()
                     .takeIf { it in setOf("downloads", "updates", "done", "settings") }
@@ -445,6 +460,10 @@ class NativeActions(
                 if (desc == null) {
                     Toast.makeText(act, "Chưa có bản sao lưu tự động nào", Toast.LENGTH_LONG).show()
                 } else {
+                    // Bắt buộc dialog hệ thống: luồng NativeActions chạy
+                    // ngoài composition (kết quả picker/thread), không có
+                    // Scaffold COUI cho OverlayDialog; bản Compose trong
+                    // Cài đặt đã dùng AppDialog/OverlayDialog.
                     AlertDialog.Builder(act)
                         .setTitle("Khôi phục sao lưu gần nhất?")
                         .setMessage("$desc\nCấu hình hiện tại sẽ được giữ lại để khôi phục ngược.")
@@ -516,6 +535,8 @@ class NativeActions(
                         ActivityLog.record(act, ActivityLog.SRC_APP, "Nhập cấu hình — file không hợp lệ, chưa ghi đè gì", true)
                         Toast.makeText(act, "File không phải cấu hình của OnePlus Ace3V, chưa ghi đè gì", Toast.LENGTH_LONG).show()
                     } else {
+                        // Bắt buộc dialog hệ thống như khôi phục ở trên:
+                        // ngoài composition, không Scaffold COUI.
                         AlertDialog.Builder(act)
                             .setTitle("Nhập cấu hình?")
                             .setMessage("$desc\nCấu hình hiện tại sẽ tự sao lưu trước khi ghi đè.")

@@ -82,6 +82,15 @@ fun SettingsScreen(
     val scrollOffsetPx = maxOf(couiScrollBehavior.glowScrollOffsetPx(), com.quicktoolbox.kt.guard.ui.components.glowFloorPx())
     val showGlow = glowBackdrop != null
     val content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit = { padding ->
+        // Kéo xuống làm mới theo Skill COUI: đọc lại trạng thái/cấu hình
+        // FCMfix đúng hàm hiện có.
+        com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
+            isRefreshing = state.refreshing,
+            onRefresh = actions::refreshStatus,
+            modifier = Modifier.fillMaxSize(),
+            topAppBarScrollBehavior = if (isCoui) couiScrollBehavior else null,
+            indicatorTopPadding = padding.calculateTopPadding(),
+        ) {
         LazyColumn(
             Modifier.fillMaxSize()
                 .then(if (isCoui) Modifier.nestedScroll(couiScrollBehavior.nestedScrollConnection) else Modifier)
@@ -183,6 +192,7 @@ fun SettingsScreen(
                     ) { confirmAllowAll = true }
                 }
             }
+        }
         }
     }
     if (isCoui) {

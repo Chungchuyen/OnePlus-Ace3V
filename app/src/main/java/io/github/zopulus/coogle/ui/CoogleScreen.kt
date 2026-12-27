@@ -222,6 +222,7 @@ fun CoogleScreen(
     onUiStyle: (UiStyle) -> Unit,
     // Chủ đề dùng chung với app chính (UiPrefs).
     sharedTheme: String = "auto",
+    onRefresh: () -> Unit = {},
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     var subPage by rememberSaveable { mutableStateOf(SubPage.NONE) }
@@ -281,6 +282,7 @@ fun CoogleScreen(
                                 onAbout = { subPage = SubPage.ABOUT },
                                 onRestart = onRestart,
                                 onUiStyle = onUiStyle,
+                                onRefresh = onRefresh,
                             )
                         } else {
                             MaterialCoogleApp(
@@ -297,6 +299,7 @@ fun CoogleScreen(
                                 onAbout = { subPage = SubPage.ABOUT },
                                 onRestart = onRestart,
                                 onUiStyle = onUiStyle,
+                                onRefresh = onRefresh,
                             )
                         }
                         SubPage.ABOUT -> AboutPage(
@@ -364,6 +367,7 @@ private fun CouiCoogleApp(
     onUiStyle: (UiStyle) -> Unit,
     // Chủ đề dùng chung với app chính (UiPrefs).
     sharedTheme: String = "auto",
+    onRefresh: () -> Unit = {},
 ) {
     val pager = rememberPagerState(initialPage = initialTab.ordinal, pageCount = { MainTab.entries.size })
     val scope = rememberCoroutineScope()
@@ -418,6 +422,7 @@ private fun CouiCoogleApp(
                                 onCompanionInfo = { onInfo(DialogKind.COMPANION_INFO) },
                                 onRestart = onRestart,
                                 onOpenFeatures = { openTab(MainTab.FEATURES) },
+                                onRefresh = onRefresh,
                             )
                             MainTab.FEATURES -> CouiFeaturesTab(
                                 state = state,
@@ -428,6 +433,7 @@ private fun CouiCoogleApp(
                                 onLiveCaptionSettings = onLiveCaptionSettings,
                                 onGrantMissingScopes = onGrantMissingScopes,
                                 onRestart = onRestart,
+                                onRefresh = onRefresh,
                             )
                             MainTab.SETTINGS -> CouiSettingsTab(
                                 state = state,
@@ -439,6 +445,7 @@ private fun CouiCoogleApp(
                                 onUiStyle = onUiStyle,
                                 onIconVisibility = onIconVisibility,
                                 onAbout = onAbout,
+                                onRefresh = onRefresh,
                             )
                         }
                     }
@@ -552,8 +559,14 @@ internal fun CouiPageList(
     state: LazyListState,
     padding: PaddingValues,
     scrollBehavior: CouiScrollBehavior,
+    isRefreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
+    // Kéo xuống làm mới theo Skill COUI (PullToRefresh gốc, truyền
+    // scroll behavior của thanh trên); không có hàm làm mới thì không
+    // gắn giả. Header kính mờ nằm ngoài vùng này.
+    val list: @Composable () -> Unit = {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = state,
@@ -571,6 +584,18 @@ internal fun CouiPageList(
             trackPadding = padding,
         )
     }
+    }
+    if (onRefresh != null) {
+        com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize(),
+            topAppBarScrollBehavior = scrollBehavior,
+            indicatorTopPadding = padding.calculateTopPadding(),
+        ) { list() }
+    } else {
+        list()
+    }
 }
 
 private fun Modifier.couiCardSpacing(horizontalPadding: Dp): Modifier =
@@ -586,6 +611,7 @@ private fun CouiHomeTab(
     onCompanionInfo: () -> Unit,
     onRestart: () -> Unit,
     onOpenFeatures: () -> Unit,
+    onRefresh: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     val companionTitle = stringResource(R.string.cg_pref_companion_title)
@@ -603,7 +629,7 @@ private fun CouiHomeTab(
         val companionSummary = companionSummaryText(state)
         val featuresSummary = featuresSummaryText(state)
 
-        CouiPageList(listState, pagePadding.withBottomBar(bottomBarPadding), scrollBehavior) {
+        CouiPageList(listState, pagePadding.withBottomBar(bottomBarPadding), scrollBehavior, isRefreshing = state.refreshing, onRefresh = onRefresh) {
             item(key = "status") {
                 val colors = COUITheme.colorScheme
                 val (statusTitle, statusSummary) = statusTexts(state)
@@ -681,6 +707,9 @@ private fun CouiHomeTab(
                                 enabled = canInteract,
                                 onClick = onCompanion,
                                 onInfo = onCompanionInfo,
+                                infoGuide = stringResource(
+                                    R.string.cg_info_companion_message
+                                ),
                             )
                         }
                     }
@@ -700,6 +729,7 @@ private fun CouiFeaturesTab(
     onLiveCaptionSettings: () -> Unit,
     onGrantMissingScopes: (List<String>) -> Unit,
     onRestart: () -> Unit,
+    onRefresh: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     CouiPageScaffold(
@@ -711,7 +741,7 @@ private fun CouiFeaturesTab(
         val canGrant = state.canInteract
         val missingAll = state.allMissingEnabledScopes
 
-        CouiPageList(listState, pagePadding.withBottomBar(bottomBarPadding), scrollBehavior) {
+        CouiPageList(listState, pagePadding.withBottomBar(bottomBarPadding), scrollBehavior, isRefreshing = state.refreshing, onRefresh = onRefresh) {
             if (state.connected == true && missingAll.isNotEmpty()) {
                 item(key = "features_missing_scopes") {
                     TopTips(
@@ -746,12 +776,13 @@ private fun CouiSettingsTab(
     onUiStyle: (UiStyle) -> Unit,
     onIconVisibility: (Boolean) -> Unit,
     onAbout: () -> Unit,
+    onRefresh: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     CouiPageScaffold(
         title = stringResource(R.string.cg_tab_settings),
     ) { pagePadding, scrollBehavior, horizontalPadding ->
-        CouiPageList(listState, pagePadding.withBottomBar(bottomBarPadding), scrollBehavior) {
+        CouiPageList(listState, pagePadding.withBottomBar(bottomBarPadding), scrollBehavior, isRefreshing = state.refreshing, onRefresh = onRefresh) {
             couiGroup("group_other_settings", R.string.cg_group_other_settings, horizontalPadding) {
                 otherSettingsRows(state, onSetting, onCompanion, onCompanionInfo, onRestart)
             }
@@ -807,6 +838,7 @@ private fun MaterialCoogleApp(
     onUiStyle: (UiStyle) -> Unit,
     // Chủ đề dùng chung với app chính (UiPrefs).
     sharedTheme: String = "auto",
+    onRefresh: () -> Unit = {},
 ) {
     val pager = rememberPagerState(initialPage = initialTab.ordinal, pageCount = { MainTab.entries.size })
     val scope = rememberCoroutineScope()
@@ -883,6 +915,7 @@ private fun MaterialCoogleApp(
                         onCompanion = onCompanion,
                         onCompanionInfo = { onInfo(DialogKind.COMPANION_INFO) },
                         onOpenFeatures = { openTab(MainTab.FEATURES) },
+                        onRefresh = onRefresh,
                     )
                     MainTab.FEATURES -> MaterialFeaturesTab(
                         modifier = bodyModifier,
@@ -892,6 +925,7 @@ private fun MaterialCoogleApp(
                         onLiveCaptionInfo = { onInfo(DialogKind.LIVE_CAPTION_INFO) },
                         onLiveCaptionSettings = onLiveCaptionSettings,
                         onGrantMissingScopes = onGrantMissingScopes,
+                        onRefresh = onRefresh,
                     )
                     MainTab.SETTINGS -> MaterialSettingsTab(
                         modifier = bodyModifier,
@@ -903,6 +937,7 @@ private fun MaterialCoogleApp(
                         onUiStyle = onUiStyle,
                         onIconVisibility = onIconVisibility,
                         onAbout = onAbout,
+                        onRefresh = onRefresh,
                     )
                 }
             }
@@ -919,14 +954,21 @@ private fun MaterialHomeTab(
     onCompanion: () -> Unit,
     onCompanionInfo: () -> Unit,
     onOpenFeatures: () -> Unit,
+    onRefresh: () -> Unit = {},
 ) {
     val canInteract = state.canInteract
     val missingAll = state.allMissingEnabledScopes
     val companionSummary = companionSummaryText(state)
     val featuresSummary = featuresSummaryText(state)
 
+    com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
+        isRefreshing = state.refreshing,
+        onRefresh = onRefresh,
+        modifier = modifier,
+    ) {
     Column(
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -1013,9 +1055,11 @@ private fun MaterialHomeTab(
                 onClick = onCompanion,
                 enabled = canInteract,
                 onInfo = onCompanionInfo,
+                infoGuide = stringResource(R.string.cg_info_companion_message),
             )
         }
         Spacer(Modifier.height(16.dp))
+    }
     }
 }
 
@@ -1059,12 +1103,19 @@ private fun MaterialFeaturesTab(
     onLiveCaptionInfo: () -> Unit,
     onLiveCaptionSettings: () -> Unit,
     onGrantMissingScopes: (List<String>) -> Unit,
+    onRefresh: () -> Unit = {},
 ) {
     val canGrant = state.canInteract
     val missingAll = state.allMissingEnabledScopes
 
+    com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
+        isRefreshing = state.refreshing,
+        onRefresh = onRefresh,
+        modifier = modifier,
+    ) {
     Column(
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
     ) {
@@ -1091,6 +1142,7 @@ private fun MaterialFeaturesTab(
         }
         Spacer(Modifier.height(24.dp))
     }
+    }
 }
 
 @Composable
@@ -1104,9 +1156,16 @@ private fun MaterialSettingsTab(
     onUiStyle: (UiStyle) -> Unit,
     onIconVisibility: (Boolean) -> Unit,
     onAbout: () -> Unit,
+    onRefresh: () -> Unit = {},
 ) {
+    com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
+        isRefreshing = state.refreshing,
+        onRefresh = onRefresh,
+        modifier = modifier,
+    ) {
     Column(
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
     ) {
@@ -1117,6 +1176,7 @@ private fun MaterialSettingsTab(
             appearanceRows(state, onUiStyle, onIconVisibility, onAbout)
         }
         Spacer(Modifier.height(24.dp))
+    }
     }
 }
 
@@ -1129,7 +1189,8 @@ private fun SettingsGroupBuilder.assistantSearchRows(
         val icon = if (LocalUiStyle.current.isCouiLike) COUIIcons.Mic else ControlIcons.Mic
         FeatureToggle(index, count, FeaturePolicy.HEY_GOOGLE, icon,
             "Hey Google", stringResource(state.heySummaryRes),
-            state, onSetting, onHeyGoogleInfo)
+            state, onSetting, onHeyGoogleInfo,
+            infoGuide = stringResource(R.string.cg_info_hey_google_message))
     }
     item(FeaturePolicy.NAVIGATION) { index, count ->
         val icon = if (LocalUiStyle.current.isCouiLike) ImageVector.vectorResource(R.drawable.ic_navigation_coui) else ControlIcons.TouchApp
@@ -1223,7 +1284,8 @@ private fun SettingsGroupBuilder.otherSettingsRows(
             companionSummaryText(state),
             enabled = available,
             onClick = onCompanion,
-            onInfo = onCompanionInfo)
+            onInfo = onCompanionInfo,
+            infoGuide = stringResource(R.string.cg_info_companion_message))
     }
     item("restart_scopes") { index, count ->
         val icon = if (LocalUiStyle.current.isCouiLike) COUIIcons.Refresh else ControlIcons.Restart
@@ -1319,6 +1381,7 @@ private fun LiveCaptionFeatureRow(
                 onChange = { onSetting(key, it) },
                 saving = saving,
                 onInfo = onInfo,
+                infoGuide = stringResource(R.string.cg_info_live_caption_message),
             )
             Row(
                 modifier = Modifier
@@ -1368,6 +1431,7 @@ private fun LiveCaptionFeatureRow(
                 onChange = { onSetting(key, it) },
                 saving = saving,
                 onInfo = onInfo,
+                infoGuide = stringResource(R.string.cg_info_live_caption_message),
             )
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp),
@@ -1401,13 +1465,14 @@ private fun LiveCaptionFeatureRow(
 
 @Composable
 private fun FeatureToggle(index: Int, count: Int, key: String, icon: ImageVector, title: String, summary: String,
-    state: CoogleState, onSetting: (String, Boolean) -> Unit, onInfo: (() -> Unit)? = null) {
+    state: CoogleState, onSetting: (String, Boolean) -> Unit, onInfo: (() -> Unit)? = null,
+    infoGuide: String? = null) {
     val pending = state.pendingChanges[key]
     val checked = pending ?: state.features[key]
     val missing = state.missingScopesFor(key)
     val text = if (missing.isEmpty()) summary else stringResource(R.string.cg_summary_missing_scopes, formatScopeList(missing))
     ToggleRow(index, count, icon, title, text, checked, state.canChangeFeature(key, checked != true),
-        { onSetting(key, it) }, pending != null, onInfo)
+        { onSetting(key, it) }, pending != null, onInfo, infoGuide)
 }
 
 @Composable
@@ -1528,7 +1593,36 @@ private fun Modifier.interceptInfoTap(label: String, onClick: () -> Unit): Modif
 }
 
 @Composable
-private fun CouiTitleInfoIcon(topicTitle: String, onClick: () -> Unit) {
+private fun CouiTitleInfoIcon(
+    topicTitle: String,
+    onClick: () -> Unit,
+    guide: String? = null,
+) {
+    // Icon i: có guide thì hiện tooltip COUI tại chỗ (Skill COUI mục
+    // Tooltip); không guide giữ dialog cũ. Trạng thái/giá trị trên hàng
+    // không bị ẩn sau icon.
+    if (guide != null) {
+        com.quicktoolbox.kt.guard.ui.components.AppInfoTooltip(
+            title = topicTitle,
+            guide = guide,
+        ) { toggle ->
+            Box(
+                Modifier
+                    .width(34.dp)
+                    .height(22.dp)
+                    .interceptInfoTap(topicTitle, toggle),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                CouiIcon(
+                    COUIIcons.Info,
+                    contentDescription = stringResource(R.string.cg_action_more_info),
+                    modifier = Modifier.size(16.5.dp),
+                    tint = COUITheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
+        return
+    }
     val label = stringResource(R.string.cg_action_view_info, topicTitle)
     Box(
         modifier = Modifier
@@ -1547,7 +1641,33 @@ private fun CouiTitleInfoIcon(topicTitle: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MaterialTitleInfoIcon(topicTitle: String, onClick: () -> Unit) {
+private fun MaterialTitleInfoIcon(
+    topicTitle: String,
+    onClick: () -> Unit,
+    guide: String? = null,
+) {
+    if (guide != null) {
+        com.quicktoolbox.kt.guard.ui.components.AppInfoTooltip(
+            title = topicTitle,
+            guide = guide,
+        ) { toggle ->
+            Box(
+                Modifier
+                    .width(34.dp)
+                    .height(22.dp)
+                    .interceptInfoTap(topicTitle, toggle),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Icon(
+                    ControlIcons.OutlinedInfo,
+                    contentDescription = stringResource(R.string.cg_action_more_info),
+                    modifier = Modifier.size(17.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        return
+    }
     val label = stringResource(R.string.cg_action_view_info, topicTitle)
     Box(
         modifier = Modifier
@@ -1617,7 +1737,7 @@ private fun SettingRow(
 ) {
     if (LocalUiStyle.current.isCouiLike) {
         if (onInfo != null) {
-            CouiInfoArrowPreference(icon, title, summary, enabled, onClick, onInfo)
+            CouiInfoArrowPreference(icon, title, summary, enabled, onClick, onInfo, infoGuide)
         } else {
             ArrowPreference(
                 title = title, summary = summary,
@@ -1627,7 +1747,7 @@ private fun SettingRow(
             )
         }
     } else {
-        MaterialSettingRow(index, count, icon, title, summary, onClick, enabled = enabled, onInfo = onInfo)
+        MaterialSettingRow(index, count, icon, title, summary, onClick, enabled = enabled, onInfo = onInfo, infoGuide = infoGuide)
     }
 }
 
@@ -1656,7 +1776,7 @@ internal fun MaterialSettingRow(index: Int, count: Int, icon: ImageVector, title
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(title)
-                    MaterialTitleInfoIcon(title, onInfo)
+                    MaterialTitleInfoIcon(title, onInfo, infoGuide)
                 }
             }
         }

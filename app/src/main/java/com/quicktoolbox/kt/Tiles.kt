@@ -286,6 +286,9 @@ class SoftResetTile : ActionTile() {
 class SoftResetConfirmActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Bắt buộc dialog hệ thống: Activity xác nhận từ ô Cài đặt nhanh
+        // không có Compose/Scaffold COUI để OverlayDialog đăng ký, và
+        // WindowDialog COUI cũng cần composition; giữ AlertDialog gốc.
         AlertDialog.Builder(this)
             .setTitle("Khởi động lại mềm?")
             .setMessage(
@@ -513,23 +516,15 @@ class DownloadClipboardActivity : Activity() {
     }
 
     private fun openDownloads(sharedText: String) {
-        val intent = Intent(
-            this, net.rainview.colortweaks.MainActivity::class.java
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        // Luôn chỉ rõ route + tab Đang tải: trước đây đường ACTION_SEND
-        // không đặt route nên app đang mở ở màn/tab khác thì ở nguyên đó,
-        // không vào được tab Đang tải (Nguyễn báo v1.4.8).
-        intent.putExtra("qt_colortweaks_route", "downloads")
-        intent.putExtra("qt_colortweaks_tab", "downloads")
+        // Vào thẳng tab Tải xuống chính -> tab con Đang tải như v1.4.9
+        // (trước đây mở màn Tải xuống trong ColorTweaks). Luôn chỉ rõ
+        // tab + tab con để app đang mở ở màn khác vẫn vào đúng chỗ.
+        val intent = Intent(this, ComposeMainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        intent.putExtra("qt_tab", "dl")
+        intent.putExtra("qt_downloads_tab", "downloads")
         if (sharedText.isNotBlank()) {
-            intent.action = Intent.ACTION_SEND
-            intent.type = "text/plain"
-            intent.putExtra(Intent.EXTRA_TEXT, sharedText)
-        } else {
-            intent.putExtra(
-                net.rainview.colortweaks.download.DownloadEngine.EXTRA_OPEN_DOWNLOADS,
-                true,
-            )
+            intent.putExtra("qt_shared_text", sharedText)
         }
         runCatching { startActivity(intent) }
     }

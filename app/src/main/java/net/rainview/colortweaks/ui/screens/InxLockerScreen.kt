@@ -3,20 +3,14 @@ package net.rainview.colortweaks.ui.screens
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -198,44 +192,35 @@ fun InxLockerScreen(
                     .padding(horizontal = 12.dp)
                     .padding(bottom = 12.dp),
             ) {
-                if (installers.isEmpty()) {
-                    BasicComponent(
-                        title = stringResource(R.string.ct_inx_installer_empty),
-                    )
-                } else {
-                    installers.forEach { (label, pkg, activity) ->
+                // Danh sách chọn app dùng chung (mẫu FCMfix): trình cài
+                // đặt đang chọn lên đầu + dấu tick chọn một; danh sách
+                // ngắn nên AlphabetIndexBar tự ẩn (dưới 12 mục).
+                com.quicktoolbox.kt.guard.ui.components.AppPickerList(
+                    entries = installers.map { (label, pkg, activity) ->
                         val selected = pkg == installerPkg && activity == installerActivity
-                        ArrowPreference(
-                            title = label,
-                            summary = if (selected) {
+                        com.quicktoolbox.kt.guard.ui.components.AppListEntry(
+                            key = "$pkg/$activity",
+                            pkg = pkg,
+                            label = label,
+                            subtitle = if (selected) {
                                 stringResource(R.string.ct_inx_installer_selected, pkg)
                             } else {
                                 pkg
                             },
-                            // Chấm trạng thái ở vị trí chuẩn đầu hàng
-                            // (ô giữ chỗ cố định), không phủ cuối hàng
-                            // đè lên icon i/mũi tên (Nguyễn báo v1.4.3).
-                            startAction = {
-                                Box(
-                                    modifier = Modifier.size(18.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (selected) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(10.dp)
-                                                .background(Color(0xFF2ECC71), CircleShape),
-                                        )
-                                    }
-                                }
-                            },
-                            onClick = { selectInstaller(pkg, activity) },
+                            selected = selected,
                         )
-                    }
-                }
+                    },
+                    onToggle = { entry, _ ->
+                        val pkg = entry.key.substringBefore('/')
+                        val activity = entry.key.substringAfter('/')
+                        selectInstaller(pkg, activity)
+                    },
+                    trailingMode =
+                        com.quicktoolbox.kt.guard.ui.components.AppListTrailingMode.MARK,
+                    emptyText = stringResource(R.string.ct_inx_installer_empty),
+                )
             }
         }
-
         item(key = "note") {
             Card(
                 modifier = Modifier

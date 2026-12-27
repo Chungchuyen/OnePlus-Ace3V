@@ -49,18 +49,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -95,7 +90,6 @@ import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.ViewBlurStyle
 import io.github.suqi8.coui.kmp.blur.couiViewBlur
 import io.github.suqi8.coui.kmp.effect.MaterialBackdropSpec
-import io.github.suqi8.coui.kmp.preference.SliderPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import shop.terramoor.github.io.settings.ColorLyricBridge
 import shop.terramoor.github.io.settings.FluidLyricsUiState
@@ -411,6 +405,7 @@ fun CustomizeTabContent(
                         },
                         onOpenSourceOrder = { showSourceOrderSheet = true },
                         onResetDefaults = onResetLyricsDefaults,
+                        onRefreshLspStatus = onRefreshLspStatus,
                     )
                 }
             }
@@ -435,6 +430,7 @@ fun CustomizeTabContent(
                 },
                 onOpenSourceOrder = { showSourceOrderSheet = true },
                 onResetDefaults = onResetLyricsDefaults,
+                onRefreshLspStatus = onRefreshLspStatus,
             )
         }
     }
@@ -594,9 +590,14 @@ private fun LyricsHomeSection(
             )
             IconButton(
                 onClick = { ColorLyricBridge.loadRecentLyrics() },
+                enabled = !state.isLoadingRecentLyrics,
                 modifier = Modifier.size(28.dp)
             ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                if (state.isLoadingRecentLyrics) {
+                    AppRefreshProgress(small = true)
+                } else {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Làm mới lời bài hát gần đây", tint = colors.primary, modifier = Modifier.size(16.dp))
+                }
             }
         }
 
@@ -608,7 +609,7 @@ private fun LyricsHomeSection(
                     .weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp, color = colors.primary)
+                AppRefreshProgress()
             }
         } else if (state.recentLyrics.isEmpty()) {
             Box(
@@ -1232,7 +1233,28 @@ private fun CustomizeSectionContent(
     onOpenPlayers: () -> Unit,
     onOpenSourceOrder: () -> Unit,
     onResetDefaults: () -> Unit,
+    onRefreshLspStatus: () -> Unit,
 ) {
+    // Kéo xuống làm mới theo Skill COUI: đọc lại trạng thái LSPosed +
+    // lời bài hát gần đây đúng hàm hiện có; vuốt ngang chuyển mục con
+    // ở thẻ chứa ngoài, không giành cử chỉ.
+    val refreshState = rememberAppRefreshing()
+    val refreshScope = rememberCoroutineScope()
+    AppPullToRefresh(
+        isRefreshing = refreshState.isRefreshing ||
+            lyricsState.connection == XposedConnectionState.CHECKING ||
+            lyricsState.isLoadingRecentLyrics,
+        onRefresh = {
+            refreshScope.launch {
+                refreshState.run {
+                    onRefreshLspStatus()
+                    ColorLyricBridge.loadRecentLyrics()
+                    kotlinx.coroutines.delay(600L)
+                }
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) {
     when (activeSection) {
         0 -> LyricsHomeSection(
             isVi = isVi,
@@ -1287,6 +1309,7 @@ private fun CustomizeSectionContent(
                 onResetDefaults = onResetDefaults
             )
         }
+    }
     }
 }
 
@@ -1433,7 +1456,6 @@ private fun ManualLyricsSearchBottomSheet(
     onDismiss: () -> Unit
 ) {
     val colors = AquamorphicTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val nowPlayingQuery = remember(state.nowPlayingTitle, state.nowPlayingArtist) {
         listOf(state.nowPlayingTitle, state.nowPlayingArtist).filter { it.isNotBlank() }.joinToString(" ")
     }
@@ -1613,7 +1635,7 @@ private fun ManualLyricsSearchBottomSheet(
                             }
 
                             if (isApplying) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.primary)
+                                AppRefreshProgress(small = true)
                             }
                         }
                     }
@@ -1632,7 +1654,6 @@ private fun LyricsSourceOrderBottomSheet(
     onDismiss: () -> Unit
 ) {
     val colors = AquamorphicTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val orderedDisplay = remember(enabledSources, allSources) {
         enabledSources + allSources.filterNot { it in enabledSources }
     }
@@ -1725,14 +1746,19 @@ private fun MusicPlayersBottomSheet(
     onDismiss: () -> Unit
 ) {
     val colors = AquamorphicTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var filter by rememberSaveable { mutableStateOf("") }
     val filtered = remember(state.installedPlayers, filter) {
-        val q = filter.trim().lowercase()
-        if (q.isBlank()) state.installedPlayers
+        val q = foldAppName(filter.trim())
+        val matched = if (q.isBlank()) state.installedPlayers
         else state.installedPlayers.filter {
-            it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+            foldAppName(it.label).contains(q) || it.packageName.lowercase().contains(q)
         }
+        // Đã chọn lên đầu, còn lại theo tên (quy tắc chung danh sách app).
+        matched.sortedWith(
+            compareByDescending<shop.terramoor.github.io.settings.InstalledPlayerOption> {
+                it.isBound
+            }.thenBy { foldAppName(it.label) }
+        )
     }
 
     GuardSheet(onDismiss = onDismiss) {
@@ -1772,7 +1798,7 @@ private fun MusicPlayersBottomSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     if (state.installedPlayers.isEmpty()) {
-                        CircularProgressIndicator(color = colors.primary)
+                        AppRefreshProgress()
                     } else {
                         Text(
                             text = "Không tìm thấy ứng dụng phù hợp.",
@@ -1782,48 +1808,22 @@ private fun MusicPlayersBottomSheet(
                     }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 380.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(filtered, key = { it.packageName }) { item ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (item.isBound) colors.primaryContainer.copy(alpha = 0.45f) else colors.secondarySurface)
-                                .clickable { ColorLyricBridge.toggleBoundPlayer(item.packageName, !item.isBound) }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = item.isBound,
-                                onCheckedChange = { ColorLyricBridge.toggleBoundPlayer(item.packageName, it) },
-                                colors = CheckboxDefaults.colors(checkedColor = colors.primary)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.label,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (item.isBound) FontWeight.Bold else FontWeight.Medium,
-                                    color = colors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = item.packageName,
-                                    fontSize = 11.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = colors.textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
+                AppPickerList(
+                    entries = filtered.map { item ->
+                        AppListEntry(
+                            key = item.packageName,
+                            pkg = item.packageName,
+                            label = item.label,
+                            subtitle = item.packageName,
+                            selected = item.isBound,
+                        )
+                    },
+                    onToggle = { entry, on ->
+                        ColorLyricBridge.toggleBoundPlayer(entry.key, on)
+                    },
+                    maxHeight = 380.dp,
+                    trailingMode = AppListTrailingMode.CHECK,
+                )
             }
         }
     }
@@ -1974,49 +1974,15 @@ private fun CustomizeSliderRow(
     enabled: Boolean,
     onValueChange: (Int) -> Unit
 ) {
-    val colors = AquamorphicTheme.colors
-    if (colors.isCoui) {
-        SliderPreference(
-            value = value.toFloat().coerceIn(range.first.toFloat(), range.last.toFloat()),
-            onValueChange = { onValueChange(it.roundToInt()) },
-            title = label,
-            valueText = valueLabel,
-            valueRange = range.first.toFloat()..range.last.toFloat(),
-            enabled = enabled,
-            insideMargin = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
-        )
-        return
-    }
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = if (enabled) colors.textPrimary else colors.textSecondary
-            )
-            Text(
-                text = valueLabel,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                color = colors.primary
-            )
-        }
-        Slider(
-            value = value.toFloat().coerceIn(range.first.toFloat(), range.last.toFloat()),
-            onValueChange = { onValueChange(it.roundToInt()) },
-            valueRange = range.first.toFloat()..range.last.toFloat(),
-            enabled = enabled,
-            colors = SliderDefaults.colors(
-                thumbColor = colors.primary,
-                activeTrackColor = colors.primary,
-                inactiveTrackColor = colors.secondarySurface
-            )
-        )
-    }
+    // Slider mẫu tab Hiệu ứng: AppSliderRow dùng chung (COUI
+    // SliderPreference gốc, M3 Slider tương đương) để mọi slider
+    // trong app đồng bộ một component/tham số.
+    AppSliderRow(
+        label = label,
+        value = value,
+        valueLabel = valueLabel,
+        range = range,
+        enabled = enabled,
+        onValueChange = onValueChange,
+    )
 }

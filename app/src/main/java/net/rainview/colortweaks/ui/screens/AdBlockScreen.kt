@@ -3,9 +3,6 @@ package net.rainview.colortweaks.ui.screens
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,11 +100,47 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
+    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
+    // busy tắt chắc chắn kể cả callback root không về.
+    androidx.compose.runtime.LaunchedEffect(busy) {
+        if (busy) {
+            kotlinx.coroutines.delay(60_000L)
+            busy = false
+        }
+    }
     CouiPage(
         title = "Chặn quảng cáo trong app",
         modifier = modifier,
         onBack = onBack,
         snackbarHostState = snackbarHostState,
+        isRefreshing = refreshState.isRefreshing || busy,
+        onRefresh = {
+            refreshTick++
+            checkCompanion()
+            scope.launch { refreshState.run { kotlinx.coroutines.delay(600L) } }
+        },
+        overlays = {
+            confirmApply?.let { targets ->
+                com.quicktoolbox.kt.guard.ui.components.AppDialog(
+                    title = "Buộc dừng ${targets.size} app?",
+                    summary = "Áp dụng ngay sẽ buộc dừng ${targets.size} app để lần mở sau " +
+                        "dùng cấu hình chặn quảng cáo mới. App đang dùng dở có thể " +
+                        "mất nội dung chưa lưu. App bị chặn cũng được cấp quyền " +
+                        "QUERY_ALL_PACKAGES như ghi ở mục Lưu ý.",
+                    onDismiss = { confirmApply = null },
+                    negativeText = "Huỷ",
+                    onNegative = { confirmApply = null },
+                    neutralText = "Buộc dừng",
+                    onNeutral = {
+                        confirmApply = null
+                        targets.forEach { RootForceStopper.forceStop(it, null) }
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Đã buộc dừng ${targets.size} app")
+                        }
+                    },
+                )
+            }
+        },
     ) {
         item(key = "ad_companion") {
             Card(
@@ -123,6 +156,14 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 ArrowPreference(
                     title = if (busy) "Đang xử lý…" else "Kiểm tra companion",
                     summary = "Kiểm tra module root đã cài và đang hoạt động chưa",
+                    endActions = if (busy) {
+                        {
+                            com.quicktoolbox.kt.guard.ui.components
+                                .AppRefreshProgress(small = true)
+                        }
+                    } else {
+                        null
+                    },
                     onClick = { if (!busy) checkCompanion() },
                 )
                 ArrowPreference(
@@ -220,44 +261,58 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Card(
                 modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
             ) {
-                if (visibleApps.isEmpty()) {
-                    BasicComponent(
-                        title = "Không tìm thấy ứng dụng",
-                        summary = "Thử từ khoá khác hoặc bật Hiện ứng dụng hệ thống",
-                    )
-                }
-                visibleApps.forEach { (label, pkg, _) ->
-                    val key = if (mode == Common.VALUE_MODE_WHITELIST) {
-                        pkg + "_whitelist"
-                    } else {
-                        pkg
-                    }
-                    val blocked = stats[pkg] ?: 0L
-                    SwitchPreference(
-                        title = label,
-                        summary = if (blocked > 0) {
-                            "$pkg · đã chặn $blocked quảng cáo"
+                // Danh sách chọn app dùng chung (mẫu FCMfix +
+                // AlphabetIndexBar): đã chọn lên đầu, còn lại theo tên;
+                // công tắc phụ Lọc URL WebView hiện dưới hàng app đang bật.
+                com.quicktoolbox.kt.guard.ui.components.AppPickerList(
+                    entries = visibleApps.map { (label, pkg, _) ->
+                        val key = if (mode == Common.VALUE_MODE_WHITELIST) {
+                            pkg + "_whitelist"
                         } else {
                             pkg
-                        },
-                        checked = prefs.getBoolean(key, false),
-                        onCheckedChange = { on ->
-                            save(prefs.edit().putBoolean(key, on))
-                        },
-                    )
-                    if (mode != Common.VALUE_MODE_AUTO &&
-                        prefs.getBoolean(key, false)
-                    ) {
-                        SwitchPreference(
-                            title = "Lọc URL WebView: $label",
-                            summary = "Chặn thêm URL quảng cáo trong WebView của app này",
-                            checked = prefs.getBoolean(pkg + "_url", false),
-                            onCheckedChange = { on ->
-                                save(prefs.edit().putBoolean(pkg + "_url", on))
+                        }
+                        val blocked = stats[pkg] ?: 0L
+                        com.quicktoolbox.kt.guard.ui.components.AppListEntry(
+                            key = pkg,
+                            pkg = pkg,
+                            label = label,
+                            subtitle = if (blocked > 0) {
+                                "$pkg · đã chặn $blocked quảng cáo"
+                            } else {
+                                pkg
                             },
+                            selected = prefs.getBoolean(key, false),
                         )
-                    }
-                }
+                    },
+                    onToggle = { entry, on ->
+                        val key = if (mode == Common.VALUE_MODE_WHITELIST) {
+                            entry.key + "_whitelist"
+                        } else {
+                            entry.key
+                        }
+                        save(prefs.edit().putBoolean(key, on))
+                    },
+                    emptyText = "Không tìm thấy ứng dụng",
+                    extraContent = { entry ->
+                        val key = if (mode == Common.VALUE_MODE_WHITELIST) {
+                            entry.key + "_whitelist"
+                        } else {
+                            entry.key
+                        }
+                        if (mode != Common.VALUE_MODE_AUTO &&
+                            prefs.getBoolean(key, false)
+                        ) {
+                            SwitchPreference(
+                                title = "Lọc URL WebView: ${entry.label}",
+                                summary = "Chặn thêm URL quảng cáo trong WebView của app này",
+                                checked = prefs.getBoolean(entry.key + "_url", false),
+                                onCheckedChange = { on ->
+                                    save(prefs.edit().putBoolean(entry.key + "_url", on))
+                                },
+                            )
+                        }
+                    },
+                )
             }
         }
         item(key = "ad_note") {
@@ -278,42 +333,6 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
-    confirmApply?.let { targets ->
-        AlertDialog(
-            onDismissRequest = { confirmApply = null },
-            title = { Text("Buộc dừng ${targets.size} app?") },
-            text = {
-                Text(
-                    "Áp dụng ngay sẽ buộc dừng ${targets.size} app để lần mở sau " +
-                        "dùng cấu hình chặn quảng cáo mới. App đang dùng dở có thể " +
-                        "mất nội dung chưa lưu. App bị chặn cũng được cấp quyền " +
-                        "QUERY_ALL_PACKAGES như ghi ở mục Lưu ý.",
-                )
-            },
-            confirmButton = {
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = "Buộc dừng",
-    onClick = {
-                    confirmApply = null
-                    targets.forEach { RootForceStopper.forceStop(it, null) }
-                    scope.launch {
-                        snackbarHostState.showSnackbar("Đã buộc dừng ${targets.size} app")
-                    }
-                },
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-            },
-            dismissButton = {
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = "Huỷ",
-    onClick = { confirmApply = null },
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-            },
-        )
-    }
 }
 
 /**

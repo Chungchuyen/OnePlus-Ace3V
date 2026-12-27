@@ -73,7 +73,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -353,7 +352,7 @@ private fun ExportDialogs(export: ExportState, viewModel: MainViewModel, isCoui:
             onDismissRequest = {},
             text = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(28.dp))
+                    com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress()
                     Spacer(Modifier.width(16.dp))
                     Text(stringResource(R.string.export_running))
                 }
@@ -683,7 +682,7 @@ fun TabScaffold(
     onSearchQueryChange: (String) -> Unit = {},
     searching: Boolean = false,
     onSearchingChange: (Boolean) -> Unit = {},
-    content: @Composable (androidx.compose.foundation.layout.PaddingValues, TopAppBarSearchState?) -> Unit,
+    content: @Composable (androidx.compose.foundation.layout.PaddingValues, TopAppBarSearchState?, io.github.suqi8.coui.kmp.basic.ScrollBehavior?) -> Unit,
 ) {
     if (AquamorphicTheme.colors.isCoui) {
         val couiScrollBehavior = COUIScrollBehavior()
@@ -754,7 +753,7 @@ fun TabScaffold(
                     .couiRecord(tabBackdrop)
                     .nestedScroll(couiScrollBehavior.nestedScrollConnection)
             ) {
-                content(padding, searchState)
+                content(padding, searchState, couiScrollBehavior)
             }
         }
         return
@@ -779,6 +778,6 @@ fun TabScaffold(
                 ),
             )
         },
-        content = { padding -> content(padding, null) },
+        content = { padding -> content(padding, null, null) },
     )
 }

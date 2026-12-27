@@ -22,7 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.suqi8.coui.kmp.basic.FloatingAccessoryNavigationBar
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarAccessory
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarDefaults
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
 import io.github.suqi8.coui.kmp.basic.SegmentButton
@@ -35,6 +37,7 @@ import io.github.suqi8.coui.kmp.effect.MaterialBackdropSpec
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Home
+import io.github.suqi8.coui.kmp.icon.extended.Search
 
 /** Một mục trên thanh tab COUI dùng chung toàn app. */
 data class CouiTabItem(val label: String, val icon: ImageVector)
@@ -63,6 +66,13 @@ data class CouiTabItem(val label: String, val icon: ImageVector)
  * thanh điều hướng hệ thống 8dp qua bottomInsets của thư viện, shell
  * không cộng navigationBarsPadding nữa tránh đội khoảng đáy hai lần);
  * thanh tab con nằm trong trang truyền false.
+ *
+ * [onSearchClick] khác null thì dùng FloatingAccessoryNavigationBar gốc
+ * COUI 2.3.0: viên tab + nút tròn tìm kiếm (FloatingNavigationBarAccessory)
+ * bên cạnh, đúng kiểu accessory của ColorOS 17. Nhánh này lấy kính mờ qua
+ * LocalMaterialBackdrop của shell cho cả viên tab lẫn nút tìm kiếm (không
+ * gắn backgroundModifier trực tiếp nữa, tránh blur hai lớp trên viên tab);
+ * shell chưa cấp provider thì cả hai giữ nền đặc gốc của thư viện.
  */
 @Composable
 fun CouiFloatingTabBar(
@@ -71,7 +81,8 @@ fun CouiFloatingTabBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     backdrop: LayerBackdrop? = null,
-    defaultWindowInsetsPadding: Boolean = true
+    defaultWindowInsetsPadding: Boolean = true,
+    onSearchClick: (() -> Unit)? = null
 ) {
     val materialProvider = LocalMaterialBackdrop.current
     // Blur trực tiếp trên thanh tab, đúng spec backdrop của thư viện
@@ -86,36 +97,66 @@ fun CouiFloatingTabBar(
     } else {
         Modifier
     }
+    // Nội dung viên tab dùng chung cho cả hai biến thể thanh tab.
+    val tabItems: @Composable () -> Unit = {
+        items.forEachIndexed { index, item ->
+            FloatingNavigationBarItem(
+                selected = index == selectedIndex,
+                onClick = { onSelect(index) },
+                icon = item.icon,
+                label = item.label,
+                // Chỉ tab đang mở sáng màu accent (Nguyễn chốt
+                // 2026-12-20): token primary của COUITheme (accent/
+                // màu động đang áp), mục còn lại giữ màu gốc.
+                colors = FloatingNavigationBarDefaults.itemColors(
+                    selectedColor = COUITheme.colorScheme.primary
+                )
+            )
+        }
+    }
     Box(modifier) {
-        CompositionLocalProvider(
-            LocalMaterialBackdrop provides if (backdrop != null) null else materialProvider
-        ) {
-            FloatingNavigationBar(
-                backgroundModifier = backgroundModifier,
-                // Có blur (trực tiếp hoặc qua provider) thì fill trong suốt
-                // để kính lộ ra; không blur thì giữ fill đặc gốc (fallback
-                // đục khi máy không hỗ trợ runtime shader).
-                color = if (backdrop != null || materialProvider != null) {
+        if (onSearchClick != null) {
+            // Accessory: kính qua LocalMaterialBackdrop của shell cho cả
+            // viên tab và nút tìm kiếm; không gắn backgroundModifier trực
+            // tiếp lên viên tab nữa để không blur hai lớp.
+            FloatingAccessoryNavigationBar(
+                color = if (materialProvider != null) {
                     Color.Transparent
                 } else {
                     FloatingNavigationBarDefaults.color()
                 },
-                defaultWindowInsetsPadding = defaultWindowInsetsPadding
-            ) {
-                items.forEachIndexed { index, item ->
-                    FloatingNavigationBarItem(
-                        selected = index == selectedIndex,
-                        onClick = { onSelect(index) },
-                        icon = item.icon,
-                        label = item.label,
-                        // Chỉ tab đang mở sáng màu accent (Nguyễn chốt
-                        // 2026-12-20): token primary của COUITheme (accent/
-                        // màu động đang áp), mục còn lại giữ màu gốc.
-                        colors = FloatingNavigationBarDefaults.itemColors(
-                            selectedColor = COUITheme.colorScheme.primary
-                        )
+                defaultWindowInsetsPadding = defaultWindowInsetsPadding,
+                endAccessory = {
+                    FloatingNavigationBarAccessory(
+                        onClick = onSearchClick,
+                        icon = COUIIcons.Search,
+                        contentDescription = "Tìm kiếm tính năng",
+                        color = if (materialProvider != null) {
+                            Color.Transparent
+                        } else {
+                            FloatingNavigationBarDefaults.color()
+                        }
                     )
-                }
+                },
+                content = tabItems
+            )
+        } else {
+            CompositionLocalProvider(
+                LocalMaterialBackdrop provides if (backdrop != null) null else materialProvider
+            ) {
+                FloatingNavigationBar(
+                    backgroundModifier = backgroundModifier,
+                    // Có blur (trực tiếp hoặc qua provider) thì fill trong suốt
+                    // để kính lộ ra; không blur thì giữ fill đặc gốc (fallback
+                    // đục khi máy không hỗ trợ runtime shader).
+                    color = if (backdrop != null || materialProvider != null) {
+                        Color.Transparent
+                    } else {
+                        FloatingNavigationBarDefaults.color()
+                    },
+                    defaultWindowInsetsPadding = defaultWindowInsetsPadding,
+                    content = tabItems
+                )
             }
         }
     }

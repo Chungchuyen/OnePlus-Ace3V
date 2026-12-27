@@ -119,51 +119,54 @@ fun StatusBarHiderScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Card(
                 modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
             ) {
-                if (visibleApps.isEmpty()) {
-                    BasicComponent(
-                        title = "Không tìm thấy ứng dụng",
-                        summary = "Thử từ khoá khác hoặc bật Hiện ứng dụng hệ thống",
-                    )
-                }
-                visibleApps.forEach { (label, pkg, _) ->
-                    val scopes = XposedBridgeState.activeScopes
-                    val missingScope = pkg in selected && scopes != null && pkg !in scopes
-                    SwitchPreference(
-                        title = label,
-                        summary = if (missingScope) {
-                            "$pkg · CHƯA tick phạm vi LSPosed"
-                        } else {
-                            pkg
-                        },
-                        checked = pkg in selected,
-                        onCheckedChange = { on ->
-                            val current = XposedBridgeState.remotePrefs
-                            if (current == null) {
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(unavailableMsg)
-                                }
+                // Danh sách chọn app dùng chung (mẫu FCMfix +
+                // AlphabetIndexBar): đã chọn lên đầu, còn lại theo tên.
+                com.quicktoolbox.kt.guard.ui.components.AppPickerList(
+                    entries = visibleApps.map { (label, pkg, _) ->
+                        val scopes = XposedBridgeState.activeScopes
+                        val missingScope = pkg in selected && scopes != null && pkg !in scopes
+                        com.quicktoolbox.kt.guard.ui.components.AppListEntry(
+                            key = pkg,
+                            pkg = pkg,
+                            label = label,
+                            subtitle = if (missingScope) {
+                                "$pkg · CHƯA tick phạm vi LSPosed"
                             } else {
-                                val next = if (on) selected + pkg else selected - pkg
-                                current.edit()
-                                    .putString("sb_apps", next.joinToString(","))
-                                    .apply()
-                                selected = next
-                                if (on) {
+                                pkg
+                            },
+                            selected = pkg in selected,
+                        )
+                    },
+                    onToggle = { entry, on ->
+                        val pkg = entry.key
+                        val label = entry.label
+                        val current = XposedBridgeState.remotePrefs
+                        if (current == null) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(unavailableMsg)
+                            }
+                        } else {
+                            val next = if (on) selected + pkg else selected - pkg
+                            current.edit()
+                                .putString("sb_apps", next.joinToString(","))
+                                .apply()
+                            selected = next
+                            if (on) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        "Đang gửi yêu cầu LSPosed thêm phạm vi cho $label…",
+                                    )
+                                }
+                                XposedBridgeState.requestScope(pkg) { _, message ->
                                     scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            "Đang gửi yêu cầu LSPosed thêm phạm vi cho $label…",
-                                        )
-                                    }
-                                    XposedBridgeState.requestScope(pkg) { _, message ->
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(message)
-                                        }
+                                        snackbarHostState.showSnackbar(message)
                                     }
                                 }
                             }
-                        },
-                    )
-                }
+                        }
+                    },
+                    emptyText = "Không tìm thấy ứng dụng",
+                )
             }
         }
     }

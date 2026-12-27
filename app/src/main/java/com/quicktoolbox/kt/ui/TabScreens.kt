@@ -43,10 +43,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +56,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -93,13 +96,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.quicktoolbox.kt.guard.ui.components.GuardSheet
 
 /**
  * Bốn tab app chính chuyển từ WebView (assets/webroot/app.js + index.html +
  * style.css, nền ColorOS Plus v2.6.9) sang Compose native:
  * [SystemTabScreen] (Bảo trì), [NetworkTabScreen] (Mạng, gồm trang Chặn mạng
  * theo app), [AppsTabScreen] (Ứng dụng: sao lưu/khôi phục),
- * [ModuleTabScreen] (Module: backup/khôi phục module root).
+ * [ModuleTabScreen] (Module: backup/khôi phục module root). Hai màn này
+ * nay nằm trong [BackupRestoreScreen] (mục Sao lưu và khôi phục trong
+ * Premium), không còn là tab riêng ở thanh tab chính.
  *
  * Giữ nguyên chức năng, bố cục, màu (qua AquamorphicTheme dùng chung với
  * Guard/app chính) và tiếng Việt của bản WebView. Mọi lệnh root đi qua
@@ -512,20 +518,10 @@ private fun estPct(startMs: Long, tau: Int): Int {
 
 @Composable
 private fun SheetShell(onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    val colors = AquamorphicTheme.colors
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(
-            topStart = if (colors.isCoui) 45.dp else colors.sheetRadius,
-            topEnd = if (colors.isCoui) 45.dp else colors.sheetRadius
-        ),
-        // cardBackground COUI là lớp trắng mờ (alpha thấp) chỉ để phủ lên
-        // nền trang trong thẻ; dùng làm nền sheet thì chữ phía sau xuyên
-        // qua chồng lên chữ trong sheet (ảnh Premium v1.4.1). cardSurface
-        // đã composite đặc trên nền trang, ép alpha 1 cho cả nhánh M3.
-        containerColor = colors.cardSurface.copy(alpha = 1f)
-    ) {
+    // Sheet dùng chung GuardSheet: COUI OverlayBottomSheet gốc + blur
+    // vật liệu qua LocalPanelMaterialBlur (shell chính đã có
+    // CouiOverlayHost làm root Scaffold), M3 ModalBottomSheet nền đặc.
+    com.quicktoolbox.kt.guard.ui.components.GuardSheet(onDismiss = onDismiss) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
@@ -563,9 +559,9 @@ private fun SheetButtons(
     val colors = AquamorphicTheme.colors
     Spacer(Modifier.height(16.dp))
     if (colors.isCoui && !(okBad && extraLabel != null)) {
-        // COUI: DialogButtonBar chuan, hanh dong nguy hiem o neutral
-        // (ve mau error), nut chinh recommended. Overlay* can root
-        // COUI Scaffold (shell chinh chua co) nen giu vo sheet hien tai.
+        // COUI: DialogButtonBar chuẩn, hành động nguy hiểm ở neutral
+        // (vẽ màu error), nút chính recommended, trong OverlayBottomSheet
+        // của GuardSheet.
         io.github.suqi8.coui.kmp.layout.DialogButtonBar(
             negative = cancelLabel?.let {
                 io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(it) { onCancel() }
@@ -774,15 +770,35 @@ private fun TabColumn(
     // Khoảng chừa đầu trang bên trong nội dung cuộn (v1.4.0): header app
     // chính phủ trên nội dung, nội dung cuộn qua dưới kính mờ đầu trang.
     topPadding: Dp = 0.dp,
+    // Kéo xuống làm mới (v1.5.0, Skill COUI): chỉ gắn khi màn có dữ
+    // liệu làm mới thật và tự cuộn; màn lồng trong LazyColumn của
+    // CouiPage (Bảo trì) để CouiPage lo, không cuộn lồng.
+    isRefreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     // Bảo trì nằm trong LazyColumn của CouiPage nên không cuộn lồng.
-    val base = if (scrollable) {
-        modifier.fillMaxSize().verticalScroll(rememberScrollState())
-    } else {
-        modifier.fillMaxWidth()
+    if (!scrollable || onRefresh == null) {
+        val base = if (scrollable) {
+            modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        } else {
+            modifier.fillMaxWidth()
+        }
+        Column(base.padding(horizontal = 16.dp).padding(top = topPadding + 8.dp, bottom = bottomPadding)) { content() }
+        return
     }
-    Column(base.padding(horizontal = 16.dp).padding(top = topPadding + 8.dp, bottom = bottomPadding)) { content() }
+    com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier.fillMaxSize(),
+        indicatorTopPadding = topPadding,
+    ) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = topPadding + 8.dp, bottom = bottomPadding)
+        ) { content() }
+    }
 }
 
 @Composable
@@ -1128,6 +1144,7 @@ fun SystemTabScreen(modifier: Modifier = Modifier, refreshKey: Int = 0, maintena
     LaunchedEffect(refreshKey) {
         loadCache()
     }
+    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
 
     // Nút chạy lệnh đơn lẻ: % ước tính trên hàng, toast + sheet kết quả như buildGroups.
     fun runBtn(key: String, label: String, cmd: String, tau: Int, quiet: Boolean = false) {
@@ -1161,7 +1178,13 @@ fun SystemTabScreen(modifier: Modifier = Modifier, refreshKey: Int = 0, maintena
         confirmAction = action
     }
 
-    TabColumn(modifier, scrollable = !maintenanceOnly, bottomPadding = bottomPadding) {
+    TabColumn(
+        modifier, scrollable = !maintenanceOnly, bottomPadding = bottomPadding,
+        isRefreshing = refreshState.isRefreshing,
+        onRefresh = if (maintenanceOnly) null else {
+            { scope.launch { refreshState.run { loadCache() } } }
+        },
+    ) {
         if (!maintenanceOnly) GroupTitle("Bảo trì")
         AquamorphicCard {
             Column {
@@ -1343,36 +1366,27 @@ private fun CacheSheet(
                 vis.isEmpty() -> EmptyText(
                     if (!list.isNullOrEmpty()) "Không có kết quả" else "Không có ứng dụng nào có cache"
                 )
-                else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
-                    items(vis, key = { it.first }) { (pkg, kb, label) ->
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clickable(role = Role.Checkbox) {
-                                    sel = if (pkg in sel) sel - pkg else sel + pkg
-                                }
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CheckBox(checked = pkg in sel) { on ->
-                                sel = if (on) sel + pkg else sel - pkg
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    label.ifBlank { pkg }, fontSize = 14.5.sp,
-                                    fontWeight = FontWeight.Medium, color = colors.textPrimary
-                                )
-                                if (label.isNotBlank()) {
-                                    Text(pkg, fontSize = 12.sp, color = colors.textSecondary)
-                                }
-                            }
-                            Text(
-                                fmtKB(kb), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                color = colors.textSecondary
-                            )
-                        }
-                    }
-                }
+                else -> com.quicktoolbox.kt.guard.ui.components.AppPickerList(
+                    entries = vis.map { (pkg, kb, label) ->
+                        com.quicktoolbox.kt.guard.ui.components.AppListEntry(
+                            key = pkg,
+                            pkg = pkg,
+                            label = label.ifBlank { pkg },
+                            subtitle = if (label.isNotBlank()) {
+                                "$pkg · ${fmtKB(kb)}"
+                            } else {
+                                fmtKB(kb)
+                            },
+                            selected = pkg in sel,
+                        )
+                    },
+                    onToggle = { entry, on ->
+                        sel = if (on) sel + entry.key else sel - entry.key
+                    },
+                    maxHeight = 300.dp,
+                    trailingMode =
+                        com.quicktoolbox.kt.guard.ui.components.AppListTrailingMode.CHECK,
+                )
             }
         }
         SheetButtons(
@@ -1577,6 +1591,8 @@ fun NetworkTabScreen(
         loadFw()
         loadSignal()
     }
+    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
+    val signalRefreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
 
     fun dnsCmd(args: String, okMsg: String) {
         if (dnsBusy) return
@@ -1692,7 +1708,19 @@ fun NetworkTabScreen(
     val dnsHost = (state["dns_host"] ?: "").lowercase()
     val savedHosts = (state["dns_saved"] ?: "").split(",").filter { validHost(it) }
 
-    TabColumn(modifier, bottomPadding = bottomPadding, topPadding = topPadding) {
+    TabColumn(
+        modifier, bottomPadding = bottomPadding, topPadding = topPadding,
+        isRefreshing = refreshState.isRefreshing,
+        onRefresh = {
+            scope.launch {
+                refreshState.run {
+                    loadState()
+                    loadFw()
+                    loadSignal()
+                }
+            }
+        },
+    ) {
         GroupTitle("Mạng & DNS", first = true)
         AquamorphicCard {
             Column {
@@ -1854,7 +1882,14 @@ fun NetworkTabScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Spacer(Modifier.weight(1f))
-                    SmallPillButton("Làm mới tín hiệu") { scope.launch { loadSignal() } }
+                    if (signalRefreshState.isRefreshing) {
+                        com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(small = true)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    SmallPillButton(
+                        if (signalRefreshState.isRefreshing) "Đang làm mới…" else "Làm mới tín hiệu",
+                        enabled = !signalRefreshState.isRefreshing,
+                    ) { scope.launch { signalRefreshState.run { loadSignal() } } }
                 }
                 Text(
                     signalNote, fontSize = 11.5.sp, color = colors.textSecondary,
@@ -2078,7 +2113,8 @@ private fun FirewallScreen(
 
     BackHandler(enabled = active) { onClose() }
 
-    LaunchedEffect(Unit) {
+    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
+    suspend fun loadFwApps() {
         val r = tb("fw list")
         val seen = HashSet<String>()
         val rows = r.out.split("\n").map { it.trim().split("|") }
@@ -2089,6 +2125,7 @@ private fun FirewallScreen(
         apps = rows.map { FwApp(it.pkg, it.uid, it.sys, labels[it.pkg] ?: it.pkg) }
         loaded = true
     }
+    LaunchedEffect(Unit) { loadFwApps() }
 
     fun fwRun(cmd: String, okMsg: String) {
         if (busy) return
@@ -2127,8 +2164,18 @@ private fun FirewallScreen(
     )
 
     Column(modifier.fillMaxSize()) {
+        com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
+            isRefreshing = refreshState.isRefreshing,
+            onRefresh = {
+                onReloadFw()
+                onReloadState()
+                scope.launch { refreshState.run { loadFwApps() } }
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            indicatorTopPadding = topPadding,
+        ) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp).padding(top = topPadding + 8.dp, bottom = bottomPadding)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2242,54 +2289,50 @@ private fun FirewallScreen(
                 when {
                     !loaded -> EmptyText("Đang tải danh sách app…")
                     rows.isEmpty() -> EmptyText("Không có app phù hợp")
-                    else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-                        items(rows, key = { it.pkg + it.uid }) { a ->
-                            val isBlocked = a.uid in blocked
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        a.label, fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                                        color = if (isBlocked) colors.danger else colors.textPrimary
-                                    )
-                                    if (a.label != a.pkg) {
-                                        Text(a.pkg, fontSize = 11.5.sp, color = colors.textSecondary)
+                    else -> com.quicktoolbox.kt.guard.ui.components.AppPickerList(
+                        entries = rows.map { a ->
+                            com.quicktoolbox.kt.guard.ui.components.AppListEntry(
+                                key = a.pkg + a.uid,
+                                pkg = a.pkg,
+                                label = a.label,
+                                subtitle = buildString {
+                                    if (a.label != a.pkg) append(a.pkg).append(" · ")
+                                    append("UID ${a.uid}")
+                                    if (a.uid < 10000) {
+                                        append(" · UID hệ thống (không cho chặn)")
                                     }
-                                    Text(
-                                        "UID ${a.uid}" +
-                                            (if (a.uid < 10000) " · UID hệ thống (không cho chặn)" else "") +
-                                            (if ((uidCount[a.uid] ?: 1) > 1)
-                                                " · dùng chung UID với ${(uidCount[a.uid] ?: 1) - 1} app khác"
-                                            else ""),
-                                        fontSize = 12.5.sp, color = colors.textSecondary,
-                                        modifier = Modifier.padding(top = 2.dp)
-                                    )
-                                }
-                                Spacer(Modifier.width(14.dp))
-                                QtSwitch(
-                                    checked = isBlocked,
-                                    enabled = a.uid >= 10000 && a.uid !in uidBusy && !busy,
-                                    bad = true
-                                ) { on ->
-                                    if (a.uid in uidBusy || busy) return@QtSwitch
-                                    uidBusy = uidBusy + a.uid
-                                    onBlockedChange(if (on) blocked + a.uid else blocked - a.uid)
-                                    scope.launch {
-                                        val r = tb("fw ${if (on) "add" else "del"} ${a.uid}")
-                                        if (r.code != 0) {
-                                            onBlockedChange(if (on) blocked - a.uid else blocked + a.uid)
-                                            toast(ctx, "Lỗi: ${errText(r)}")
-                                        }
-                                        uidBusy = uidBusy - a.uid
+                                    if ((uidCount[a.uid] ?: 1) > 1) {
+                                        append(
+                                            " · dùng chung UID với " +
+                                                "${(uidCount[a.uid] ?: 1) - 1} app khác"
+                                        )
                                     }
+                                },
+                                selected = a.uid in blocked,
+                                enabled = a.uid >= 10000 && a.uid !in uidBusy && !busy,
+                            )
+                        },
+                        onToggle = { entry, on ->
+                            val a = rows.first { it.pkg + it.uid == entry.key }
+                            uidBusy = uidBusy + a.uid
+                            onBlockedChange(if (on) blocked + a.uid else blocked - a.uid)
+                            scope.launch {
+                                val r = tb("fw ${if (on) "add" else "del"} ${a.uid}")
+                                if (r.code != 0) {
+                                    onBlockedChange(
+                                        if (on) blocked - a.uid else blocked + a.uid
+                                    )
+                                    toast(ctx, "Lỗi: ${errText(r)}")
                                 }
+                                uidBusy = uidBusy - a.uid
                             }
-                        }
-                    }
+                        },
+                        maxHeight = 520.dp,
+                        dangerSwitch = true,
+                    )
                 }
             }
+        }
         }
         // Thanh nút dưới (.fbar)
         Surface(color = colors.navSurface, shadowElevation = 0.dp) {
@@ -2503,6 +2546,7 @@ fun AppsTabScreen(
         loadApps()
         loadSnaps()
     }
+    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
     LaunchedEffect(modeNonce) {
         if (modeNonce > 0) {
             mode = if (modeRequest == "rs") "rs" else "bk"
@@ -2654,7 +2698,18 @@ fun AppsTabScreen(
     }
     val nUse = snaps.count { canRs(it) }
 
-    TabColumn(modifier, bottomPadding = bottomPadding, topPadding = topPadding) {
+    TabColumn(
+        modifier, bottomPadding = bottomPadding, topPadding = topPadding,
+        isRefreshing = refreshState.isRefreshing,
+        onRefresh = {
+            scope.launch {
+                refreshState.run {
+                    loadApps()
+                    loadSnaps()
+                }
+            }
+        },
+    ) {
         SegRow(
             options = listOf("bk" to "Sao lưu", "rs" to "Khôi phục"),
             selected = setOf(mode),
@@ -2722,45 +2777,42 @@ fun AppsTabScreen(
                         visApps.isEmpty() -> EmptyText(
                             if (bapps.isNotEmpty()) "Không có kết quả" else "Không tìm thấy ứng dụng"
                         )
-                        else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                            items(visApps, key = { it }) { pkg ->
+                        else -> com.quicktoolbox.kt.guard.ui.components.AppPickerList(
+                            entries = visApps.map { pkg ->
                                 val label = blabels[pkg]
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .clickable(role = Role.Checkbox) {
-                                            selApps = if (pkg in selApps) selApps - pkg else selApps + pkg
-                                        }
-                                        .padding(vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    CheckBox(checked = pkg in selApps) { on ->
-                                        selApps = if (on) selApps + pkg else selApps - pkg
+                                val sizeText = if (pkg in selApps && hasSize) {
+                                    val k = bkKB(pkg)
+                                    when {
+                                        k != null -> fmtSize(k.first + k.second)
+                                        pkg in sizeMiss -> "Không đọc được dung lượng"
+                                        else -> "Đang tính…"
                                     }
-                                    Spacer(Modifier.width(8.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            label ?: pkg, fontSize = 14.5.sp,
-                                            fontWeight = FontWeight.Medium, color = colors.textPrimary
-                                        )
-                                        if (!label.isNullOrBlank()) {
-                                            Text(pkg, fontSize = 12.sp, color = colors.textSecondary)
-                                        }
-                                        if (pkg in selApps && hasSize) {
-                                            val k = bkKB(pkg)
-                                            Text(
-                                                when {
-                                                    k != null -> fmtSize(k.first + k.second)
-                                                    pkg in sizeMiss -> "Không đọc được dung lượng"
-                                                    else -> "Đang tính…"
-                                                },
-                                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                                color = colors.primary
-                                            )
-                                        }
-                                    }
+                                } else {
+                                    null
                                 }
-                            }
-                        }
+                                com.quicktoolbox.kt.guard.ui.components.AppListEntry(
+                                    key = pkg,
+                                    pkg = pkg,
+                                    label = label ?: pkg,
+                                    subtitle = listOfNotNull(
+                                        pkg.takeIf { !label.isNullOrBlank() },
+                                        sizeText,
+                                    ).joinToString(" · ").ifBlank { null },
+                                    selected = pkg in selApps,
+                                )
+                            },
+                            onToggle = { entry, on ->
+                                selApps = if (on) {
+                                    selApps + entry.key
+                                } else {
+                                    selApps - entry.key
+                                }
+                            },
+                            maxHeight = 420.dp,
+                            trailingMode =
+                                com.quicktoolbox.kt.guard.ui.components
+                                    .AppListTrailingMode.CHECK,
+                        )
                     }
                 }
             }
@@ -3115,6 +3167,7 @@ fun ModuleTabScreen(
         loadMrSnaps()
         loadBkStatus()
     }
+    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
     LaunchedEffect(modeNonce) {
         if (modeNonce > 0) {
             mode = if (modeRequest == "rs") "rs" else "bk"
@@ -3122,7 +3175,7 @@ fun ModuleTabScreen(
         }
     }
     // Backup đang chạy (vd tự động sau khởi động): hỏi lại mỗi 3 giây khi đang
-    // ở tab Module, tối đa ~5 phút như loadBkStatus của app.js.
+    // ở phần Module, tối đa ~5 phút như loadBkStatus của app.js.
     LaunchedEffect(bkStatus?.running) {
         if (bkStatus?.running == true) {
             var n = 0
@@ -3182,7 +3235,19 @@ fun ModuleTabScreen(
         }
     }
 
-    TabColumn(modifier, bottomPadding = bottomPadding, topPadding = topPadding) {
+    TabColumn(
+        modifier, bottomPadding = bottomPadding, topPadding = topPadding,
+        isRefreshing = refreshState.isRefreshing,
+        onRefresh = {
+            scope.launch {
+                refreshState.run {
+                    loadState()
+                    loadMrSnaps()
+                    loadBkStatus()
+                }
+            }
+        },
+    ) {
         SegRow(
             options = listOf("bk" to "Sao lưu", "rs" to "Khôi phục"),
             selected = setOf(mode),
@@ -3221,20 +3286,21 @@ fun ModuleTabScreen(
                             "Chỉ giữ $keepVal bản mới nhất, tự xoá bản cũ hơn sau mỗi lần backup"
                         else "Không giới hạn · không tự xoá bản nào"
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            StepperBtn("−", enabled = stateLoaded && !keepBusy && keepVal > 0) { saveKeep(keepVal - 1) }
-                            Text(
-                                if (keepVal > 0) keepVal.toString() else "∞",
-                                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.primary,
-                                modifier = Modifier.heightIn(min = 48.dp)
-                                    .clickable(enabled = stateLoaded && !keepBusy, role = Role.Button) {
-                                        showKeepInput = true
-                                    }
-                                    .semantics { contentDescription = "Nhập số bản backup giữ lại" }
-                                    .padding(horizontal = 12.dp, vertical = 12.dp)
-                            )
-                            StepperBtn("+", enabled = stateLoaded && !keepBusy && keepVal < 99) { saveKeep(keepVal + 1) }
-                        }
+                        // Stepper theo Skill COUI (AppStepper: COUI
+                        // Stepper gốc, M3 tương đương), giới hạn
+                        // 0..99 và lưu saveKeep như cũ; ấn vào số vẫn
+                        // mở nhập tay, 0 = không giới hạn (nhánh M3
+                        // hiện ∞, nhánh COUI hiện 0 kèm phụ đề trên).
+                        com.quicktoolbox.kt.guard.ui.components.AppStepper(
+                            value = keepVal,
+                            onValueChange = { saveKeep(it) },
+                            minValue = 0,
+                            maxValue = 99,
+                            enabled = stateLoaded && !keepBusy,
+                            valueText = if (keepVal > 0) keepVal.toString() else "∞",
+                            valueContentDescription = "Nhập số bản backup giữ lại",
+                            onValueClick = { showKeepInput = true },
+                        )
                     }
                     val bkPct = rowPct["bkrun"]
                     val logRunning = bkStatus?.running == true && bkPct == null
@@ -3442,22 +3508,114 @@ fun ModuleTabScreen(
     }
 }
 
+/**
+ * Mục "Sao lưu và khôi phục" trong Premium (v1.5.0): gộp hai tab cũ
+ * Ứng dụng ([AppsTabScreen]) và Module ([ModuleTabScreen]) thành một màn,
+ * chuyển qua lại bằng thanh phân đoạn Ứng dụng/Module; trong từng phần
+ * Sao lưu/Khôi phục giữ nguyên chức năng như khi còn là tab riêng.
+ * Phần đã mở được giữ trong composition (ẩn ngoài màn hình) nên chuyển
+ * qua lại không nạp lại dữ liệu root, không mất lựa chọn/cuộn.
+ * [part] do khung sở hữu ("app"/"module") để tìm kiếm/intent cũ mở đúng
+ * phần; [onBack] quay về màn trước (khung đóng pane này).
+ */
 @Composable
-private fun StepperBtn(label: String, enabled: Boolean, onClick: () -> Unit) {
+fun BackupRestoreScreen(
+    modifier: Modifier = Modifier,
+    topPadding: Dp = 0.dp,
+    bottomPadding: Dp = 28.dp,
+    part: String = "app",
+    onPartChange: (String) -> Unit = {},
+    onBack: () -> Unit = {},
+    appRefreshKey: Int = 0,
+    moduleRefreshKey: Int = 0,
+    onShowLog: (String) -> Unit = {},
+    appModeRequest: String = "bk",
+    appModeNonce: Int = 0,
+    moduleModeRequest: String = "bk",
+    moduleModeNonce: Int = 0,
+    extOn: Boolean = true,
+    sysOn: Boolean = false,
+    onExtChange: (Boolean) -> Unit = {},
+    onSysChange: (Boolean) -> Unit = {}
+) {
     val colors = AquamorphicTheme.colors
-    Box(
-        Modifier.size(48.dp).clip(CircleShape)
-            .background(if (enabled) colors.secondarySurface else colors.secondarySurface.copy(alpha = 0.4f))
-            .clickable(enabled = enabled, role = Role.Button) { onClick() }
-            .semantics {
-                contentDescription = if (label == "−") "Giảm số bản giữ lại" else "Tăng số bản giữ lại"
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            label, fontSize = 20.sp, fontWeight = FontWeight.Medium,
-            color = colors.textPrimary.copy(alpha = if (enabled) 1f else 0.4f)
-        )
+    var visited by rememberSaveable(
+        stateSaver = listSaver(save = { it.toList() }, restore = { it.toSet() })
+    ) { mutableStateOf(setOf(part)) }
+    LaunchedEffect(part) {
+        if (part !in visited) visited = visited + part
+    }
+    Column(modifier.fillMaxSize().padding(top = topPadding)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack, "Quay lại",
+                    tint = colors.textPrimary, modifier = Modifier.size(24.dp)
+                )
+            }
+            if (colors.isCoui) {
+                io.github.suqi8.coui.kmp.basic.Text(
+                    text = "Sao lưu và khôi phục",
+                    style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineXS,
+                    color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary
+                )
+            } else {
+                Text(
+                    "Sao lưu và khôi phục", fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold, color = colors.textPrimary
+                )
+            }
+        }
+        SegRow(
+            options = listOf("app" to "Ứng dụng", "module" to "Module"),
+            selected = setOf(part),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        ) { key -> onPartChange(key) }
+        Box(Modifier.fillMaxSize()) {
+            @Composable
+            fun Part(key: String, content: @Composable () -> Unit) {
+                if (key in visited || key == part) {
+                    val visible = key == part
+                    Box(
+                        Modifier.fillMaxSize()
+                            .then(
+                                if (visible) Modifier
+                                else Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                            )
+                            .zIndex(if (visible) 1f else 0f)
+                            .alpha(if (visible) 1f else 0f)
+                            .background(colors.background)
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                layout(placeable.width, placeable.height) {
+                                    placeable.place(if (visible) 0 else placeable.width + 100, 0)
+                                }
+                            }
+                    ) { content() }
+                }
+            }
+            Part("app") {
+                AppsTabScreen(
+                    Modifier.fillMaxSize(), appRefreshKey,
+                    onShowLog = onShowLog, bottomPadding = bottomPadding,
+                    topPadding = 0.dp,
+                    modeRequest = appModeRequest, modeNonce = appModeNonce,
+                    extOn = extOn, sysOn = sysOn,
+                    onExtChange = onExtChange, onSysChange = onSysChange
+                )
+            }
+            Part("module") {
+                ModuleTabScreen(
+                    Modifier.fillMaxSize(), moduleRefreshKey,
+                    onShowLog = onShowLog, bottomPadding = bottomPadding,
+                    topPadding = 0.dp,
+                    modeRequest = moduleModeRequest, modeNonce = moduleModeNonce
+                )
+            }
+        }
     }
 }
 

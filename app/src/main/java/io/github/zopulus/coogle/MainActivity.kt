@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
         private var restartingState by mutableStateOf(false)
         private var companionCheckingState by mutableStateOf(false)
         private var checkingUpdateState by mutableStateOf(false)
+        private var refreshingState by mutableStateOf(false)
         private var updateInFlight = false
         private val queuedEnables = linkedSetOf<String>()
         private val pendingReloads = linkedSetOf<String>()
@@ -144,7 +145,7 @@ class MainActivity : ComponentActivity() {
                 ::checkForUpdate, ::dismissUpdateDialog, ::openUrl,
                 ::confirmDialog, ::dismissDialog,
                 { restartAffectedOnly = true; state = state.copy(dialog = DialogKind.RESTART) },
-                ::changeUiStyle, sharedTheme)
+                ::changeUiStyle, sharedTheme, onRefresh = ::refreshAll)
         }
     }
 
@@ -196,6 +197,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Kéo xuống làm mới: đọc lại chủ đề dùng chung, trợ lý, biểu tượng,
+     * cấu hình + phạm vi LSPosed và trạng thái companion đúng các hàm
+     * hiện có. Cờ refreshing tắt chắc chắn sau tối đa 2 giây kể cả khi
+     * một bước đọc lỗi/chậm.
+     */
+    private fun refreshAll() {
+        if (refreshingState) return
+        refreshingState = true
+        runCatching {
+            refreshSharedUi()
+            state = state.copy(
+                assistant = AssistantSelection.summary(this),
+                iconHidden = iconHidden(),
+            )
+            if (preferences != null) syncPreferences(refreshScopes = true)
+            else refreshScopes()
+            if (state.connected == true) checkCompanion() else refreshKnownCompanion()
+        }
+        main.postDelayed({ refreshingState = false }, 2_000)
+    }
+
     private fun effectiveState(): CoogleState = state.copy(
         pendingChanges = pendingChanges,
         restartTargets = if (state.dialog == DialogKind.RESTART) restartTargets() else emptyList(),
@@ -203,6 +226,7 @@ class MainActivity : ComponentActivity() {
         restarting = restartingState,
         companionChecking = companionCheckingState,
         checkingUpdate = checkingUpdateState,
+        refreshing = refreshingState,
     )
 
     override fun onDestroy() {

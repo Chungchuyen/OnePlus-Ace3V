@@ -15,9 +15,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,7 +39,6 @@ import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import com.quicktoolbox.kt.R
 import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
-import com.quicktoolbox.kt.guard.ui.icons.rounded.Download
 import com.quicktoolbox.kt.guard.ui.icons.rounded.SystemUpdate
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Tune
 import com.quicktoolbox.kt.guard.ui.icons.rounded.SettingsBrightness
@@ -53,18 +50,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import net.rainview.colortweaks.config.XposedBridgeState
-import net.rainview.colortweaks.download.DownloadStatus
-import net.rainview.colortweaks.download.DownloadStore
-import net.rainview.colortweaks.download.GitHubUpdates
 import net.rainview.colortweaks.ui.CouiPage
 import net.rainview.colortweaks.ui.Route
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
     onNavigate: (Route) -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
-    showDownloads: Boolean = true,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -79,22 +73,9 @@ fun HomeScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     // Mọi route đều có hàng cố định ở Home (không phụ thuộc scope đang bật
-    // hay app đích có cài hay không) để không route nào bị giấu sau vuốt ngang.
-    LaunchedEffect(showDownloads) {
-        if (showDownloads) DownloadStore.init(context)
-    }
-    val downloadTasks by DownloadStore.tasks.collectAsState()
-    val trackedApps by DownloadStore.trackedApps.collectAsState()
-    val downloadUpdateCount = remember(context, trackedApps, showDownloads) {
-        if (!showDownloads) 0 else trackedApps.count {
-            val state = GitHubUpdates.updateState(context, it)
-            state == GitHubUpdates.UpdateState.UPDATE_AVAILABLE ||
-                state == GitHubUpdates.UpdateState.NOT_INSTALLED
-        }
-    }
-    val activeDownloadCount = downloadTasks.count {
-        it.status == DownloadStatus.RUNNING || it.status == DownloadStatus.QUEUED
-    }
+    // hay app đích có cài hay không) để không route nào bị giấu sau vuốt
+    // ngang. Tải xuống & Cập nhật đã ra tab chính của app chính, không
+    // còn thẻ lối vào ở đây.
     val frameworkInfo = XposedBridgeState.hostFrameworkInfo ?: XposedBridgeState.service?.let {
         Triple(it.frameworkName, it.frameworkVersion, it.apiVersion)
     }
@@ -109,6 +90,8 @@ fun HomeScreen(
         stringResource(R.string.ct_home_status_inactive_subtitle)
     }
 
+    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
+    val refreshScope = androidx.compose.runtime.rememberCoroutineScope()
     CouiPage(
         title = stringResource(R.string.ct_home_title),
         modifier = modifier,
@@ -116,6 +99,12 @@ fun HomeScreen(
         onBack = onBack,
         useLargeTitle = onBack == null,
         listState = listState,
+        isRefreshing = refreshState.isRefreshing,
+        onRefresh = {
+            refreshScope.launch {
+                refreshState.run { XposedBridgeState.refreshActiveScopes() }
+            }
+        },
         actions = {
             if (onBack == null) {
                 HomeToMainButton(tint = COUITheme.colorScheme.labelPrimary)
@@ -132,80 +121,6 @@ fun HomeScreen(
             }
         },
     ) {
-        if (showDownloads) item(key = "downloads_feature") {
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 10.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onNavigate(Route.Downloads) }
-                        .padding(horizontal = 15.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(COUITheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = null,
-                            tint = COUITheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(23.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.ct_dl_name),
-                            color = COUITheme.colorScheme.labelPrimary,
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        val badge = when {
-                            downloadUpdateCount > 0 -> stringResource(
-                                R.string.ct_dl_home_updates,
-                                downloadUpdateCount,
-                            )
-                            activeDownloadCount > 0 -> stringResource(
-                                R.string.ct_dl_home_downloading,
-                                activeDownloadCount,
-                            )
-                            else -> ""
-                        }
-                        if (badge.isNotBlank()) {
-                            Spacer(Modifier.height(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(COUITheme.colorScheme.secondaryContainer)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                            ) {
-                                Text(
-                                    text = badge,
-                                    color = COUITheme.colorScheme.primary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                    }
-                    com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
-                        title = stringResource(R.string.ct_dl_name), guide = stringResource(R.string.ct_dl_summary),
-                    )
-                    Text(
-                        text = "›",
-                        color = COUITheme.colorScheme.labelSecondary,
-                        fontSize = 24.sp,
-                    )
-                }
-            }
-        }
         item(key = "luckytool_feature") {
             Card(
                 modifier = Modifier

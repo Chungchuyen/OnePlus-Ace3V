@@ -28,17 +28,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import com.quicktoolbox.kt.guard.ui.components.AppSegmentedRow
 import net.rainview.colortweaks.ui.screens.CompanionManagerScreen
+import com.quicktoolbox.kt.guard.ui.components.AppDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import com.quicktoolbox.kt.guard.ui.components.AppSwitch
 import androidx.compose.material3.Text
@@ -88,6 +86,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import com.quicktoolbox.kt.guard.ui.components.CouiOverlayHost
+import com.quicktoolbox.kt.guard.ui.theme.SharedCouiThemeBridge
 
 /**
  * Tab Cài đặt + tìm kiếm toàn app + Yêu thích/Gần đây, chuyển native Compose
@@ -104,9 +104,11 @@ import org.json.JSONObject
  *    hình + khôi phục sao lưu gần nhất, kiểm tra sức khỏe + dọn cache lời).
  *
  * Đích mở của kết quả tìm kiếm: module (Guard/Fluid/FCMfix/Coogle/ColorTweaks
- * đúng route+tab) tự mở trong file này như Bridge.open*Route; các đích thuộc
- * tab app chính (tab/fw/ab/mr/log/settings/power) đi qua [SearchNavCallbacks]
- * vì tab đó do khung app chính sở hữu.
+ * đúng route) tự mở trong file này như Bridge.open*Route; các đích thuộc
+ * app chính (tab/fw/ab/mr/backup/dl/premium/log/settings/power) đi qua
+ * [SearchNavCallbacks] vì màn đó do khung app chính sở hữu. ab/mr nay mở
+ * đúng phần của mục Sao lưu và khôi phục trong Premium, dl mở tab Tải
+ * xuống chính (không còn qua ColorTweaks).
  *
  * Lưu trữ giữ nguyên khoá cũ: qt_ui_shared qua [UiPrefs] (theme/style/lang
  * + favorites/recents, đi kèm xuất/nhập cấu hình), file
@@ -134,7 +136,7 @@ object GlobalSearchIndex {
         SearchItem("Thông tin thiết bị và pin", "Tổng quan", "Model, ColorOS, KernelSU, pin và hoạt động từ lần rút sạc", "device battery pin thong tin may rut sac", "tab", "home", ""),
         SearchItem("Cài đặt giao diện", "OnePlus Ace3V", "Chủ đề sáng/tối/AMOLED và kiểu M3/COUI", "settings theme dark amoled cai dat giao dien", "settings", "", ""),
         SearchItem("Xuất và nhập cấu hình", "OnePlus Ace3V", "Sao lưu và khôi phục cài đặt toàn bộ app bằng file JSON", "export import backup restore config settings xuat nhap cau hinh sao luu khoi phuc", "settings", "", ""),
-        SearchItem("Yêu thích và gần đây", "Tổng quan", "Tính năng đã ghim và mở gần đây ở đầu tab Tổng quan", "favorites recent pinned yeu thich gan day ghim", "tab", "home", ""),
+        SearchItem("Yêu thích và gần đây", "Tổng quan", "Tính năng đã ghim và mở gần đây trong tìm kiếm tính năng", "favorites recent pinned yeu thich gan day ghim", "tab", "home", ""),
         SearchItem("Kiểm tra sức khỏe app", "OnePlus Ace3V", "Kiểm tra root, LSPosed, phạm vi, Video Engine, nguồn lời và cache lời", "health check root lsposed scope video engine lyric cache kiem tra suc khoe don cache loi", "settings", "", ""),
         SearchItem("Menu nguồn", "OnePlus Ace3V", "Khởi động lại, Recovery, Bootloader/fastboot và EDL", "power reboot recovery bootloader fastboot edl nguon khoi dong lai", "power", "", ""),
         SearchItem("Bật/tắt DNS riêng tư nhanh", "Ô cài đặt nhanh", "Ô nhanh bật/tắt Private DNS, nhớ chế độ cũ", "dns tile private dns o cai dat nhanh", "tab", "net", ""),
@@ -165,16 +167,19 @@ object GlobalSearchIndex {
         SearchItem("Chặn mạng theo app", "Mạng", "Chọn ứng dụng bị chặn mạng theo UID, áp dụng hoặc bỏ chặn", "firewall block network app chan mang theo app uid iptables", "fw", "", ""),
         SearchItem("Bật/tắt chặn mạng nhanh", "Mạng", "Áp dụng hoặc gỡ nhanh quy tắc chặn mạng", "firewall toggle block network chan mang nhanh", "tab", "net", ""),
         SearchItem("Giữ quy tắc chặn mạng sau khởi động lại", "Mạng", "Tự áp dụng lại quy tắc chặn mạng một lần sau khi khởi động", "firewall persist boot giu quy tac chan mang khoi dong", "fw", "", ""),
-        SearchItem("Sao lưu ứng dụng", "Ứng dụng", "Sao lưu Data, APK, quyền hoặc toàn bộ ứng dụng", "backup app data apk permission sao luu ung dung", "ab", "bk", ""),
-        SearchItem("Khôi phục ứng dụng", "Ứng dụng", "Khôi phục Data, APK, quyền hoặc toàn bộ từ bản sao lưu", "restore app data apk permission khoi phuc ung dung", "ab", "rs", ""),
-        SearchItem("Sao lưu gồm bộ nhớ ngoài", "Ứng dụng", "Gồm Android/data, Android/media và Android/obb khi phù hợp", "external storage android data media obb bo nho ngoai", "ab", "bk", ""),
-        SearchItem("Hiện cả app hệ thống khi sao lưu", "Ứng dụng", "Liệt kê thêm ứng dụng hệ thống trong danh sách sao lưu", "system apps backup ung dung he thong", "ab", "bk", ""),
-        SearchItem("Xoá bản sao lưu ứng dụng", "Ứng dụng", "Xoá snapshot sao lưu ứng dụng đã chọn", "delete app backup snapshot xoa ban sao luu", "ab", "rs", ""),
-        SearchItem("Backup module root", "Module", "Sao lưu cấu hình LSPosed, script, allowlist và APK module", "backup root module lsposed kernelsu sao luu module", "mr", "bk", ""),
-        SearchItem("Khôi phục module root", "Module", "Khôi phục cấu hình và module root từ bản backup", "restore root module lsposed khoi phuc module", "mr", "rs", ""),
-        SearchItem("Tự động backup module sau khởi động", "Module", "Backup đúng một lần sau khi máy khởi động và mở khoá", "auto backup boot tu dong sao luu khoi dong", "mr", "bk", ""),
-        SearchItem("Số bản backup module giữ lại", "Module", "Giới hạn số bản backup module root mới nhất", "keep backup count so ban giu lai", "mr", "bk", ""),
-        SearchItem("Mở thư mục backup module", "Module", "Mở thư mục chứa các file backup module root", "open backup folder thu muc sao luu module", "mr", "bk", ""),
+        SearchItem("Sao lưu ứng dụng", "Premium · Sao lưu và khôi phục", "Sao lưu Data, APK, quyền hoặc toàn bộ ứng dụng", "backup app data apk permission sao luu ung dung", "ab", "bk", ""),
+        SearchItem("Khôi phục ứng dụng", "Premium · Sao lưu và khôi phục", "Khôi phục Data, APK, quyền hoặc toàn bộ từ bản sao lưu", "restore app data apk permission khoi phuc ung dung", "ab", "rs", ""),
+        SearchItem("Sao lưu gồm bộ nhớ ngoài", "Premium · Sao lưu và khôi phục", "Gồm Android/data, Android/media và Android/obb khi phù hợp", "external storage android data media obb bo nho ngoai", "ab", "bk", ""),
+        SearchItem("Hiện cả app hệ thống khi sao lưu", "Premium · Sao lưu và khôi phục", "Liệt kê thêm ứng dụng hệ thống trong danh sách sao lưu", "system apps backup ung dung he thong", "ab", "bk", ""),
+        SearchItem("Xoá bản sao lưu ứng dụng", "Premium · Sao lưu và khôi phục", "Xoá snapshot sao lưu ứng dụng đã chọn", "delete app backup snapshot xoa ban sao luu", "ab", "rs", ""),
+        SearchItem("Backup module root", "Premium · Sao lưu và khôi phục", "Sao lưu cấu hình LSPosed, script, allowlist và APK module", "backup root module lsposed kernelsu sao luu module", "mr", "bk", ""),
+        SearchItem("Khôi phục module root", "Premium · Sao lưu và khôi phục", "Khôi phục cấu hình và module root từ bản backup", "restore root module lsposed khoi phuc module", "mr", "rs", ""),
+        SearchItem("Tự động backup module sau khởi động", "Premium · Sao lưu và khôi phục", "Backup đúng một lần sau khi máy khởi động và mở khoá", "auto backup boot tu dong sao luu khoi dong", "mr", "bk", ""),
+        SearchItem("Số bản backup module giữ lại", "Premium · Sao lưu và khôi phục", "Giới hạn số bản backup module root mới nhất", "keep backup count so ban giu lai", "mr", "bk", ""),
+        SearchItem("Mở thư mục backup module", "Premium · Sao lưu và khôi phục", "Mở thư mục chứa các file backup module root", "open backup folder thu muc sao luu module", "mr", "bk", ""),
+        SearchItem("Premium", "OnePlus Ace3V", "Sao lưu và khôi phục, ColorTweaks, Fluid Cloud, Guard, FCMfix và Coogle", "premium star ngoi sao module", "premium", "", ""),
+        SearchItem("Sao lưu và khôi phục", "Premium", "Sao lưu/khôi phục ứng dụng và module root", "backup restore app module sao luu khoi phuc ung dung module", "backup", "app", ""),
+        SearchItem("Tải xuống", "OnePlus Ace3V", "Tải file, video và cập nhật ứng dụng từ GitHub", "downloads updates tai xuong cap nhat tab", "dl", "downloads", ""),
         SearchItem("OnePlus Guard", "Premium", "OTA, phân vùng, sao lưu và flash sau OTA", "guard ota partition flash backup phan vung", "guard", "", ""),
         SearchItem("Trích xuất phân vùng từ OTA", "OnePlus Guard", "Trích init_boot, recovery, abl và phân vùng khác từ URL hoặc ZIP OTA", "extract partition ota payload init_boot recovery abl trich xuat phan vung", "guard", "", ""),
         SearchItem("Flash phân vùng sau OTA", "OnePlus Guard", "Flash các phân vùng cần giữ root sau cập nhật OTA", "post ota flash partition root phan vung", "guard", "", ""),
@@ -190,7 +195,7 @@ object GlobalSearchIndex {
         SearchItem("Tự cho phép FCM", "FCMfix", "Tự cho phép ứng dụng có FCM nhận thông báo đẩy", "auto allow fcm tu cho phep thong bao", "fcm", "", ""),
         SearchItem("Giữ thông báo, không tự dọn", "FCMfix", "Không để ColorOS tự xoá thông báo của ứng dụng", "keep notifications disable auto clean giu thong bao", "fcm", "", ""),
         SearchItem("Gồm IceBox khi tắt ứng dụng", "FCMfix", "Áp dụng sửa FCM cả với ứng dụng bị IceBox tắt", "icebox disable app fcm", "fcm", "", ""),
-        SearchItem("ColorTweaks", "Premium", "Tùy biến ColorOS, InxLocker, tải xuống và cập nhật app", "colortweaks tuy bien coloros premium", "ct", "home", ""),
+        SearchItem("ColorTweaks", "Premium", "Tùy biến ColorOS, InxLocker, LuckyTool, bảo trì và chặn quảng cáo", "colortweaks tuy bien coloros premium", "ct", "home", ""),
         SearchItem("Khung hệ thống", "ColorTweaks", "Tính năng hook System Framework của ColorOS", "system framework khung he thong", "ct", "system", ""),
         SearchItem("Bỏ popup mở ứng dụng", "ColorTweaks · Khung hệ thống", "Bỏ xác nhận “XX muốn mở XX” khi khởi chạy ứng dụng", "disable app start confirm popup mo ung dung", "ct", "system", ""),
         SearchItem("Bỏ popup mở chương trình nhỏ", "ColorTweaks · Khung hệ thống", "Bỏ xác nhận khi mở mini program/chương trình nhỏ", "disable mini program confirm popup chuong trinh nho", "ct", "system", ""),
@@ -233,32 +238,32 @@ object GlobalSearchIndex {
         SearchItem("Chụp màn hình trong app cấm chụp", "LuckyTool", "Tắt FLAG_SECURE để chụp và quay màn hình", "flag secure screenshot record chup man hinh cam chup", "ct", "luckytool", ""),
         SearchItem("Bỏ giới hạn chụp màn hình dài", "LuckyTool", "Chụp màn hình dài không giới hạn số trang", "long screenshot limit chup man hinh dai", "ct", "luckytool", ""),
         SearchItem("Bỏ giới hạn quản lý & ghim thông báo", "LuckyTool", "Mở khóa quản lý thông báo và số thông báo ghim", "notification manager pin limit ghim thong bao", "ct", "luckytool", ""),
-        SearchItem("Tải xuống & Cập nhật", "ColorTweaks", "Tải file nhiều đoạn và theo dõi bản mới từ GitHub", "downloads updates tai xuong cap nhat", "ct", "downloads", "downloads"),
-        SearchItem("Ô Cài đặt nhanh Tải xuống", "Tải xuống & Cập nhật", "Ấn ô Cài đặt nhanh là tải ngay link vừa copy", "quick settings tile download clipboard copy link o cai dat nhanh tai xuong", "ct", "downloads", "settings"),
-        SearchItem("Thêm link tải xuống", "Tải xuống & Cập nhật", "Dán link file, video hoặc kho GitHub; app tự nhận diện", "add link paste url them link dan link", "ct", "downloads", "downloads"),
-        SearchItem("Tải file nhiều đoạn", "Tải xuống & Cập nhật", "Tải link trực tiếp nhiều đoạn, tạm dừng và tải tiếp", "direct download multi segment resume idm tai file nhieu doan", "ct", "downloads", "downloads"),
-        SearchItem("Tải video Facebook, TikTok, YouTube", "Tải xuống & Cập nhật", "Tải video bằng Video Engine và chọn chất lượng", "download video facebook tiktok youtube yt-dlp tai video", "ct", "downloads", "downloads"),
-        SearchItem("Tải luồng phim HLS/DASH", "Tải xuống & Cập nhật", "Dán link luồng .m3u8/.mpd của trang phim, chọn chất lượng", "hls dash m3u8 mpd stream movie phim luong tai luong", "ct", "downloads", "downloads"),
-        SearchItem("Video Engine", "Tải xuống & Cập nhật", "Companion riêng chứa yt-dlp, Python và FFmpeg để tải video", "video engine companion yt-dlp ffmpeg python", "ct", "downloads", "settings"),
-        SearchItem("Cài hoặc cập nhật Video Engine", "Tải xuống & Cập nhật", "Cài companion tải video, kiểm tra bản mới hoặc gỡ companion", "install update uninstall companion cai cap nhat go video engine", "ct", "downloads", "settings"),
-        SearchItem("Cập nhật yt-dlp", "Tải xuống & Cập nhật", "Cập nhật bộ tải video theo kênh stable hoặc nightly", "update yt-dlp stable nightly cap nhat bo tai", "ct", "downloads", "settings"),
-        SearchItem("Đăng nhập Facebook", "Tải xuống & Cập nhật", "Đăng nhập tài khoản Facebook để tải video cần đăng nhập", "login facebook account dang nhap tai khoan cookie", "ct", "downloads", "settings"),
-        SearchItem("Cập nhật ứng dụng từ GitHub", "Tải xuống & Cập nhật", "Theo dõi GitHub Releases và tải APK bản mới", "github releases update apk cap nhat ung dung", "ct", "downloads", "updates"),
-        SearchItem("Theo dõi kho GitHub", "Tải xuống & Cập nhật", "Thêm owner/repo để kiểm tra bản phát hành mới", "track github repository owner repo theo doi kho", "ct", "downloads", "updates"),
-        SearchItem("Bật kiểm tra cập nhật từng kho GitHub", "Tải xuống & Cập nhật", "Công tắc kiểm tra cập nhật riêng cho từng repo đang theo dõi", "github repo check enabled switch cong tac kiem tra cap nhat tung kho repo", "ct", "downloads", "updates"),
-        SearchItem("Gồm bản thử nghiệm GitHub", "Tải xuống & Cập nhật", "Theo dõi cả bản pre-release của từng kho GitHub", "github prerelease include beta gom ban thu nghiem pre-release repo", "ct", "downloads", "updates"),
-        SearchItem("Liên kết ứng dụng với kho GitHub", "Tải xuống & Cập nhật", "Gắn repo đang theo dõi với ứng dụng đã cài để so phiên bản", "link app github repo lien ket ung dung kho", "ct", "downloads", "updates"),
-        SearchItem("Chọn file APK từ GitHub Release", "Tải xuống & Cập nhật", "Chọn file APK khi bản phát hành GitHub có nhiều file", "choose apk asset github release chon file apk", "ct", "downloads", "updates"),
-        SearchItem("Bỏ theo dõi kho GitHub", "Tải xuống & Cập nhật", "Ngừng theo dõi một repo và xoá khỏi danh sách cập nhật", "remove untrack github repo bo theo doi kho xoa repo", "ct", "downloads", "updates"),
-        SearchItem("File đã tải xong", "Tải xuống & Cập nhật", "Mở, cài đặt, chia sẻ, giải nén hoặc xoá file đã tải", "completed downloads done file da tai xong", "ct", "downloads", "done"),
-        SearchItem("Giải nén ZIP", "Tải xuống & Cập nhật", "Giải nén ZIP đã tải vào Download/OnePlusAce3V", "unzip extract zip giai nen", "ct", "downloads", "done"),
-        SearchItem("Kiểm tra chữ ký APK", "Tải xuống & Cập nhật", "Kiểm tra package và chữ ký APK trước khi cài", "apk signature verify package kiem tra chu ky", "ct", "downloads", "settings"),
-        SearchItem("Cài đặt tải xuống", "Tải xuống & Cập nhật", "Wi-Fi, số đoạn tải, thư mục lưu, tự cài APK và tự giải nén", "download settings wifi segments folder cai dat tai xuong", "ct", "downloads", "settings"),
-        SearchItem("Chỉ tải bằng Wi-Fi", "Tải xuống & Cập nhật", "Không tải file/video bằng dữ liệu di động", "wifi only mobile data chi tai wifi", "ct", "downloads", "settings"),
-        SearchItem("Số đoạn tải song song", "Tải xuống & Cập nhật", "Chia file thành 1, 2, 4, 8 hoặc 16 đoạn tải cùng lúc", "segments parallel connections so doan tai song song", "ct", "downloads", "settings"),
-        SearchItem("Tự mở trình cài đặt sau khi tải APK", "Tải xuống & Cập nhật", "Tải xong APK thì mở trình cài đặt đã chọn trong InxLocker", "auto install apk installer tu cai dat", "ct", "downloads", "settings"),
-        SearchItem("Tự giải nén ZIP sau khi tải", "Tải xuống & Cập nhật", "Tải xong ZIP thì tự giải nén vào Download/OnePlusAce3V", "auto unzip extract zip tu giai nen", "ct", "downloads", "settings"),
-        SearchItem("Kiểm tra cập nhật khi mở mục", "Tải xuống & Cập nhật", "Mở Tải xuống & Cập nhật thì kiểm tra GitHub nếu dữ liệu đã cũ", "check updates on open kiem tra cap nhat khi mo", "ct", "downloads", "settings"),
+        SearchItem("Tải xuống & Cập nhật", "Tải xuống", "Tải file nhiều đoạn và theo dõi bản mới từ GitHub", "downloads updates tai xuong cap nhat", "dl", "downloads", ""),
+        SearchItem("Ô Cài đặt nhanh Tải xuống", "Tải xuống", "Ấn ô Cài đặt nhanh là tải ngay link vừa copy", "quick settings tile download clipboard copy link o cai dat nhanh tai xuong", "dl", "downloads", "settings"),
+        SearchItem("Thêm link tải xuống", "Tải xuống", "Dán link file, video hoặc kho GitHub; app tự nhận diện", "add link paste url them link dan link", "dl", "downloads", ""),
+        SearchItem("Tải file nhiều đoạn", "Tải xuống", "Tải link trực tiếp nhiều đoạn, tạm dừng và tải tiếp", "direct download multi segment resume idm tai file nhieu doan", "dl", "downloads", ""),
+        SearchItem("Tải video Facebook, TikTok, YouTube", "Tải xuống", "Tải video bằng Video Engine và chọn chất lượng", "download video facebook tiktok youtube yt-dlp tai video", "dl", "downloads", ""),
+        SearchItem("Tải luồng phim HLS/DASH", "Tải xuống", "Dán link luồng .m3u8/.mpd của trang phim, chọn chất lượng", "hls dash m3u8 mpd stream movie phim luong tai luong", "dl", "downloads", ""),
+        SearchItem("Video Engine", "Tải xuống", "Companion riêng chứa yt-dlp, Python và FFmpeg để tải video", "video engine companion yt-dlp ffmpeg python", "dl", "downloads", "settings"),
+        SearchItem("Cài hoặc cập nhật Video Engine", "Tải xuống", "Cài companion tải video, kiểm tra bản mới hoặc gỡ companion", "install update uninstall companion cai cap nhat go video engine", "dl", "downloads", "settings"),
+        SearchItem("Cập nhật yt-dlp", "Tải xuống", "Cập nhật bộ tải video theo kênh stable hoặc nightly", "update yt-dlp stable nightly cap nhat bo tai", "dl", "downloads", "settings"),
+        SearchItem("Đăng nhập Facebook", "Tải xuống", "Đăng nhập tài khoản Facebook để tải video cần đăng nhập", "login facebook account dang nhap tai khoan cookie", "dl", "downloads", "settings"),
+        SearchItem("Cập nhật ứng dụng từ GitHub", "Tải xuống", "Theo dõi GitHub Releases và tải APK bản mới", "github releases update apk cap nhat ung dung", "dl", "updates", ""),
+        SearchItem("Theo dõi kho GitHub", "Tải xuống", "Thêm owner/repo để kiểm tra bản phát hành mới", "track github repository owner repo theo doi kho", "dl", "updates", ""),
+        SearchItem("Bật kiểm tra cập nhật từng kho GitHub", "Tải xuống", "Công tắc kiểm tra cập nhật riêng cho từng repo đang theo dõi", "github repo check enabled switch cong tac kiem tra cap nhat tung kho repo", "dl", "updates", ""),
+        SearchItem("Gồm bản thử nghiệm GitHub", "Tải xuống", "Theo dõi cả bản pre-release của từng kho GitHub", "github prerelease include beta gom ban thu nghiem pre-release repo", "dl", "updates", ""),
+        SearchItem("Liên kết ứng dụng với kho GitHub", "Tải xuống", "Gắn repo đang theo dõi với ứng dụng đã cài để so phiên bản", "link app github repo lien ket ung dung kho", "dl", "updates", ""),
+        SearchItem("Chọn file APK từ GitHub Release", "Tải xuống", "Chọn file APK khi bản phát hành GitHub có nhiều file", "choose apk asset github release chon file apk", "dl", "updates", ""),
+        SearchItem("Bỏ theo dõi kho GitHub", "Tải xuống", "Ngừng theo dõi một repo và xoá khỏi danh sách cập nhật", "remove untrack github repo bo theo doi kho xoa repo", "dl", "updates", ""),
+        SearchItem("File đã tải xong", "Tải xuống", "Mở, cài đặt, chia sẻ, giải nén hoặc xoá file đã tải", "completed downloads done file da tai xong", "dl", "done", ""),
+        SearchItem("Giải nén ZIP", "Tải xuống", "Giải nén ZIP đã tải vào Download/OnePlusAce3V", "unzip extract zip giai nen", "dl", "done", ""),
+        SearchItem("Kiểm tra chữ ký APK", "Tải xuống", "Kiểm tra package và chữ ký APK trước khi cài", "apk signature verify package kiem tra chu ky", "dl", "downloads", "settings"),
+        SearchItem("Cài đặt tải xuống", "Tải xuống", "Wi-Fi, số đoạn tải, thư mục lưu, tự cài APK và tự giải nén", "download settings wifi segments folder cai dat tai xuong", "dl", "downloads", "settings"),
+        SearchItem("Chỉ tải bằng Wi-Fi", "Tải xuống", "Không tải file/video bằng dữ liệu di động", "wifi only mobile data chi tai wifi", "dl", "downloads", "settings"),
+        SearchItem("Số đoạn tải song song", "Tải xuống", "Chia file thành 1, 2, 4, 8 hoặc 16 đoạn tải cùng lúc", "segments parallel connections so doan tai song song", "dl", "downloads", "settings"),
+        SearchItem("Tự mở trình cài đặt sau khi tải APK", "Tải xuống", "Tải xong APK thì mở trình cài đặt đã chọn trong InxLocker", "auto install apk installer tu cai dat", "dl", "downloads", "settings"),
+        SearchItem("Tự giải nén ZIP sau khi tải", "Tải xuống", "Tải xong ZIP thì tự giải nén vào Download/OnePlusAce3V", "auto unzip extract zip tu giai nen", "dl", "downloads", "settings"),
+        SearchItem("Kiểm tra cập nhật khi mở mục", "Tải xuống", "Mở tab Tải xuống thì kiểm tra GitHub nếu dữ liệu đã cũ", "check updates on open kiem tra cap nhat khi mo", "dl", "downloads", "settings"),
         SearchItem("Lời bài hát Fluid Cloud", "Premium", "Hiện lời đồng bộ trên viên nang Fluid Cloud gốc", "fluid cloud lyrics color lyric loi bai hat dynamic island nhac tuy bien customize", "fluid", "", ""),
         SearchItem("Hiện lời trên Fluid Cloud", "Premium", "Bật hiện lời bài hát khi đang phát nhạc", "show lyrics fluid cloud bat loi bai hat", "fluid", "", ""),
         SearchItem("Ô cài đặt nhanh lời bài hát", "Premium", "Thêm ô Lời bài hát vào Cài đặt nhanh để bật/tắt lời Fluid Cloud", "quick settings tile lyrics o cai dat nhanh bat tat loi bai hat fluid", "fluid", "", ""),
@@ -364,7 +369,7 @@ enum class SearchControlKind { MAIN, LOCAL, PREF, KEEP }
 
 /**
  * Điều khiển trực tiếp trên hàng kết quả (SEARCH_CONTROLS của webroot):
- * MAIN = tb.sh set <key> 0/1, LOCAL = switch của tab Ứng dụng (extSw/sysSw),
+ * MAIN = tb.sh set <key> 0/1, LOCAL = switch của phần sao lưu ứng dụng (extSw/sysSw),
  * PREF = whitelist Bridge.searchPrefs/setSearchPref (group/key),
  * KEEP = tb.sh bk keep <n>. [options] khác rỗng thì là select thay vì switch.
  */
@@ -676,11 +681,15 @@ fun rememberFavoritesRecentsState(): FavoritesRecentsState {
 
 // ---------- Điều hướng khi bấm kết quả / hàng Yêu thích ----------
 /**
- * Đích thuộc tab app chính do khung sở hữu. [onOpenTab] nhận home/sys/net/ab/mr,
- * [onOpenAppBackup] nhận bk/rs, [onOpenModuleBackup] nhận bk/rs,
- * [onOpenLog] nhận all/ui/fw/bk/ab. [onOpenModule] tuỳ chọn: trả true nếu
- * khung tự mở module (guard/fcm/coogle/fluid/ct), null/false thì file này tự
- * mở đúng activity/route như Bridge.
+ * Đích thuộc app chính do khung sở hữu. [onOpenTab] nhận home/net/dl và
+ * route cũ ab/mr/premium (khung map về đích mới), [onOpenAppBackup] /
+ * [onOpenModuleBackup] nhận bk/rs và mở đúng phần Sao lưu và khôi phục
+ * trong Premium, [onOpenBackup] nhận app/module, [onOpenDownloads] nhận
+ * tab con downloads/updates/done + cờ mở cài đặt tải xuống,
+ * [onOpenPremium] mở sheet Premium, [onOpenLog] nhận all/ui/fw/bk/ab.
+ * [onOpenModule] tuỳ chọn: trả true nếu khung tự mở module
+ * (guard/fcm/coogle/fluid/ct), null/false thì file này tự mở đúng
+ * activity/route như Bridge.
  */
 data class SearchNavCallbacks(
     val onOpenTab: (String) -> Unit,
@@ -691,6 +700,9 @@ data class SearchNavCallbacks(
     val onOpenSettings: () -> Unit,
     val onOpenPower: () -> Unit,
     val onOpenCompanions: () -> Unit = {},
+    val onOpenBackup: (String) -> Unit = {},
+    val onOpenDownloads: (String, Boolean) -> Unit = { _, _ -> },
+    val onOpenPremium: () -> Unit = {},
     val onOpenModule: ((SearchItem) -> Boolean)? = null
 )
 
@@ -704,10 +716,23 @@ fun openSearchDestination(ctx: Context, item: SearchItem, nav: SearchNavCallback
         "fw" -> nav.onOpenFirewall()
         "ab" -> nav.onOpenAppBackup(item.arg)
         "mr" -> nav.onOpenModuleBackup(item.arg)
+        "backup" -> nav.onOpenBackup(item.arg)
+        "premium" -> nav.onOpenPremium()
+        // dl: arg là tab con, tab="settings" là mở thẳng cài đặt tải xuống.
+        "dl" -> nav.onOpenDownloads(item.arg, item.tab == "settings")
+        // Mục cũ ct/downloads (nếu còn từ dữ liệu cũ) về tab Tải xuống mới.
+        "ct" -> if (item.arg == "downloads") {
+            nav.onOpenDownloads(
+                if (item.tab == "settings") "downloads" else item.tab,
+                item.tab == "settings"
+            )
+        } else if (nav.onOpenModule?.invoke(item) != true) {
+            openModuleDestination(ctx, item)
+        }
         "log" -> nav.onOpenLog(item.arg.ifBlank { "all" })
         "settings" -> if (item.arg == "companions") nav.onOpenCompanions() else nav.onOpenSettings()
         "power" -> nav.onOpenPower()
-        "guard", "fcm", "coogle", "fluid", "ct" -> {
+        "guard", "fcm", "coogle", "fluid" -> {
             if (nav.onOpenModule?.invoke(item) != true) openModuleDestination(ctx, item)
         }
         else -> Toast.makeText(ctx, "Bản app hiện tại chưa hỗ trợ mở trực tiếp mục này", Toast.LENGTH_LONG).show()
@@ -727,7 +752,7 @@ private fun openModuleDestination(ctx: Context, item: SearchItem) {
         val intent = Intent().setClassName(ctx.packageName, cls)
         if (item.action == "ct") {
             val safeRoute = item.arg.trim().lowercase(Locale.ROOT)
-                .takeIf { it in setOf("home", "downloads", "inxlocker", "luckytool", "system", "settings", "modulesettings", "maintenance", "statusbarhider", "adblock", "companions", "credits") }
+                .takeIf { it in setOf("home", "inxlocker", "luckytool", "system", "settings", "modulesettings", "maintenance", "statusbarhider", "adblock", "companions", "credits") }
                 ?: "home"
             val safeTab = item.tab.trim().lowercase(Locale.ROOT)
                 .takeIf { it in setOf("downloads", "updates", "done", "settings") }
@@ -836,7 +861,7 @@ private fun PinButton(pinned: Boolean, title: String, onClick: () -> Unit) {
 }
 
 /**
- * Thẻ Yêu thích/Gần đây ở Tổng quan: hiện cả hai mục khi có dữ liệu. Yêu
+ * Thẻ Yêu thích/Gần đây trong tìm kiếm tính năng: hiện cả hai mục khi có dữ liệu. Yêu
  * thích hiện [MAX_FAVORITES_SHOWN] hàng đầu, ghim nhiều hơn thì có nút
  * "Xem tất cả"; Gần đây tối đa [MAX_RECENTS]. Chưa có mục nào thì không hiện thẻ.
  */
@@ -909,11 +934,11 @@ private fun FavoriteRecentRow(
 }
 
 /**
- * Ô tìm kiếm tính năng toàn app ở đầu Tổng quan.
+ * Ô tìm kiếm tính năng toàn app (mở từ nút tìm kiếm cạnh thanh tab).
  *
- * [localToggles]/[onLocalToggle]: switch của tab Ứng dụng (khoá "extSw" =
+ * [localToggles]/[onLocalToggle]: switch của phần sao lưu ứng dụng (khoá "extSw" =
  * Sao lưu gồm bộ nhớ ngoài, "sysSw" = Hiện cả app hệ thống khi sao lưu) do
- * tab đó sở hữu trạng thái; không truyền thì hai switch này bị tắt và hàng
+ * phần đó sở hữu trạng thái; không truyền thì hai switch này bị tắt và hàng
  * hiện "Mở mục để bật", như webroot khi phần tử đích chưa có.
  */
 @Composable
@@ -922,7 +947,9 @@ fun GlobalSearchSection(
     state: FavoritesRecentsState = rememberFavoritesRecentsState(),
     modifier: Modifier = Modifier,
     localToggles: Map<String, Boolean> = emptyMap(),
-    onLocalToggle: ((String, Boolean) -> Unit)? = null
+    onLocalToggle: ((String, Boolean) -> Unit)? = null,
+    // Tăng nonce khi mở từ nút tìm kiếm cạnh thanh tab: ô tìm tự mở rộng.
+    expandNonce: Int = 0
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1028,6 +1055,7 @@ fun GlobalSearchSection(
             modifier = Modifier.fillMaxWidth(),
             onSearchingChange = { searchExpanded = it },
             onSearch = { results.firstOrNull()?.let { openItem(it) } },
+            autoExpandNonce = expandNonce,
         )
         if (searchExpanded && !searching) {
             FavoritesRecentsCard(nav, state)
@@ -1152,6 +1180,7 @@ fun SettingsScreen(
     // đang hiện mới nhận back cho màn con Companion.
     active: Boolean = true,
     companionsNonce: Int = 0,
+    refreshKey: Int = 0,
     favoritesState: FavoritesRecentsState? = null,
     onUiPrefsChanged: () -> Unit = {},
     onConfigImported: () -> Unit = {},
@@ -1186,12 +1215,46 @@ fun SettingsScreen(
     // mới đóng Cài đặt như cũ.
     BackHandler(enabled = companionsOpen && active) { companionsOpen = false }
     if (companionsOpen) {
-        CompanionManagerScreen(
-            onBack = { companionsOpen = false },
-            modifier = modifier,
-            embedded = true,
-            topPadding = topPadding,
-        )
+        // Companion dựng theo COUI như Tải xuống: nhánh COUI đã có
+        // COUITheme của app chính; nhánh M3 phải bọc COUITheme đúng
+        // sáng/tối/AMOLED + SharedCouiThemeBridge, thiếu là màu/kính mờ
+        // đầu trang rơi về mặc định sáng COUI, chữ thẻ chồng dưới header.
+        val companionContent: @Composable () -> Unit = {
+            CompanionManagerScreen(
+                onBack = { companionsOpen = false },
+                modifier = modifier,
+                embedded = true,
+                topPadding = topPadding,
+            )
+        }
+        if (colors.isCoui) {
+            companionContent()
+        } else {
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val dark = when (theme) {
+                "light" -> false
+                "dark", "amoled" -> true
+                else -> systemDark
+            }
+            val controller = remember(theme, dark, darkStyle) {
+                com.quicktoolbox.kt.guard.ui.theme.couiThemeController(
+                    theme, dark, theme == "amoled", darkStyle
+                )
+            }
+            COUITheme(controller = controller) {
+                com.quicktoolbox.kt.guard.ui.theme.SharedCouiThemeBridge(
+                    amoledDark = theme == "amoled"
+                ) {
+                    // Đảo COUI trong shell M3 cần root Scaffold riêng
+                    // cho OverlayDialog (host shell chỉ bật nhánh COUI).
+                    com.quicktoolbox.kt.guard.ui.components.CouiOverlayHost(
+                        backdrop = null
+                    ) {
+                        companionContent()
+                    }
+                }
+            }
+        }
         return
     }
 
@@ -1340,8 +1403,31 @@ fun SettingsScreen(
     var healthError by remember { mutableStateOf<String?>(null) }
     var cacheBytes by remember { mutableStateOf<Long?>(null) }
 
+    // Làm mới Cài đặt (nút header/kéo xuống): đọc lại giao diện, thông
+    // tin scripts và yêu thích/gần đây; cờ tắt chắc chắn qua
+    // AppRefreshingState kể cả lỗi/timeout.
+    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
+    fun doRefresh() {
+        scope.launch {
+            refreshState.run {
+                reloadUiState()
+                updateInfo = updateInfoText()
+                favoritesState?.reload()
+            }
+        }
+    }
+    LaunchedEffect(refreshKey) {
+        if (refreshKey > 0) doRefresh()
+    }
+
+    com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
+        isRefreshing = refreshState.isRefreshing,
+        onRefresh = { doRefresh() },
+        modifier = modifier.fillMaxWidth(),
+        indicatorTopPadding = topPadding,
+    ) {
     Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp).padding(top = topPadding + 16.dp, bottom = bottomPadding),
         // Nhịp thẻ 16/16 theo COUI 17.
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -1551,7 +1637,13 @@ fun SettingsScreen(
         SettingsCard {
             SectionTitle("Kiểm tra sức khỏe app")
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (healthBusy) {
+                    com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(small = true)
+                }
                 com.quicktoolbox.kt.guard.ui.components.AppButton(
                     label = when {
                             healthBusy -> "Đang kiểm tra…"
@@ -1683,48 +1775,18 @@ fun SettingsScreen(
                 afterConfigApplied(result.ok, result.msg)
             }
         }
-        if (colors.isCoui) {
-            // WindowDialog COUI (shell chinh chua co root COUI Scaffold
-            // cho OverlayDialog); ghi de la nguy hiem -> neutral.
-            io.github.suqi8.coui.kmp.window.WindowDialog(
-                show = true,
-                title = "Nhập cấu hình?",
-                summary = "$desc\nCấu hình hiện tại sẽ tự sao lưu trước khi ghi đè.",
-                onDismissRequest = { clearPendingImport() }
-            ) {
-                io.github.suqi8.coui.kmp.layout.DialogButtonBar(
-                    negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction("Huỷ") {
-                        clearPendingImport()
-                    },
-                    neutral = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction("Nhập và ghi đè") {
-                        doImport()
-                    },
-                    positive = null
-                )
-            }
-        } else {
-            AlertDialog(
-                onDismissRequest = { clearPendingImport() },
-                title = { Text("Nhập cấu hình?") },
-                text = { Text("$desc\nCấu hình hiện tại sẽ tự sao lưu trước khi ghi đè.") },
-                confirmButton = {
-                    com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = "Nhập và ghi đè",
-    onClick = doImport,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-                },
-                dismissButton = {
-                    com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = "Huỷ",
-    onClick = { clearPendingImport() },
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-                }
-            )
-        }
+        // OverlayDialog COUI qua AppDialog (shell chính đã có
+        // CouiOverlayHost); ghi đè là nguy hiểm nên nút ở neutral màu
+        // error, nhánh M3 AlertDialog tương đương.
+        AppDialog(
+            title = "Nhập cấu hình?",
+            summary = "$desc\nCấu hình hiện tại sẽ tự sao lưu trước khi ghi đè.",
+            onDismiss = { clearPendingImport() },
+            negativeText = "Huỷ",
+            onNegative = { clearPendingImport() },
+            neutralText = "Nhập và ghi đè",
+            onNeutral = doImport,
+        )
     }
 
     // ----- Xác nhận khôi phục sao lưu gần nhất -----
@@ -1739,48 +1801,16 @@ fun SettingsScreen(
                 afterConfigApplied(result.ok, result.msg)
             }
         }
-        if (colors.isCoui) {
-            io.github.suqi8.coui.kmp.window.WindowDialog(
-                show = true,
-                title = "Khôi phục sao lưu gần nhất?",
-                summary = "$desc\nCấu hình hiện tại sẽ được giữ lại để khôi phục ngược.",
-                onDismissRequest = { pendingRestoreDesc = null }
-            ) {
-                io.github.suqi8.coui.kmp.layout.DialogButtonBar(
-                    negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction("Huỷ") {
-                        pendingRestoreDesc = null
-                    },
-                    neutral = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction("Khôi phục") {
-                        doRestore()
-                    },
-                    positive = null
-                )
-            }
-        } else {
-            AlertDialog(
-                onDismissRequest = { pendingRestoreDesc = null },
-                title = { Text("Khôi phục sao lưu gần nhất?") },
-                text = {
-                    Text("$desc\nCấu hình hiện tại sẽ được giữ lại để khôi phục ngược.")
-                },
-                confirmButton = {
-                    com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = "Khôi phục",
-    onClick = doRestore,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-                },
-                dismissButton = {
-                    com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = "Huỷ",
-    onClick = { pendingRestoreDesc = null },
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-                }
-            )
-        }
+        AppDialog(
+            title = "Khôi phục sao lưu gần nhất?",
+            summary = "$desc\nCấu hình hiện tại sẽ được giữ lại để khôi phục ngược.",
+            onDismiss = { pendingRestoreDesc = null },
+            negativeText = "Huỷ",
+            onNegative = { pendingRestoreDesc = null },
+            neutralText = "Khôi phục",
+            onNeutral = doRestore,
+        )
+    }
     }
 }
 
