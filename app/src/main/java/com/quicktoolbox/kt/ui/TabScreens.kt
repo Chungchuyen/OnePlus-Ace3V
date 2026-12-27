@@ -47,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -517,13 +518,28 @@ private fun estPct(startMs: Long, tau: Int): Int {
 }
 
 @Composable
-private fun SheetShell(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+private fun SheetShell(
+    onDismiss: () -> Unit,
+    allowDismiss: Boolean = true,
+    show: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     // Sheet dùng chung GuardSheet: COUI OverlayBottomSheet gốc + blur
     // vật liệu qua LocalPanelMaterialBlur (shell chính đã có
     // CouiOverlayHost làm root Scaffold), M3 ModalBottomSheet nền đặc.
-    com.quicktoolbox.kt.guard.ui.components.GuardSheet(onDismiss = onDismiss) {
+    // Nơi gọi giữ sheet luôn composed và đổi [show] (Skill COUI mục
+    // Dialogs and sheets) thay vì `if (show)` compose mới mỗi lần mở
+    // gây giật; cuộn ruột reset về đầu mỗi lần mở vì ruột nay sống
+    // qua lần đóng.
+    val scrollState = rememberScrollState()
+    LaunchedEffect(show) { if (show) scrollState.scrollTo(0) }
+    com.quicktoolbox.kt.guard.ui.components.GuardSheet(
+        onDismiss = onDismiss,
+        allowDismiss = allowDismiss,
+        show = show,
+    ) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            Modifier.fillMaxWidth().verticalScroll(scrollState)
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp).padding(bottom = 22.dp)
         ) { content() }
@@ -614,34 +630,45 @@ private fun SheetBtn(
 }
 
 @Composable
-private fun ConfirmSheet(req: ConfirmReq, onDismiss: () -> Unit, onOk: () -> Unit) {
+private fun ConfirmSheet(req: ConfirmReq?, onDismiss: () -> Unit, onOk: () -> Unit) {
     val colors = AquamorphicTheme.colors
-    SheetShell(onDismiss) {
-        SheetTitle(req.title)
-        if (req.msg.isNotBlank()) {
-            Text(req.msg, fontSize = 13.5.sp, color = colors.textSecondary)
+    // Luôn composed + cờ show: [req] null là đóng, ruột giữ yêu cầu
+    // cuối qua lúc trượt ra (nút Huỷ/Xác nhận xoá state ngay, helper
+    // gọi onDismiss sau animation khi đóng bằng cử chỉ/ấn ngoài).
+    var lastReq by remember { mutableStateOf(ConfirmReq("")) }
+    SideEffect { if (req != null) lastReq = req }
+    val shown = req ?: lastReq
+    SheetShell(onDismiss, show = req != null) {
+        SheetTitle(shown.title)
+        if (shown.msg.isNotBlank()) {
+            Text(shown.msg, fontSize = 13.5.sp, color = colors.textSecondary)
             Spacer(Modifier.height(12.dp))
         }
-        if (req.warn.isNotBlank()) {
+        if (shown.warn.isNotBlank()) {
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                     .background(colors.warning.copy(alpha = 0.16f))
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                Text(req.warn, fontSize = 12.5.sp, color = colors.warning)
+                Text(shown.warn, fontSize = 12.5.sp, color = colors.warning)
             }
             Spacer(Modifier.height(10.dp))
         }
-        if (req.extraText.isNotBlank()) {
-            TermBox(listOf(LogLine(req.extraText, 0)), heightDp = 180)
+        if (shown.extraText.isNotBlank()) {
+            TermBox(listOf(LogLine(shown.extraText, 0)), heightDp = 180)
         }
-        SheetButtons(cancelLabel = "Huỷ", okLabel = req.ok, okBad = req.bad, onCancel = onDismiss) { onOk() }
+        SheetButtons(cancelLabel = "Huỷ", okLabel = shown.ok, okBad = shown.bad, onCancel = onDismiss) { onOk() }
     }
 }
 
 @Composable
-private fun OutSheet(title: String, text: String, onDismiss: () -> Unit) {
-    SheetShell(onDismiss) {
+private fun OutSheet(data: Pair<String, String>?, onDismiss: () -> Unit) {
+    // Luôn composed + cờ show, giữ kết quả cuối qua lúc đóng như
+    // ConfirmSheet.
+    var lastData by remember { mutableStateOf("" to "") }
+    SideEffect { if (data != null) lastData = data }
+    val (title, text) = data ?: lastData
+    SheetShell(onDismiss, show = data != null) {
         SheetTitle(title)
         TermBox(
             listOf(LogLine(text.trim().split("\n").takeLast(60).joinToString("\n").ifBlank { "(xong)" }, 0)),
@@ -678,14 +705,27 @@ private fun TermBox(log: List<LogLine>, heightDp: Int = 260) {
 }
 
 @Composable
-private fun RunSheet(ui: RunUi, onDismiss: () -> Unit, onExtra: () -> Unit) {
+private fun RunSheet(ui: RunUi?, onDismiss: () -> Unit, onExtra: () -> Unit) {
     val colors = AquamorphicTheme.colors
     val ctx = LocalContext.current
-    SheetShell(onDismiss = { if (ui.done) onDismiss() else toast(ctx, "Đang chạy, vui lòng đợi xong") }) {
-        SheetTitle(ui.title)
+    // Luôn composed + cờ show, giữ trạng thái chạy cuối qua lúc đóng
+    // như ConfirmSheet (nút Đóng xoá runUi ngay, ruột không trống
+    // giữa animation trượt ra).
+    var lastUi by remember {
+        mutableStateOf(RunUi("", 0, "", "", "", emptyList(), true, 0, 0, 0, null))
+    }
+    SideEffect { if (ui != null) lastUi = ui }
+    val shown = ui ?: lastUi
+    // Đang chạy thì không cho đóng bằng kéo/ấn ngoài/Back (allowDismiss
+    // của GuardSheet, panel nảy lại như sheet log flash); trước đây chặn
+    // bằng onDismiss có điều kiện + toast, helper nay chạy hết animation
+    // đóng rồi mới gọi onDismiss nên phải khai rõ ở đây.
+    SheetShell(onDismiss = onDismiss, allowDismiss = shown.done, show = ui != null) {
+        SheetTitle(shown.title)
+
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${ui.pct}%",
+                "${shown.pct}%",
                 fontSize = 44.sp, fontWeight = FontWeight.Bold, color = colors.primary
             )
             Spacer(Modifier.weight(1f))
@@ -693,18 +733,18 @@ private fun RunSheet(ui: RunUi, onDismiss: () -> Unit, onExtra: () -> Unit) {
                 Modifier.clip(RoundedCornerShape(99.dp))
                     .background(
                         when {
-                            ui.done && ui.errN > 0 -> colors.warning.copy(alpha = 0.22f)
-                            ui.done -> colors.success.copy(alpha = 0.2f)
+                            shown.done && shown.errN > 0 -> colors.warning.copy(alpha = 0.22f)
+                            shown.done -> colors.success.copy(alpha = 0.2f)
                             else -> colors.primaryContainer
                         }
                     )
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(
-                    ui.mode, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+                    shown.mode, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
                     color = when {
-                        ui.done && ui.errN > 0 -> colors.warning
-                        ui.done -> colors.success
+                        shown.done && shown.errN > 0 -> colors.warning
+                        shown.done -> colors.success
                         else -> colors.onPrimaryContainer
                     }
                 )
@@ -712,30 +752,30 @@ private fun RunSheet(ui: RunUi, onDismiss: () -> Unit, onExtra: () -> Unit) {
         }
         Spacer(Modifier.height(4.dp))
         ProgressBar(
-            pct = ui.pct,
+            pct = shown.pct,
             color = when {
-                ui.done && ui.errN > 0 -> colors.warning
-                ui.done -> colors.success
+                shown.done && shown.errN > 0 -> colors.warning
+                shown.done -> colors.success
                 else -> colors.primary
             },
             heightDp = 10
         )
         Spacer(Modifier.height(6.dp))
-        Text(ui.sub, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+        Text(shown.sub, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
         Text(
-            ui.note.ifBlank { " " },
+            shown.note.ifBlank { " " },
             fontSize = 12.5.sp, color = colors.textSecondary,
             modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
         )
-        TermBox(ui.log)
-        if (ui.done) {
+        TermBox(shown.log)
+        if (shown.done) {
             SheetButtons(
                 cancelLabel = "Sao chép log",
                 okLabel = "Đóng",
-                extraLabel = ui.extraLabel,
+                extraLabel = shown.extraLabel,
                 onCancel = {
                     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("log", ui.log.joinToString("\n") { it.text }))
+                    cm.setPrimaryClip(ClipData.newPlainText("log", shown.log.joinToString("\n") { it.text }))
                     toast(ctx, "Đã sao chép")
                 },
                 onExtra = onExtra
@@ -1222,39 +1262,38 @@ fun SystemTabScreen(modifier: Modifier = Modifier, refreshKey: Int = 0, maintena
         }
     }
 
-    if (showCache) {
-        CacheSheet(
-            totalKB = cacheKB,
-            onDismiss = { showCache = false },
-            onRun = { items, tau ->
-                showCache = false
-                if (busyKey != null) return@CacheSheet
-                busyKey = "cache"
-                scope.launch {
-                    runItems(
-                        title = "dọn cache",
-                        items = items,
-                        tau = tau,
-                        onProgress = { p, _ -> rowPct = rowPct + ("cache" to p) },
-                        set = { runUi = it }
-                    )
-                    rowPct = rowPct - "cache"
-                    busyKey = null
-                    loadCache()
-                }
+    CacheSheet(
+        totalKB = cacheKB,
+        show = showCache,
+        onDismiss = { showCache = false },
+        onRun = { items, tau ->
+            showCache = false
+            if (busyKey != null) return@CacheSheet
+            busyKey = "cache"
+            scope.launch {
+                runItems(
+                    title = "dọn cache",
+                    items = items,
+                    tau = tau,
+                    onProgress = { p, _ -> rowPct = rowPct + ("cache" to p) },
+                    set = { runUi = it }
+                )
+                rowPct = rowPct - "cache"
+                busyKey = null
+                loadCache()
             }
-        )
-    }
-    confirm?.let { req ->
-        ConfirmSheet(req, onDismiss = { confirm = null; confirmAction = null }) {
-            val action = confirmAction
-            confirm = null
-            confirmAction = null
-            action?.invoke()
         }
+    )
+    // Sheet luôn composed + cờ show theo confirm (null = đóng, ruột
+    // giữ yêu cầu cuối qua lúc trượt ra).
+    ConfirmSheet(confirm, onDismiss = { confirm = null; confirmAction = null }) {
+        val action = confirmAction
+        confirm = null
+        confirmAction = null
+        action?.invoke()
     }
-    outSheet?.let { (title, text) -> OutSheet(title, text) { outSheet = null } }
-    runUi?.let { ui -> RunSheet(ui, onDismiss = { runUi = null }, onExtra = {}) }
+    OutSheet(outSheet) { outSheet = null }
+    RunSheet(runUi, onDismiss = { runUi = null }, onExtra = {})
 }
 
 
@@ -1292,6 +1331,7 @@ private fun SysBtnRow(
 @Composable
 private fun CacheSheet(
     totalKB: Long?,
+    show: Boolean,
     onDismiss: () -> Unit,
     onRun: (List<RunItem>, Int) -> Unit
 ) {
@@ -1303,6 +1343,17 @@ private fun CacheSheet(
     var loading by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf<Set<String>>(emptySet()) }
     var q by rememberSaveable { mutableStateOf("") }
+
+    // Luôn composed + cờ show: mở lại phải quét cache/lựa chọn mới
+    // như khi sheet còn compose theo `if (show)` (mode/từ khoá vẫn
+    // rememberSaveable như cũ), không giữ danh sách cache đã dọn.
+    LaunchedEffect(show) {
+        if (show) {
+            list = null
+            sel = emptySet()
+            loading = false
+        }
+    }
 
     fun load() {
         if (list != null || loading) return
@@ -1330,7 +1381,7 @@ private fun CacheSheet(
     )
     val selKB = (list ?: emptyList()).filter { it.first in sel }.sumOf { it.second }
 
-    SheetShell(onDismiss) {
+    SheetShell(onDismiss, show = show) {
         SheetTitle("Dọn cache ứng dụng")
         SegRow(
             options = listOf("all" to "Tất cả ứng dụng", "pick" to "Chọn ứng dụng"),
@@ -2176,7 +2227,10 @@ private fun FirewallScreen(
         ) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp).padding(top = topPadding + 8.dp, bottom = bottomPadding)
+                // Đáy chỉ 16dp trong vùng cuộn: thanh nút cố định dưới
+                // đã chừa bottomPadding (thanh tab nổi + nút tìm kiếm)
+                // nên thẻ cuối cuộn lên sát thanh nút, không đội hai lần.
+                .padding(horizontal = 16.dp).padding(top = topPadding + 8.dp, bottom = 16.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) {
@@ -2334,12 +2388,21 @@ private fun FirewallScreen(
             }
         }
         }
-        // Thanh nút dưới (.fbar)
-        Surface(color = colors.navSurface, shadowElevation = 0.dp) {
+        // Thanh nút dưới (.fbar): chừa đúng bottomPadding khung cấp
+        // (bottomInset + 16 = chiều cao thanh tab nổi + nút tìm kiếm
+        // + 16) ở đáy thanh, không chỉ navigationBarsPadding như
+        // trước — thanh tab nổi che mất hàng nút và không cuộn lên
+        // được vì thanh này cố định ngoài vùng cuộn.
+        Surface(
+            color = colors.navSurface,
+            shadowElevation = 0.dp,
+            modifier = Modifier.padding(bottom = bottomPadding)
+        ) {
             Column(
-                Modifier.fillMaxWidth().navigationBarsPadding()
+                Modifier.fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
+
                 if (runPct != null) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) {
@@ -2383,13 +2446,13 @@ private fun FirewallScreen(
         }
     }
 
-    confirm?.let { req ->
-        ConfirmSheet(req, onDismiss = { confirm = null; confirmAction = null }) {
-            val action = confirmAction
-            confirm = null
-            confirmAction = null
-            action?.invoke()
-        }
+    // Sheet luôn composed + cờ show theo confirm (null = đóng, ruột
+    // giữ yêu cầu cuối qua lúc trượt ra).
+    ConfirmSheet(confirm, onDismiss = { confirm = null; confirmAction = null }) {
+        val action = confirmAction
+        confirm = null
+        confirmAction = null
+        action?.invoke()
     }
 }
 
@@ -2546,7 +2609,6 @@ fun AppsTabScreen(
         loadApps()
         loadSnaps()
     }
-    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
     LaunchedEffect(modeNonce) {
         if (modeNonce > 0) {
             mode = if (modeRequest == "rs") "rs" else "bk"
@@ -2698,17 +2760,11 @@ fun AppsTabScreen(
     }
     val nUse = snaps.count { canRs(it) }
 
+    // Không pull to refresh ở Sao lưu và khôi phục (v1.5.2, Nguyễn chốt):
+    // làm mới qua nút Làm mới ở thẻ tên app (refreshKey). topPadding nằm
+    // trong nội dung cuộn (TabColumn) để nội dung chui dưới header kính mờ.
     TabColumn(
         modifier, bottomPadding = bottomPadding, topPadding = topPadding,
-        isRefreshing = refreshState.isRefreshing,
-        onRefresh = {
-            scope.launch {
-                refreshState.run {
-                    loadApps()
-                    loadSnaps()
-                }
-            }
-        },
     ) {
         SegRow(
             options = listOf("bk" to "Sao lưu", "rs" to "Khôi phục"),
@@ -3070,15 +3126,15 @@ fun AppsTabScreen(
         }
     }
 
-    confirm?.let { req ->
-        ConfirmSheet(req, onDismiss = { confirm = null; confirmAction = null }) {
-            val action = confirmAction
-            confirm = null
-            confirmAction = null
-            action?.invoke()
-        }
+    // Sheet luôn composed + cờ show theo confirm (null = đóng, ruột
+    // giữ yêu cầu cuối qua lúc trượt ra).
+    ConfirmSheet(confirm, onDismiss = { confirm = null; confirmAction = null }) {
+        val action = confirmAction
+        confirm = null
+        confirmAction = null
+        action?.invoke()
     }
-    runUi?.let { ui -> RunSheet(ui, onDismiss = { runUi = null }, onExtra = {}) }
+    RunSheet(runUi, onDismiss = { runUi = null }, onExtra = {})
 }
 
 @Composable
@@ -3167,7 +3223,6 @@ fun ModuleTabScreen(
         loadMrSnaps()
         loadBkStatus()
     }
-    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
     LaunchedEffect(modeNonce) {
         if (modeNonce > 0) {
             mode = if (modeRequest == "rs") "rs" else "bk"
@@ -3235,18 +3290,10 @@ fun ModuleTabScreen(
         }
     }
 
+    // Không pull to refresh ở Sao lưu và khôi phục (v1.5.2, Nguyễn chốt):
+    // làm mới qua nút Làm mới ở thẻ tên app (refreshKey).
     TabColumn(
         modifier, bottomPadding = bottomPadding, topPadding = topPadding,
-        isRefreshing = refreshState.isRefreshing,
-        onRefresh = {
-            scope.launch {
-                refreshState.run {
-                    loadState()
-                    loadMrSnaps()
-                    loadBkStatus()
-                }
-            }
-        },
     ) {
         SegRow(
             options = listOf("bk" to "Sao lưu", "rs" to "Khôi phục"),
@@ -3484,68 +3531,44 @@ fun ModuleTabScreen(
         }
     }
 
-    if (showKeepInput) {
-        KeepInputSheet(
-            current = keepVal,
-            onDismiss = { showKeepInput = false },
-            onSave = { v ->
-                showKeepInput = false
-                saveKeep(v)
-            }
-        )
-    }
-    confirm?.let { req ->
-        ConfirmSheet(req, onDismiss = { confirm = null; confirmAction = null }) {
-            val action = confirmAction
-            confirm = null
-            confirmAction = null
-            action?.invoke()
+    KeepInputSheet(
+        current = keepVal,
+        show = showKeepInput,
+        onDismiss = { showKeepInput = false },
+        onSave = { v ->
+            showKeepInput = false
+            saveKeep(v)
         }
+    )
+    // Sheet luôn composed + cờ show theo confirm (null = đóng, ruột
+    // giữ yêu cầu cuối qua lúc trượt ra).
+    ConfirmSheet(confirm, onDismiss = { confirm = null; confirmAction = null }) {
+        val action = confirmAction
+        confirm = null
+        confirmAction = null
+        action?.invoke()
     }
-    outSheet?.let { (title, text) -> OutSheet(title, text) { outSheet = null } }
-    runUi?.let { ui ->
-        RunSheet(ui, onDismiss = { runUi = null }, onExtra = { openBkDir() })
-    }
+    OutSheet(outSheet) { outSheet = null }
+    RunSheet(runUi, onDismiss = { runUi = null }, onExtra = { openBkDir() })
 }
 
 /**
- * Mục "Sao lưu và khôi phục" trong Premium (v1.5.0): gộp hai tab cũ
- * Ứng dụng ([AppsTabScreen]) và Module ([ModuleTabScreen]) thành một màn,
- * chuyển qua lại bằng thanh phân đoạn Ứng dụng/Module; trong từng phần
- * Sao lưu/Khôi phục giữ nguyên chức năng như khi còn là tab riêng.
- * Phần đã mở được giữ trong composition (ẩn ngoài màn hình) nên chuyển
- * qua lại không nạp lại dữ liệu root, không mất lựa chọn/cuộn.
- * [part] do khung sở hữu ("app"/"module") để tìm kiếm/intent cũ mở đúng
- * phần; [onBack] quay về màn trước (khung đóng pane này).
+ * Hàng tiêu đề + thanh chọn Ứng dụng/Module của Sao lưu và khôi phục,
+ * khung app chính vẽ NGAY DƯỚI thẻ tên app trong cùng header kính mờ cố
+ * định (CouiGlowHeader ngoài vùng ghi backdrop, sàn glow 30dp,
+ * heightOffsetLimit ghim 0 — Skill COUI/RULES). Để trong pane thì hàng
+ * này nằm trong bản ghi backdrop, tự lấy mẫu chính nó và nội dung cuộn
+ * không chui được dưới thẻ tên app.
  */
 @Composable
-fun BackupRestoreScreen(
+fun BackupRestoreHeader(
+    part: String,
+    onPartChange: (String) -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    topPadding: Dp = 0.dp,
-    bottomPadding: Dp = 28.dp,
-    part: String = "app",
-    onPartChange: (String) -> Unit = {},
-    onBack: () -> Unit = {},
-    appRefreshKey: Int = 0,
-    moduleRefreshKey: Int = 0,
-    onShowLog: (String) -> Unit = {},
-    appModeRequest: String = "bk",
-    appModeNonce: Int = 0,
-    moduleModeRequest: String = "bk",
-    moduleModeNonce: Int = 0,
-    extOn: Boolean = true,
-    sysOn: Boolean = false,
-    onExtChange: (Boolean) -> Unit = {},
-    onSysChange: (Boolean) -> Unit = {}
 ) {
     val colors = AquamorphicTheme.colors
-    var visited by rememberSaveable(
-        stateSaver = listSaver(save = { it.toList() }, restore = { it.toSet() })
-    ) { mutableStateOf(setOf(part)) }
-    LaunchedEffect(part) {
-        if (part !in visited) visited = visited + part
-    }
-    Column(modifier.fillMaxSize().padding(top = topPadding)) {
+    Column(modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -3573,58 +3596,110 @@ fun BackupRestoreScreen(
             options = listOf("app" to "Ứng dụng", "module" to "Module"),
             selected = setOf(part),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .padding(bottom = 8.dp)
         ) { key -> onPartChange(key) }
-        Box(Modifier.fillMaxSize()) {
-            @Composable
-            fun Part(key: String, content: @Composable () -> Unit) {
-                if (key in visited || key == part) {
-                    val visible = key == part
-                    Box(
-                        Modifier.fillMaxSize()
-                            .then(
-                                if (visible) Modifier
-                                else Modifier.clearAndSetSemantics { hideFromAccessibility() }
-                            )
-                            .zIndex(if (visible) 1f else 0f)
-                            .alpha(if (visible) 1f else 0f)
-                            .background(colors.background)
-                            .layout { measurable, constraints ->
-                                val placeable = measurable.measure(constraints)
-                                layout(placeable.width, placeable.height) {
-                                    placeable.place(if (visible) 0 else placeable.width + 100, 0)
-                                }
+    }
+}
+
+/**
+ * Mục "Sao lưu và khôi phục" trong Premium (v1.5.0): gộp hai tab cũ
+ * Ứng dụng ([AppsTabScreen]) và Module ([ModuleTabScreen]) thành một màn,
+ * chuyển qua lại bằng thanh phân đoạn Ứng dụng/Module; trong từng phần
+ * Sao lưu/Khôi phục giữ nguyên chức năng như khi còn là tab riêng.
+ * Phần đã mở được giữ trong composition (ẩn ngoài màn hình) nên chuyển
+ * qua lại không nạp lại dữ liệu root, không mất lựa chọn/cuộn.
+ * [part] do khung sở hữu ("app"/"module") để tìm kiếm/intent cũ mở đúng
+ * phần. Hàng tiêu đề + thanh Ứng dụng/Module nằm trong header kính mờ
+ * cố định của khung ([BackupRestoreHeader], v1.5.2): trước đây màn này
+ * tự chừa topPadding NGOÀI vùng cuộn nên nội dung không bao giờ chui
+ * dưới thẻ tên app, đầu trang không lên kính như các trang khác. Nay
+ * [topPadding] (chiều cao header khung, đã gồm hàng tiêu đề/thanh chọn)
+ * đi thẳng vào nội dung cuộn của từng phần.
+ */
+@Composable
+fun BackupRestoreScreen(
+    modifier: Modifier = Modifier,
+    topPadding: Dp = 0.dp,
+    bottomPadding: Dp = 28.dp,
+    part: String = "app",
+    appRefreshKey: Int = 0,
+    moduleRefreshKey: Int = 0,
+    onShowLog: (String) -> Unit = {},
+    appModeRequest: String = "bk",
+    appModeNonce: Int = 0,
+    moduleModeRequest: String = "bk",
+    moduleModeNonce: Int = 0,
+    extOn: Boolean = true,
+    sysOn: Boolean = false,
+    onExtChange: (Boolean) -> Unit = {},
+    onSysChange: (Boolean) -> Unit = {}
+) {
+    val colors = AquamorphicTheme.colors
+    var visited by rememberSaveable(
+        stateSaver = listSaver(save = { it.toList() }, restore = { it.toSet() })
+    ) { mutableStateOf(setOf(part)) }
+    LaunchedEffect(part) {
+        if (part !in visited) visited = visited + part
+    }
+    Box(modifier.fillMaxSize()) {
+        @Composable
+        fun Part(key: String, content: @Composable () -> Unit) {
+            if (key in visited || key == part) {
+                val visible = key == part
+                Box(
+                    Modifier.fillMaxSize()
+                        .then(
+                            if (visible) Modifier
+                            else Modifier.clearAndSetSemantics { hideFromAccessibility() }
+                        )
+                        .zIndex(if (visible) 1f else 0f)
+                        .alpha(if (visible) 1f else 0f)
+                        .background(colors.background)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, placeable.height) {
+                                placeable.place(if (visible) 0 else placeable.width + 100, 0)
                             }
-                    ) { content() }
-                }
+                        }
+                ) { content() }
             }
-            Part("app") {
-                AppsTabScreen(
-                    Modifier.fillMaxSize(), appRefreshKey,
-                    onShowLog = onShowLog, bottomPadding = bottomPadding,
-                    topPadding = 0.dp,
-                    modeRequest = appModeRequest, modeNonce = appModeNonce,
-                    extOn = extOn, sysOn = sysOn,
-                    onExtChange = onExtChange, onSysChange = onSysChange
-                )
-            }
-            Part("module") {
-                ModuleTabScreen(
-                    Modifier.fillMaxSize(), moduleRefreshKey,
-                    onShowLog = onShowLog, bottomPadding = bottomPadding,
-                    topPadding = 0.dp,
-                    modeRequest = moduleModeRequest, modeNonce = moduleModeNonce
-                )
-            }
+        }
+        Part("app") {
+            AppsTabScreen(
+                Modifier.fillMaxSize(), appRefreshKey,
+                onShowLog = onShowLog, bottomPadding = bottomPadding,
+                topPadding = topPadding,
+                modeRequest = appModeRequest, modeNonce = appModeNonce,
+                extOn = extOn, sysOn = sysOn,
+                onExtChange = onExtChange, onSysChange = onSysChange
+            )
+        }
+        Part("module") {
+            ModuleTabScreen(
+                Modifier.fillMaxSize(), moduleRefreshKey,
+                onShowLog = onShowLog, bottomPadding = bottomPadding,
+                topPadding = topPadding,
+                modeRequest = moduleModeRequest, modeNonce = moduleModeNonce
+            )
         }
     }
 }
 
 @Composable
-private fun KeepInputSheet(current: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+private fun KeepInputSheet(
+    current: Int,
+    show: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (Int) -> Unit
+) {
     val colors = AquamorphicTheme.colors
     val ctx = LocalContext.current
     var text by rememberSaveable { mutableStateOf(current.toString()) }
-    SheetShell(onDismiss) {
+    // Luôn composed + cờ show: mỗi lần mở nạp lại giá trị hiện tại,
+    // không giữ số đã gõ dở của lần mở trước.
+    LaunchedEffect(show) { if (show) text = current.toString() }
+    SheetShell(onDismiss, show = show) {
+
         SheetTitle("Số bản backup giữ lại")
         Text(
             "Nhập số bản backup mới nhất cần giữ. Nhập 0 để không giới hạn.",

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +39,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -269,26 +269,27 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
         }
         // AlphabetIndexBar dùng chung: sao = nhóm đã cho phép ở đầu,
         // A-Z nhảy theo phần còn lại; offset gồm thẻ tự động + hàng lọc
-        // + dòng đếm (nếu hiện) đứng trước danh sách app.
-        com.quicktoolbox.kt.guard.ui.components.AppAlphabetBar(
-            entries = shown.map { item ->
+        // + dòng đếm (nếu hiện) đứng trước danh sách app. Vùng thanh đo
+        // từ vị trí thật của hàng app đầu tiên (AppAlphabetBarOverlay),
+        // không phủ toàn trang và không đoán chiều cao thẻ/chip: thanh
+        // chỉ nằm cạnh danh sách app, trên thanh tab nổi.
+        val alphabetEntries = remember(shown) {
+            shown.map { item ->
                 com.quicktoolbox.kt.guard.ui.components.AppListEntry(
                     key = item.app.packageName,
                     pkg = item.app.packageName,
                     label = item.app.label,
                     selected = item.allowed,
                 )
-            },
+            }
+        }
+        com.quicktoolbox.kt.guard.ui.components.AppAlphabetBarOverlay(
+            entries = alphabetEntries,
             listState = listState,
-            // Thanh chữ cái chỉ canh vùng danh sách app: dưới thẻ Tự
-            // động cho phép + chip lọc + dòng đếm, trên thanh tab nổi.
-            modifier = Modifier.align(Alignment.CenterEnd)
-                .fillMaxHeight()
-                .padding(
-                    top = padding.calculateTopPadding() + 196.dp,
-                    bottom = if (AquamorphicTheme.colors.isCoui) 112.dp else 0.dp,
-                ),
+            modifier = Modifier.align(Alignment.TopEnd),
             indexOffset = 2 + if (state.apps != null && shown.isNotEmpty()) 1 else 0,
+            topInset = padding.calculateTopPadding(),
+            bottomInset = if (AquamorphicTheme.colors.isCoui) 112.dp else 0.dp,
         )
         }
     }
@@ -446,21 +447,32 @@ fun AppRowItem(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppDetailSheet(item: AppItem, state: AppUiState, actions: AppActions, nav: Navigation, onDismiss: () -> Unit) {
-    GuardSheet(onDismiss = onDismiss) {
-        AppDetailContent(
-            item,
-            editable = state.config != null,
-            onToggle = { actions.setAllowed(item.app, it) },
-            onOpenSettings = { nav.openAppSettings(item.app.packageName) },
-            onExport = {
-                onDismiss()
-                actions.export(item.app.packageName)
-            },
-            exportable = state.connection is ModuleConnection.State.Bound,
-        )
+fun AppDetailSheet(item: AppItem?, state: AppUiState, actions: AppActions, nav: Navigation, onDismiss: () -> Unit) {
+    // Always composed with a show flag (COUI skill, Dialogs and
+    // sheets): item == null closes, the last item stays for the
+    // slide-out instead of disposing the sheet mid-animation. No
+    // dummy item before the first open (it would load an icon for a
+    // fake package), so the content composes on first open only.
+    var lastItem by remember { mutableStateOf<AppItem?>(null) }
+    SideEffect { if (item != null) lastItem = item }
+    val shown = item ?: lastItem
+    GuardSheet(onDismiss = onDismiss, show = item != null) {
+        if (shown != null) {
+            AppDetailContent(
+                shown,
+                editable = state.config != null,
+                onToggle = { actions.setAllowed(shown.app, it) },
+                onOpenSettings = { nav.openAppSettings(shown.app.packageName) },
+                onExport = {
+                    onDismiss()
+                    actions.export(shown.app.packageName)
+                },
+                exportable = state.connection is ModuleConnection.State.Bound,
+            )
+        }
     }
 }
+
 
 /** The sheet's content, apart so screenshot tests can render it without a window. */
 @OptIn(ExperimentalLayoutApi::class)

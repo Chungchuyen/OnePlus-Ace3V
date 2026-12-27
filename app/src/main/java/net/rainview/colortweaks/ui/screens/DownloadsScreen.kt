@@ -2541,6 +2541,13 @@ private fun VideoQualityDialog(
                         summary = stringResource(labels.second),
                         checked = quality == selected,
                         onClick = { onSelect(quality) },
+                        // AppDialog đã đệm ngang ruột 24dp theo Skill COUI;
+                        // hàng bỏ đệm ngang riêng để chữ đúng lề 24dp như
+                        // tiêu đề/tóm tắt, không đệm đôi thành 40dp.
+                        insideMargin = androidx.compose.foundation.layout.PaddingValues(
+                            horizontal = 0.dp,
+                            vertical = 10.dp,
+                        ),
                     )
                 }
             }
@@ -2563,6 +2570,10 @@ private fun InputDialog(
     com.quicktoolbox.kt.guard.ui.components.AppDialog(
         title = title,
         onDismiss = onDismiss,
+        // Đang bận thì ấn ngoài/Back không đóng (trước đây chặn bằng
+        // onDismiss có điều kiện ở nơi gọi; helper nay chạy hết
+        // animation đóng rồi mới gọi onDismiss nên phải khai rõ).
+        allowDismiss = !busy,
         negativeText = stringResource(R.string.ct_common_cancel),
         onNegative = onDismiss,
         negativeEnabled = !busy,

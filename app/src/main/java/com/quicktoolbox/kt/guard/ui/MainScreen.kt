@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,12 +34,12 @@ import androidx.compose.animation.togetherWith
 import com.quicktoolbox.kt.ui.swipeTabs
 import com.quicktoolbox.kt.guard.ui.components.CouiGlowHeader
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
+import io.github.suqi8.coui.kmp.utils.overScrollVertical
+import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Backup
@@ -99,7 +101,6 @@ import com.quicktoolbox.kt.guard.ui.components.PartitionPickerBottomSheet
 import com.quicktoolbox.kt.guard.ui.components.PostOtaFlashCard
 import com.quicktoolbox.kt.guard.ui.components.PowerMenuBottomSheet
 import com.quicktoolbox.kt.guard.ui.components.AppSwitch
-import com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh
 import com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress
 import com.quicktoolbox.kt.guard.ui.components.UpdateAndExtractTabContent
 import com.quicktoolbox.kt.guard.ui.i18n.AppI18n
@@ -257,40 +258,29 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                 modifier = Modifier.fillMaxSize().nestedScroll(headerScrollBehavior.nestedScrollConnection).couiRecord(backdrop),
                 label = "guardTabs"
             ) { tab ->
-                // Kéo xuống làm mới theo Skill COUI: tab Sao lưu quét
-                // lại phân vùng, các tab còn lại đọc lại thông tin máy
-                // đúng hàm nút Làm mới ở header; vuốt ngang chuyển tab
-                // giữ ở guardSwipe trên nội dung trong.
-                AppPullToRefresh(
-                    isRefreshing = if (tab == MainTab.BACKUP) {
-                        state.isScanningPartitions
-                    } else {
-                        state.isRefreshingDevice
-                    },
-                    onRefresh = {
-                        if (tab == MainTab.BACKUP) {
-                            viewModel.rescanBackupPartitions()
-                        } else {
-                            viewModel.refreshDeviceInfo()
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    topAppBarScrollBehavior = headerScrollBehavior,
-                    indicatorTopPadding = headerHeight,
-                    enabled = tab != MainTab.MANUAL,
-                ) {
+                // Không pull to refresh ở Guard (v1.5.2, Nguyễn chốt):
+                // làm mới qua nút Làm mới ở header / nút quét lại trong
+                // thẻ Sao lưu. PTR cũ bọc cả tab ít nội dung, nested
+                // scroll của nó giành cử chỉ cuộn lên.
                 if (tab == MainTab.BACKUP) {
+                        // Thẻ tràn lên dưới header kính mờ như các tab
+                        // Guard khác (contentPadding đầu danh sách):
+                        // khoảng chừa header nằm TRONG thẻ qua
+                        // topPadding, không đệm ngoài Box nữa — đệm
+                        // ngoài làm header chỉ lấy mẫu nền trống và
+                        // danh sách không chui dưới kính mờ.
                         Box(
                             modifier = guardSwipe
                                 .fillMaxSize()
                                 .padding(
                                     start = 16.dp,
                                     end = 16.dp,
-                                    top = headerHeight + 6.dp,
                                     bottom = navBarHeightDp + 10.dp
                                 )
                         ) {
                             BackupScannerCard(
+                                topPadding = headerHeight + 6.dp,
+
                                 deviceInfo = state.deviceInfo,
                                 language = state.language,
                                 partitions = state.backupPartitions,
@@ -313,18 +303,33 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                             )
                         }
                 } else {
-                        Column(
+                        // LazyColumn + overScrollVertical/scrollEndHaptic
+                        // đúng mẫu CouiPage/Coogle (Skill COUI): tab ít
+                        // nội dung (Flash thủ công/Sau OTA) vẫn kéo cuộn
+                        // lên được như các trang ít nội dung khác, nội
+                        // dung chui dưới header kính mờ cố định
+                        // (CouiGlowHeader ngoài vùng ghi backdrop, sàn
+                        // glow 30dp, heightOffsetLimit ghim 0). Cột
+                        // verticalScroll cũ không có over-scroll COUI,
+                        // nội dung vừa màn hình là đứng yên, đầu trang
+                        // chỉ lấy mẫu nền trống. Khoảng chừa đầu/đáy
+                        // nằm trong contentPadding của danh sách.
+                        LazyColumn(
                             modifier = guardSwipe
                                 .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(
-                                    start = 16.dp,
-                                    end = 16.dp,
-                                    top = headerHeight + 6.dp,
-                                    bottom = navBarHeightDp + 28.dp
-                                ),
-                            verticalArrangement = Arrangement.spacedBy(colors.cardSpacing)
+                                .scrollEndHaptic()
+                                .overScrollVertical(),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = headerHeight + 6.dp,
+                                bottom = navBarHeightDp + 28.dp
+                            ),
                         ) {
+                          item(key = "guard_tab_content") {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(colors.cardSpacing)
+                            ) {
                             when (tab) {
                                 MainTab.UPDATES -> {
                                     SlotStatusCard(
@@ -442,8 +447,9 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
 
                                 MainTab.BACKUP -> Unit
                             }
+                            }
+                          }
                         }
-                }
                 }
             }
         }
@@ -639,59 +645,50 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
         )
     }
 
-    // Bottom Sheets
-    val extractPicker = state.extractionPicker
-    if (extractPicker != null) {
-        PartitionExtractPickerSheet(
-            picker = extractPicker,
-            language = state.language,
-            onDismiss = { viewModel.dismissExtractionPicker() },
-            onConfirmExtract = { selected -> viewModel.extractSelectedPartitions(selected) }
-        )
-    }
+    // Bottom Sheets: luôn composed + cờ show (Skill COUI mục Dialogs
+    // and sheets), `if (show)` compose mới mỗi lần mở làm sheet giật;
+    // sheet theo dữ liệu nullable tự giữ bản cuối qua lúc đóng.
+    PartitionExtractPickerSheet(
+        picker = state.extractionPicker,
+        language = state.language,
+        onDismiss = { viewModel.dismissExtractionPicker() },
+        onConfirmExtract = { selected -> viewModel.extractSelectedPartitions(selected) }
+    )
 
+    ExtraPartitionsBottomSheet(
+        extraPartitions = state.extraPartitions,
+        isLoading = state.isLoadingExtraPartitions,
+        onAddPartition = { viewModel.addExtraPartition(it) },
+        onDismiss = { showExtraPartitionsSheet = false },
+        show = showExtraPartitionsSheet
+    )
 
-    if (showExtraPartitionsSheet) {
-        ExtraPartitionsBottomSheet(
-            extraPartitions = state.extraPartitions,
-            isLoading = state.isLoadingExtraPartitions,
-            onAddPartition = { viewModel.addExtraPartition(it) },
-            onDismiss = { showExtraPartitionsSheet = false }
-        )
-    }
+    PowerMenuBottomSheet(
+        isRooted = state.deviceInfo.isRooted,
+        onDismiss = { showPowerSheet = false },
+        onExecutePower = { action -> viewModel.executePowerAction(action) },
+        show = showPowerSheet
+    )
 
-    if (showPowerSheet) {
-        PowerMenuBottomSheet(
-            isRooted = state.deviceInfo.isRooted,
-            onDismiss = { showPowerSheet = false },
-            onExecutePower = { action -> viewModel.executePowerAction(action) }
-        )
-    }
+    PartitionPickerBottomSheet(
+        currentPartition = state.manualPartition,
+        onDismiss = { showPartitionPicker = false },
+        onSelectPartition = { viewModel.selectManualPartition(it) },
+        show = showPartitionPicker
+    )
 
-    if (showPartitionPicker) {
-        PartitionPickerBottomSheet(
-            currentPartition = state.manualPartition,
-            onDismiss = { showPartitionPicker = false },
-            onSelectPartition = { viewModel.selectManualPartition(it) }
-        )
-    }
+    ConfirmFlashBottomSheet(
+        jobs = state.pendingConfirmJobs,
+        onDismiss = { viewModel.dismissConfirmSheet() },
+        onConfirm = { viewModel.executeConfirmedJobs() }
+    )
 
-    val confirmJobs = state.pendingConfirmJobs
-    if (confirmJobs != null) {
-        ConfirmFlashBottomSheet(
-            jobs = confirmJobs,
-            onDismiss = { viewModel.dismissConfirmSheet() },
-            onConfirm = { viewModel.executeConfirmedJobs() }
-        )
-    }
-
-    if (state.flashLogState.isVisible) {
-        FlashLogBottomSheet(
-            state = state.flashLogState,
-            onDismiss = { viewModel.dismissLogSheet() },
-            onCopyLog = { msg -> viewModel.showSnackbar(msg) },
-            onRebootNow = { viewModel.executePowerAction(PowerAction.REBOOT) }
-        )
-    }
+    FlashLogBottomSheet(
+        state = state.flashLogState,
+        onDismiss = { viewModel.dismissLogSheet() },
+        onCopyLog = { msg -> viewModel.showSnackbar(msg) },
+        onRebootNow = { viewModel.executePowerAction(PowerAction.REBOOT) },
+        show = state.flashLogState.isVisible
+    )
     }
 }

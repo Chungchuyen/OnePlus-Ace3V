@@ -41,6 +41,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateListOf
@@ -262,7 +264,7 @@ fun UpdateAndExtractTabContent(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PartitionExtractPickerSheet(
-    picker: ExtractionPickerState,
+    picker: ExtractionPickerState?,
     language: AppLanguage,
     onDismiss: () -> Unit,
     onConfirmExtract: (List<String>) -> Unit
@@ -270,20 +272,31 @@ fun PartitionExtractPickerSheet(
     val colors = AquamorphicTheme.colors
     val isVi = language == AppLanguage.VI
 
+    // Luôn composed + cờ show theo picker (null = đóng): giữ kết quả
+    // quét cuối qua lúc trượt ra; quét mới là object mới nên lựa chọn
+    // mặc định nạp lại theo remember(shownPicker) như cũ.
+    var lastPicker by remember {
+        mutableStateOf(ExtractionPickerState("", "", emptyList()))
+    }
+    SideEffect { if (picker != null) lastPicker = picker }
+    val shownPicker = picker ?: lastPicker
+
     var searchQuery by remember { mutableStateOf("") }
-    val selectedNames = remember(picker) {
+    LaunchedEffect(picker != null) { if (picker != null) searchQuery = "" }
+    val selectedNames = remember(shownPicker) {
         mutableStateListOf<String>().apply {
             val defaults = setOf("init_boot", "recovery", "abl")
-            picker.partitions.filter { it.name in defaults }.forEach { add(it.name) }
+            shownPicker.partitions.filter { it.name in defaults }.forEach { add(it.name) }
         }
     }
 
-    val filtered = remember(picker.partitions, searchQuery) {
-        if (searchQuery.isBlank()) picker.partitions
-        else picker.partitions.filter { it.name.contains(searchQuery.trim(), ignoreCase = true) }
+    val filtered = remember(shownPicker.partitions, searchQuery) {
+        if (searchQuery.isBlank()) shownPicker.partitions
+        else shownPicker.partitions.filter { it.name.contains(searchQuery.trim(), ignoreCase = true) }
     }
 
-    GuardSheet(onDismiss = onDismiss) {
+    GuardSheet(onDismiss = onDismiss, show = picker != null) {
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -301,18 +314,18 @@ fun PartitionExtractPickerSheet(
                     color = colors.textPrimary
                 )
                 Text(
-                    text = "${picker.versionLabel} • ${picker.partitions.size} ${if (isVi) "phân vùng" else "partitions"}",
+                    text = "${shownPicker.versionLabel} • ${shownPicker.partitions.size} ${if (isVi) "phân vùng" else "partitions"}",
                     fontSize = 12.sp,
                     color = colors.textSecondary
                 )
             }
 
-            picker.arbSummary?.let { arb ->
+            shownPicker.arbSummary?.let { arb ->
                 Text(
                     text = arb,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (picker.arbIsWarning) colors.danger else colors.textPrimary
+                    color = if (shownPicker.arbIsWarning) colors.danger else colors.textPrimary
                 )
             }
 
@@ -322,7 +335,7 @@ fun PartitionExtractPickerSheet(
                     onClick = {
                         selectedNames.clear()
                         val otaSet = setOf("init_boot", "recovery", "abl")
-                        picker.partitions.filter { it.name in otaSet }.forEach { selectedNames.add(it.name) }
+                        shownPicker.partitions.filter { it.name in otaSet }.forEach { selectedNames.add(it.name) }
                     },
                     kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
                 )

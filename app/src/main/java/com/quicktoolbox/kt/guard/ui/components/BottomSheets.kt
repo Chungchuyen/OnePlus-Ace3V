@@ -60,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -108,13 +109,14 @@ fun SettingsBottomSheet(
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleAutoArb: (Boolean) -> Unit,
     onToggleHaptic: (Boolean) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    show: Boolean = true
 ) {
     val colors = AquamorphicTheme.colors
     val strings = AppI18n.strings
     val isVi = language == AppLanguage.VI
 
-    GuardSheet(onDismiss = onDismiss, containerColor = colors.background) {
+    GuardSheet(onDismiss = onDismiss, containerColor = colors.background, show = show) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -475,12 +477,13 @@ fun ExtraPartitionsBottomSheet(
     extraPartitions: List<BackupPartitionItem>,
     isLoading: Boolean,
     onAddPartition: (BackupPartitionItem) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    show: Boolean = true
 ) {
     val colors = AquamorphicTheme.colors
     val strings = AppI18n.strings
 
-    GuardSheet(onDismiss = onDismiss) {
+    GuardSheet(onDismiss = onDismiss, show = show) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -582,13 +585,17 @@ fun ExtraPartitionsBottomSheet(
 fun PowerMenuBottomSheet(
     isRooted: Boolean,
     onDismiss: () -> Unit,
-    onExecutePower: (PowerAction) -> Unit
+    onExecutePower: (PowerAction) -> Unit,
+    show: Boolean = true
 ) {
     val colors = AquamorphicTheme.colors
     val strings = AppI18n.strings
     var confirmEdl by remember { mutableStateOf(false) }
+    // Luôn composed + cờ show: mở lại luôn về menu, không kẹt màn
+    // xác nhận EDL của lần mở trước.
+    LaunchedEffect(show) { if (show) confirmEdl = false }
 
-    GuardSheet(onDismiss = onDismiss) {
+    GuardSheet(onDismiss = onDismiss, show = show) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -754,16 +761,20 @@ fun PowerMenuBottomSheet(
 fun PartitionPickerBottomSheet(
     currentPartition: String,
     onDismiss: () -> Unit,
-    onSelectPartition: (String) -> Unit
+    onSelectPartition: (String) -> Unit,
+    show: Boolean = true
 ) {
     val colors = AquamorphicTheme.colors
     val strings = AppI18n.strings
     var customInput by remember { mutableStateOf("") }
+    // Luôn composed + cờ show: ô nhập tay reset mỗi lần mở như khi
+    // sheet còn compose theo `if (show)`.
+    LaunchedEffect(show) { if (show) customInput = "" }
     val customTrimmed = customInput.trim()
     val isCustomDenied = GuardSafety.isDeniedManualPartition(customTrimmed)
     val isCustomValid = RootUtils.isValidPartitionName(customTrimmed) && !isCustomDenied
 
-    GuardSheet(onDismiss = onDismiss) {
+    GuardSheet(onDismiss = onDismiss, show = show) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -865,15 +876,21 @@ fun PartitionPickerBottomSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConfirmFlashBottomSheet(
-    jobs: List<FlashJobItem>,
+    jobs: List<FlashJobItem>?,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
     val colors = AquamorphicTheme.colors
     val strings = AppI18n.strings
-    val hasDangerous = jobs.any { it.isDangerous }
+    // Luôn composed + cờ show theo jobs (null = đóng): giữ danh sách
+    // cuối qua lúc trượt ra, xác nhận/huỷ xoá pendingConfirmJobs ngay
+    // mà ruột không trống giữa animation.
+    var lastJobs by remember { mutableStateOf<List<FlashJobItem>>(emptyList()) }
+    SideEffect { if (jobs != null) lastJobs = jobs }
+    val shownJobs = jobs ?: lastJobs
+    val hasDangerous = shownJobs.any { it.isDangerous }
 
-    GuardSheet(onDismiss = onDismiss) {
+    GuardSheet(onDismiss = onDismiss, show = jobs != null) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -883,7 +900,7 @@ fun ConfirmFlashBottomSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = strings.confirmFlashTitle(jobs.size),
+                text = strings.confirmFlashTitle(shownJobs.size),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = colors.textPrimary
@@ -916,7 +933,7 @@ fun ConfirmFlashBottomSheet(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                jobs.forEach { job ->
+                shownJobs.forEach { job ->
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1020,13 +1037,17 @@ fun FlashLogBottomSheet(
     state: FlashLogState,
     onDismiss: () -> Unit,
     onCopyLog: (String) -> Unit,
-    onRebootNow: () -> Unit
+    onRebootNow: () -> Unit,
+    show: Boolean = true
 ) {
     val colors = AquamorphicTheme.colors
     val strings = AppI18n.strings
     val context = LocalContext.current
     val listState = rememberLazyListState()
     var confirmReboot by remember { mutableStateOf(false) }
+    // Luôn composed + cờ show: lần flash mới không kẹt bước xác nhận
+    // khởi động lại của lần trước.
+    LaunchedEffect(show) { if (show) confirmReboot = false }
 
     val latestIsRunning by rememberUpdatedState(state.isRunning)
 
@@ -1039,7 +1060,9 @@ fun FlashLogBottomSheet(
     GuardSheet(
         onDismiss = { if (!state.isRunning) onDismiss() },
         allowDismiss = !state.isRunning,
+        show = show,
     ) {
+
         val showDiagnosis = !state.isRunning && !state.isSuccess && state.errorDiagnosis != null
         Column(
             modifier = Modifier

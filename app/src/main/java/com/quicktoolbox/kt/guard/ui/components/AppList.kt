@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
@@ -169,6 +170,60 @@ fun AppAlphabetBar(
         availableKeys = availableKeys,
         showCollectKey = true,
     )
+}
+
+/**
+ * Thanh chữ cái phủ trên một LazyColumn của cả trang, trong đó danh sách
+ * app chỉ là một mục phía dưới thẻ/tìm kiếm/chip lọc ([indexOffset] item
+ * đứng trước). Vùng của thanh được đo từ vị trí thật của hàng app đầu
+ * tiên trong [LazyListState.layoutInfo], không đoán chiều cao phần đầu
+ * trang và không kéo dài toàn trang: đầu vùng là mép trên hàng app đầu
+ * (khi phần đầu trang đã cuộn khỏi màn hình thì là [topInset], dưới thanh
+ * trên/tìm kiếm), đáy vùng chừa [bottomInset] cho thanh tab nổi. Thanh
+ * giữ chiều cao nội tại của COUI (28 phím × 16dp + đệm) và canh giữa
+ * vùng danh sách; vùng thấp hơn chiều cao đó thì thư viện tự thu phím
+ * thành dấu chấm như COUITouchSearchView. Chỉ composable này recompose
+ * theo cuộn, trang gọi không bị kéo theo từng frame.
+ */
+@Composable
+fun AppAlphabetBarOverlay(
+    entries: List<AppListEntry>,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+    indexOffset: Int = 0,
+    topInset: Dp = 0.dp,
+    bottomInset: Dp = 0.dp,
+) {
+    if (entries.size < 12) return
+    val density = LocalDensity.current
+    val topInsetPx = with(density) { topInset.roundToPx() }
+    val regionTopPx by remember(listState, indexOffset, topInsetPx) {
+        derivedStateOf {
+            val firstApp = listState.layoutInfo.visibleItemsInfo
+                .firstOrNull { it.index >= indexOffset }
+                ?: return@derivedStateOf null
+            if (firstApp.index > indexOffset) {
+                // Phần đầu trang đã cuộn khỏi màn hình, danh sách app
+                // chiếm toàn bộ vùng dưới thanh trên/tìm kiếm.
+                topInsetPx
+            } else {
+                maxOf(firstApp.offset, topInsetPx)
+            }
+        }
+    }
+    val topPx = regionTopPx ?: return
+    Box(
+        modifier
+            .padding(top = with(density) { topPx.toDp() }, bottom = bottomInset)
+            .fillMaxHeight(),
+    ) {
+        AppAlphabetBar(
+            entries = entries,
+            listState = listState,
+            modifier = Modifier.align(Alignment.CenterEnd),
+            indexOffset = indexOffset,
+        )
+    }
 }
 
 /**

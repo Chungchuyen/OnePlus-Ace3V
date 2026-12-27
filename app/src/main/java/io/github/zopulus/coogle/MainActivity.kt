@@ -46,6 +46,13 @@ class MainActivity : ComponentActivity() {
         private var companionCheckingState by mutableStateOf(false)
         private var checkingUpdateState by mutableStateOf(false)
         private var refreshingState by mutableStateOf(false)
+        // Kéo xuống làm mới: thế hệ + số phần async còn chờ của lượt hiện
+        // tại, để cờ refreshing tắt ngay khi việc thật xong (không giữ
+        // cố định) và timeout của lượt cũ không tắt cờ của lượt mới.
+        private var refreshGeneration = 0
+        private var refreshPending = 0
+        private const val REFRESH_TIMEOUT_MS = 5_000L
+        private const val COMPANION_CHECK_CACHE_MS = 15_000L
         private var updateInFlight = false
         private val queuedEnables = linkedSetOf<String>()
         private val pendingReloads = linkedSetOf<String>()
@@ -185,14 +192,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun refreshScopes() {
-        val source = SettingsConnection.currentService() ?: return
+    private fun refreshScopes(onDone: () -> Unit = {}) {
+        val source = SettingsConnection.currentService()
+        if (source == null) {
+            onDone()
+            return
+        }
         val request = ++scopeRead
         settingsWorker.execute {
             val granted = SettingsConnection.grantedScopes(source)
             main.post {
                 if (!isDestroyed && request == scopeRead && source === SettingsConnection.currentService() &&
                     state.connected == true) state = state.copy(grantedScopes = granted)
+                onDone()
             }
         }
     }
@@ -200,23 +212,67 @@ class MainActivity : ComponentActivity() {
     /**
      * Kéo xuống làm mới: đọc lại chủ đề dùng chung, trợ lý, biểu tượng,
      * cấu hình + phạm vi LSPosed và trạng thái companion đúng các hàm
-     * hiện có. Cờ refreshing tắt chắc chắn sau tối đa 2 giây kể cả khi
-     * một bước đọc lỗi/chậm.
+     * hiện có.
+     *
+     * Việc tốn thời gian thật chỉ có hai phần async chạy song song:
+     * đọc phạm vi LSPosed qua Binder (settingsWorker) và kiểm tra
+     * companion bằng tiến trình `su` (worker, timeout gốc 20 giây).
+     * Phần đồng bộ trên main (UiPrefs, Settings.Secure, PackageManager,
+     * đọc remote prefs) chỉ vài mili-giây. Trước đây cờ refreshing bị
+     * giữ cố định 2 giây bất kể việc xong sớm, cộng đuôi chốt 350ms của
+     * AppPullToRefresh thành tối thiểu ~2,35 giây mỗi lần kéo. Nay cờ
+     * tắt ngay khi cả hai phần async xong/lỗi/không khởi động được,
+     * kiểm tra companion dùng lại kết quả trong 15 giây (cùng mốc cache
+     * của refreshKnownCompanion, trước đây kéo xuống bỏ qua cache nên
+     * lần nào cũng chạy `su`), và timeout cứng 5 giây tắt cờ chắc chắn
+     * kể cả khi `su`/Binder treo — việc nền vẫn cập nhật trạng thái khi
+     * xong sau đó.
      */
     private fun refreshAll() {
         if (refreshingState) return
         refreshingState = true
+        val generation = ++refreshGeneration
+        // Chốt setup: callback đồng bộ (không có việc async) không được
+        // tắt cờ trước khi khởi động đủ các phần.
+        refreshPending = 1
+        fun partDone() {
+            if (generation != refreshGeneration) return
+            refreshPending--
+            if (refreshPending <= 0) refreshingState = false
+        }
+        main.postDelayed({
+            if (generation == refreshGeneration && refreshingState) {
+                refreshPending = 0
+                refreshingState = false
+            }
+        }, REFRESH_TIMEOUT_MS)
         runCatching {
             refreshSharedUi()
             state = state.copy(
                 assistant = AssistantSelection.summary(this),
                 iconHidden = iconHidden(),
             )
-            if (preferences != null) syncPreferences(refreshScopes = true)
-            else refreshScopes()
-            if (state.connected == true) checkCompanion() else refreshKnownCompanion()
+            refreshPending++
+            if (preferences != null) {
+                syncPreferences(refreshScopes = true, onScopesDone = ::partDone)
+            } else {
+                refreshScopes(::partDone)
+            }
+            val settings = preferences
+            val companionDue = settings != null && !busyState &&
+                !companionCheckingState && !state.scopePending &&
+                (lastCompanionCheck?.let {
+                    SystemClock.elapsedRealtime() - it >= COMPANION_CHECK_CACHE_MS
+                } ?: true) &&
+                (state.connected == true || state.companion != CompanionState.UNKNOWN ||
+                    runCatching { CompanionSettings.shouldCheck(settings!!) }
+                        .getOrDefault(false))
+            if (companionDue) {
+                refreshPending++
+                checkCompanion(::partDone)
+            }
         }
-        main.postDelayed({ refreshingState = false }, 2_000)
+        partDone()
     }
 
     private fun effectiveState(): CoogleState = state.copy(
@@ -260,9 +316,16 @@ class MainActivity : ComponentActivity() {
             refreshKnownCompanion()
     }
 
-    private fun syncPreferences(refreshScopes: Boolean = false) {
+    private fun syncPreferences(
+        refreshScopes: Boolean = false,
+        onScopesDone: () -> Unit = {},
+    ) {
         main.removeCallbacks(preferenceRefresh)
-        val settings = preferences ?: return
+        val settings = preferences
+        if (settings == null) {
+            if (refreshScopes) onScopesDone()
+            return
+        }
         runCatching {
             CoogleState.featureKeys.associateWith { FeatureConfig.requested(settings, it) }
         }
@@ -273,16 +336,19 @@ class MainActivity : ComponentActivity() {
                     features = values,
                     readFailed = false,
                 )
-                if (refreshScopes) this.refreshScopes()
+                if (refreshScopes) this.refreshScopes(onScopesDone)
                 if (changed) uiCache.edit {
                     putBoolean("features_saved", true)
                     values.forEach { (key, value) -> putBoolean(key, value) }
                 }
-            }.onFailure { state = state.copy(connected = false, readFailed = true, grantedScopes = null) }
+            }.onFailure {
+                state = state.copy(connected = false, readFailed = true, grantedScopes = null)
+                if (refreshScopes) onScopesDone()
+            }
     }
 
     private fun refreshKnownCompanion() {
-        if (lastCompanionCheck?.let { SystemClock.elapsedRealtime() - it < 15_000 } == true) return
+        if (lastCompanionCheck?.let { SystemClock.elapsedRealtime() - it < COMPANION_CHECK_CACHE_MS } == true) return
         val settings = preferences ?: return
         if (state.companion != CompanionState.UNKNOWN ||
             runCatching { CompanionSettings.shouldCheck(settings) }.getOrDefault(false)) checkCompanion()
@@ -373,9 +439,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun checkCompanion() {
-        val settings = preferences ?: return
-        if (busyState || companionCheckingState || state.scopePending) return
+    private fun checkCompanion(onDone: () -> Unit = {}) {
+        val settings = preferences
+        if (settings == null || busyState || companionCheckingState || state.scopePending) {
+            onDone()
+            return
+        }
         companionCheckingState = true
         worker.execute {
             val result = runCatching {
@@ -383,6 +452,7 @@ class MainActivity : ComponentActivity() {
             }
             mainHandler.post {
                 companionCheckingState = false
+                onDone()
                 dispatchToActivity {
                     result.onSuccess { installed ->
                         syncPreferences()

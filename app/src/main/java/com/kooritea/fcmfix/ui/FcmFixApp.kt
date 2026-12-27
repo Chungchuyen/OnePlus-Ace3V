@@ -606,11 +606,15 @@ fun FcmFixScreen(
         }
     }
 
-    detail?.let { packageName ->
-        // Gone after a rescan if the app was uninstalled meanwhile.
-        val item = remember(state, packageName) { appItems(state).firstOrNull { it.app.packageName == packageName } }
-        if (item != null) AppDetailSheet(item, state, actions, nav, onDismiss = { detail = null })
+    // Always composed with a show flag inside AppDetailSheet; a null
+    // item (closed, or gone after a rescan if the app was uninstalled
+    // meanwhile) slides the sheet out with the last item kept.
+    val detailItem = remember(state, detail) {
+        detail?.let { packageName ->
+            appItems(state).firstOrNull { it.app.packageName == packageName }
+        }
     }
+    AppDetailSheet(detailItem, state, actions, nav, onDismiss = { detail = null })
 }
 
 /** Đổi spec backdrop của thư viện sang style blur coui-blur (như CouiTabBar). */

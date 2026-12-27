@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,7 +18,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -43,6 +47,7 @@ import io.github.suqi8.coui.kmp.effect.MaterialBlurProvider
 import io.github.suqi8.coui.kmp.effect.MaterialBlurSpec
 import io.github.suqi8.coui.kmp.layout.DialogButtonBar
 import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
+import io.github.suqi8.coui.kmp.layout.DialogDefaults
 import io.github.suqi8.coui.kmp.overlay.OverlayBottomSheet
 import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 
@@ -201,8 +206,28 @@ fun CouiFloatingScrim(modifier: Modifier = Modifier) {
  * Sheet dùng chung: style=coui dùng OverlayBottomSheet gốc (blur vật liệu
  * qua LocalPanelMaterialBlur của [CouiOverlayHost], tay cầm kéo), style=m3
  * giữ ModalBottomSheet cũ. Nội dung tự lo padding/inset đáy như trước nên
- * tắt defaultWindowInsetsPadding để không đội khoảng đáy hai lần.
- * [allowDismiss] = false khi đang chạy việc không được đóng (log flash).
+ * tắt defaultWindowInsetsPadding để không đội khoảng đáy hai lần (thư
+ * viện chỉ cộng imePadding ở đó, ruột sheet đã tự navigationBarsPadding/
+ * imePadding — bật lên là đội inset bàn phím hai lần).
+ * [allowDismiss] = false khi đang chạy việc không được đóng (log flash,
+ * sheet chạy việc): panel kéo xuống chỉ tới mức peek rồi nảy lại, ấn
+ * ngoài/Back không đóng. Đừng chặn đóng bằng cách giữ nguyên state trong
+ * [onDismiss] — [onDismiss] phải thật sự gỡ sheet, việc không được đóng
+ * thì khai [allowDismiss] = false.
+ *
+ * Chuyển động (Skill COUI mục Dialogs and sheets: giữ cờ show ở state
+ * trang, sheet nằm trong overlays chứ không compose có điều kiện theo
+ * `if (show)`): nơi gọi nên giữ GuardSheet luôn composed và đổi [show];
+ * panel/trạng thái animation của thư viện được giữ qua lần đóng/mở, mở
+ * lại không phải đăng ký popup host + compose/đo lại ruột từ đầu trong
+ * cùng frame bắt đầu trượt (nguyên nhân giật nhẹ lúc sheet nảy lên ở
+ * các chỗ gọi còn `if (show) GuardSheet(...)` với show=true cứng trước
+ * đây). Chỗ gọi còn compose có điều kiện vẫn chạy: kéo/ấn ngoài/Back
+ * chỉ hạ cờ nội bộ để panel trượt ra hết rồi mới gọi [onDismiss] ở
+ * onDismissFinished, không bị dispose cắt ngang animation đóng như
+ * trước; nút trong ruột gọi thẳng [onDismiss] thì nơi gọi tự gỡ sheet
+ * ngay như cũ. Nơi gọi tự đổi [show] = false thì onDismissFinished
+ * không gọi lại [onDismiss] lần hai.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -211,21 +236,31 @@ fun GuardSheet(
     modifier: Modifier = Modifier,
     allowDismiss: Boolean = true,
     containerColor: Color? = null,
+    show: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val colors = AquamorphicTheme.colors
+    // Cờ đóng do cử chỉ/ấn ngoài/Back yêu cầu: hạ show nội bộ cho panel
+    // trượt ra, xong hẳn (onDismissFinished) mới báo nơi gọi gỡ state.
+    var hideRequested by remember { mutableStateOf(false) }
     if (colors.isCoui) {
         OverlayBottomSheet(
-            show = true,
+            show = show && !hideRequested,
             modifier = modifier,
-            onDismissRequest = onDismiss,
+            onDismissRequest = { hideRequested = true },
+            onDismissFinished = {
+                if (hideRequested) {
+                    hideRequested = false
+                    onDismiss()
+                }
+            },
             showDragHandle = true,
             allowDismiss = allowDismiss,
             defaultWindowInsetsPadding = false,
         ) {
             content()
         }
-    } else {
+    } else if (show) {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             modifier = modifier,
@@ -251,6 +286,14 @@ fun GuardSheet(
  * hiểm đặt ở [neutralText] (COUI vẽ màu error), hành động chính thường ở
  * [positiveText] với recommended. Chỉ dùng trong nhánh style=coui và dưới
  * [CouiOverlayHost]; nhánh m3 nơi gọi giữ AlertDialog cũ.
+ *
+ * [content] nằm trong content slot không đệm của OverlayDialog (slot này
+ * để trống lề cho DialogButtonBar tự lo padding ô nút 16dp cạnh panel):
+ * ruột tự chế phải tự đệm ngang bằng lề chữ tiêu đề/tóm tắt
+ * (DialogDefaults.insideMargin.width = 24dp) như các chỗ gọi FCMfix đã
+ * làm, không để chữ/nút sát cạnh panel. Đóng bằng ấn ngoài/Back chạy hết
+ * animation ra rồi mới gọi [onDismiss] (xem [GuardSheet]); [show] cho
+ * nơi gọi giữ dialog luôn composed và đổi cờ như Skill COUI.
  */
 @Composable
 fun CouiConfirmDialog(
@@ -267,30 +310,47 @@ fun CouiConfirmDialog(
     neutralText: String? = null,
     onNeutral: () -> Unit = {},
     neutralEnabled: Boolean = true,
+    allowDismiss: Boolean = true,
+    show: Boolean = true,
     content: @Composable () -> Unit = {},
 ) {
+    var hideRequested by remember { mutableStateOf(false) }
     OverlayDialog(
-        show = true,
+        show = show && !hideRequested,
         modifier = modifier,
         title = title,
         summary = summary,
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (allowDismiss) hideRequested = true },
+        onDismissFinished = {
+            if (hideRequested) {
+                hideRequested = false
+                onDismiss()
+            }
+        },
     ) {
         content()
         DialogButtonBar(
             negative = negativeText?.let {
-                DialogButtonBarAction(it, enabled = negativeEnabled, onClick = onNegative)
+                DialogButtonBarAction(
+                    it,
+                    enabled = negativeEnabled,
+                    onClick = { if (!hideRequested) onNegative() },
+                )
             },
             positive = positiveText?.let {
                 DialogButtonBarAction(
                     it,
                     enabled = positiveEnabled,
                     recommended = neutralText == null,
-                    onClick = onPositive,
+                    onClick = { if (!hideRequested) onPositive() },
                 )
             },
             neutral = neutralText?.let {
-                DialogButtonBarAction(it, enabled = neutralEnabled, onClick = onNeutral)
+                DialogButtonBarAction(
+                    it,
+                    enabled = neutralEnabled,
+                    onClick = { if (!hideRequested) onNeutral() },
+                )
             },
         )
     }
@@ -305,7 +365,16 @@ fun CouiConfirmDialog(
  * cardBackground mờ chồng chữ. style=m3 giữ AlertDialog tương đương.
  * [customContent] là ruột tuỳ biến (ô nhập, danh sách chọn…) nằm giữa
  * summary và hàng nút; ở COUI nó vào customContent slot của OverlayDialog
- * (tự co/cuộn khi panel hết chiều cao, hàng nút luôn thấy).
+ * (tự co/cuộn khi panel hết chiều cao, hàng nút luôn thấy). Slot đó thư
+ * viện KHÔNG đệm ngang (chỉ đệm đáy 8dp; tiêu đề/tóm tắt mới đệm ngang
+ * DialogDefaults.insideMargin.width = 24dp, hàng chọn COUI cũng 24dp),
+ * nên helper bọc ruột bằng đúng lề ngang 24dp đó: ô nhập/chữ không còn
+ * sát hai cạnh panel (lỗi dialog Thêm link ở DownloadsScreen, ruột cũ
+ * fillMaxWidth không đệm). Hàng preference trong ruột đã có insideMargin
+ * ngang riêng thì nơi gọi đặt ngang 0 để chữ vẫn đúng 24dp, không đệm
+ * đôi. Nhánh M3 AlertDialog tự đệm vùng text nên không bọc thêm.
+ * Đóng bằng ấn ngoài/Back chạy hết animation ra rồi mới gọi [onDismiss]
+ * và [show] cho nơi gọi giữ dialog luôn composed (xem [GuardSheet]).
  *
  * Điều kiện nhánh COUI: phải nằm dưới một Scaffold COUI (CouiOverlayHost
  * của shell/module hoặc CouiPage) — Overlay* không có Scaffold thì không
@@ -327,41 +396,73 @@ fun AppDialog(
     neutralText: String? = null,
     onNeutral: () -> Unit = {},
     neutralEnabled: Boolean = true,
+    allowDismiss: Boolean = true,
+    show: Boolean = true,
     customContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = AquamorphicTheme.colors
+    var hideRequested by remember { mutableStateOf(false) }
     if (colors.isCoui) {
         OverlayDialog(
-            show = true,
+            show = show && !hideRequested,
             modifier = modifier,
             title = title,
             summary = summary,
-            onDismissRequest = onDismiss,
-            customContent = customContent,
+            onDismissRequest = { if (allowDismiss) hideRequested = true },
+            onDismissFinished = {
+                if (hideRequested) {
+                    hideRequested = false
+                    onDismiss()
+                }
+            },
+            // Lề ngang ruột = lề chữ tiêu đề/tóm tắt của thư viện
+            // (insideMargin.width), không để ô nhập/chữ sát cạnh panel.
+            customContent = if (customContent == null) {
+                null
+            } else {
+                {
+                    Box(
+                        Modifier.padding(
+                            horizontal = DialogDefaults.insideMargin.width,
+                        )
+                    ) {
+                        customContent()
+                    }
+                }
+            },
         ) {
             DialogButtonBar(
                 negative = negativeText?.let {
-                    DialogButtonBarAction(it, enabled = negativeEnabled, onClick = onNegative)
+                    DialogButtonBarAction(
+                        it,
+                        enabled = negativeEnabled,
+                        onClick = { if (!hideRequested) onNegative() },
+                    )
                 },
                 positive = positiveText?.let {
                     DialogButtonBarAction(
                         it,
                         enabled = positiveEnabled,
                         recommended = neutralText == null,
-                        onClick = onPositive,
+                        onClick = { if (!hideRequested) onPositive() },
                     )
                 },
                 neutral = neutralText?.let {
-                    DialogButtonBarAction(it, enabled = neutralEnabled, onClick = onNeutral)
+                    DialogButtonBarAction(
+                        it,
+                        enabled = neutralEnabled,
+                        onClick = { if (!hideRequested) onNeutral() },
+                    )
                 },
             )
         }
         return
     }
+    if (!show) return
     // Nhánh Material 3 tương đương: AlertDialog nền đặc alpha 1, nút
     // AppButton trong suốt bậc Small như các dialog M3 hiện có.
     androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (allowDismiss) onDismiss() },
         modifier = modifier,
         containerColor = colors.cardSurface.copy(alpha = 1f),
         title = {

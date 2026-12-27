@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quicktoolbox.kt.guard.data.AppLanguage
@@ -817,8 +818,17 @@ fun PostOtaFlashCard(
     }
 }
 
+/**
+ * Thẻ Sao lưu phân vùng: [topPadding] là chiều cao header kính mờ
+ * (+6) cấp vào TRONG thẻ như contentPadding đầu danh sách các tab
+ * Guard khác — thẻ tràn lên dưới header để kính mờ lấy mẫu nền thẻ,
+ * tiêu đề/thanh công cụ vẫn nằm dưới header đúng vị trí cũ (đệm trong
+ * AquamorphicCard 16dp + topPadding), danh sách cuộn trong vùng còn
+ * lại, nút đáy ghim trên thanh tab nổi như cũ.
+ */
 @Composable
 fun BackupScannerCard(
+    topPadding: Dp = 0.dp,
     deviceInfo: DeviceInfo,
     language: AppLanguage,
     partitions: List<BackupPartitionItem>,
@@ -842,7 +852,7 @@ fun BackupScannerCard(
 
     AquamorphicCard(modifier = modifier) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(top = topPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // ── PINNED HEADER ────────────────────────────────────────────────

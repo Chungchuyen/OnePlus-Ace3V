@@ -2,7 +2,20 @@ package net.rainview.colortweaks.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Back
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -239,12 +252,25 @@ fun CompanionManagerScreen(
         }
     }
 
+    // Nhúng trong Cài đặt app chính (v1.5.2): embeddedTopInset của
+    // CouiPage chừa khoảng NGOÀI danh sách (Box padding top) nên nội
+    // dung không bao giờ cuộn chui dưới thẻ tên app của khung, thẻ đó
+    // không lên kính mờ khi cuộn trang này như các trang khác; thanh
+    // tiêu đề riêng của CouiPage lại nằm ngay dưới thẻ tên app. Nay khi
+    // embedded: tắt thanh tiêu đề riêng, khoảng chừa thẻ tên app
+    // (topPadding) + hàng tiêu đề/quay lại nằm ở đầu danh sách cuộn
+    // (item companion_header bên dưới), nội dung tràn lên dưới header
+    // kính mờ cố định của khung (backdrop ghi cả pane, sàn glow 30dp,
+    // heightOffsetLimit ghim 0 ở CouiGlowHeader của khung), không
+    // chồng nội dung vì mục đầu vẫn bắt đầu dưới thẻ tên app.
+    // Không embedded (mở từ ColorTweaks) giữ nguyên thanh trên CouiPage.
     CouiPage(
         title = "Companion đi kèm",
         modifier = modifier,
         onBack = onBack,
         embedded = embedded,
-        embeddedTopInset = topPadding,
+        topBarVisible = !embedded,
+        embeddedTopInset = if (embedded) 0.dp else topPadding,
         embeddedBottomInset = bottomPadding,
         snackbarHostState = snackbarHostState,
         isRefreshing = refreshState.isRefreshing,
@@ -302,6 +328,30 @@ fun CompanionManagerScreen(
             }
         },
     ) {
+        if (embedded) {
+            item(key = "companion_header") {
+                Spacer(Modifier.height(topPadding))
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = COUIIcons.Back,
+                            contentDescription = "Quay lại",
+                            tint = COUITheme.colorScheme.labelPrimary,
+                        )
+                    }
+                    Text(
+                        text = "Companion đi kèm",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = COUITheme.colorScheme.labelPrimary,
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
+                }
+            }
+        }
         item(key = "companion_all") {
             SmallTitle(text = "TẤT CẢ COMPANION")
             Card(

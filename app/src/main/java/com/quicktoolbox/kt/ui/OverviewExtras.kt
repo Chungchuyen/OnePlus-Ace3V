@@ -42,6 +42,7 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.Smartphone
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -307,20 +308,31 @@ fun OverviewHeader(
             Icon(Icons.Rounded.PowerSettingsNew, "Nguồn", tint = colors.textPrimary, modifier = Modifier.size(if (colors.isCoui) 24.dp else 22.dp))
         }
     }
-    if (showPower) PowerSheet(actions) { showPower = false }
+    // Luôn composed + cờ show (Skill COUI mục Dialogs and sheets): mở
+    // lại không compose/đăng ký popup host từ đầu trong frame trượt lên.
+    PowerSheet(actions, show = showPower) { showPower = false }
 }
 
 // ---------- Sheet dùng chung (kiểu .sheet/.prow của style.css) ----------
 
 @Composable
-private fun OvSheetShell(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+private fun OvSheetShell(
+    onDismiss: () -> Unit,
+    show: Boolean = true,
+    content: @Composable () -> Unit
+) {
     // Sheet dùng chung GuardSheet: COUI OverlayBottomSheet gốc + blur
     // vật liệu qua LocalPanelMaterialBlur (shell chính đã có
     // CouiOverlayHost làm root Scaffold), M3 ModalBottomSheet nền đặc
-    // alpha 1, không nền cardBackground mờ chồng chữ.
-    com.quicktoolbox.kt.guard.ui.components.GuardSheet(onDismiss = onDismiss) {
+    // alpha 1, không nền cardBackground mờ chồng chữ. Nơi gọi giữ sheet
+    // luôn composed và đổi [show] (Skill COUI mục Dialogs and sheets)
+    // thay vì `if (show)` compose mới mỗi lần mở gây giật; cuộn ruột
+    // reset về đầu mỗi lần mở vì ruột nay sống qua lần đóng.
+    val scrollState = rememberScrollState()
+    LaunchedEffect(show) { if (show) scrollState.scrollTo(0) }
+    com.quicktoolbox.kt.guard.ui.components.GuardSheet(onDismiss = onDismiss, show = show) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            Modifier.fillMaxWidth().verticalScroll(scrollState)
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp).padding(bottom = 22.dp)
         ) { content() }
@@ -417,10 +429,11 @@ private fun OvConfirmSheet(
     okLabel: String,
     bad: Boolean,
     onDismiss: () -> Unit,
+    show: Boolean = true,
     onOk: () -> Unit
 ) {
     val colors = AquamorphicTheme.colors
-    OvSheetShell(onDismiss) {
+    OvSheetShell(onDismiss, show = show) {
         OvSheetTitle(title)
         if (msg.isNotBlank()) {
             Text(msg, fontSize = 13.5.sp, color = colors.textSecondary)
@@ -478,9 +491,10 @@ private fun OvConfirmSheet(
 fun PremiumSheet(
     actions: NativeActions,
     onOpenBackup: () -> Unit = {},
+    show: Boolean = true,
     onDismiss: () -> Unit
 ) {
-    OvSheetShell(onDismiss) {
+    OvSheetShell(onDismiss, show = show) {
         OvSheetTitle("Premium")
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OvSheetRow(
@@ -530,7 +544,7 @@ private data class OvPowerAction(
  * [NativeActions.exec], ghi nhật ký Ứng dụng như tb() của WebView.
  */
 @Composable
-fun PowerSheet(actions: NativeActions, onDismiss: () -> Unit) {
+fun PowerSheet(actions: NativeActions, show: Boolean = true, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val items = listOf(
         OvPowerAction(
@@ -557,25 +571,33 @@ fun PowerSheet(actions: NativeActions, onDismiss: () -> Unit) {
         )
     )
     var confirm by remember { mutableStateOf<OvPowerAction?>(null) }
-    val pending = confirm
-    if (pending == null) {
-        OvSheetShell(onDismiss) {
-            OvSheetTitle("Menu nguồn")
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items.forEach { item ->
-                    OvSheetRow(item.icon, item.name, item.desc, bad = item.bad) { confirm = item }
-                }
+    // Ruột nay sống qua lần đóng (luôn composed + show): giữ hành động
+    // cuối cho sheet xác nhận trượt ra hết, và reset xác nhận ngay khi
+    // bắt đầu đóng để mở lại luôn về menu, không kẹt màn xác nhận cũ.
+    var lastConfirm by remember { mutableStateOf<OvPowerAction?>(null) }
+    SideEffect { if (confirm != null) lastConfirm = confirm }
+    LaunchedEffect(show) { if (!show) confirm = null }
+    val pending = confirm ?: lastConfirm
+    OvSheetShell(onDismiss, show = show && confirm == null) {
+        OvSheetTitle("Menu nguồn")
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items.forEach { item ->
+                OvSheetRow(item.icon, item.name, item.desc, bad = item.bad) { confirm = item }
             }
-            OvSheetCloseButton(onDismiss)
         }
-    } else {
+        OvSheetCloseButton(onDismiss)
+    }
+
+    if (pending != null) {
         // app.js đóng sheet Nguồn rồi mới mở xác nhận; Huỷ là đóng hẳn.
+        // Cả hai sheet luôn composed, đổi cờ show qua lại.
         OvConfirmSheet(
             title = pending.name + "?",
             msg = pending.warn,
             okLabel = "Thực hiện",
             bad = true,
-            onDismiss = onDismiss
+            onDismiss = onDismiss,
+            show = show && confirm != null
         ) {
             onDismiss()
             ovToast(ctx, "Đang thực hiện…")
@@ -1441,7 +1463,9 @@ fun ActivityLogCard(
         }
     }
 
-    if (showClear) {
+    // Luôn composed + cờ show như các sheet khác (không compose mới
+    // mỗi lần mở); tiêu đề/nội dung theo bộ lọc hiện tại.
+    run {
         val all = filter == "all"
         val name = OV_LOG_SRC[filter].orEmpty()
         OvConfirmSheet(
@@ -1453,12 +1477,14 @@ fun ActivityLogCard(
             },
             okLabel = "Xoá",
             bad = true,
-            onDismiss = { showClear = false }
+            onDismiss = { showClear = false },
+            show = showClear
         ) {
             showClear = false
             clearLog()
         }
     }
+
 }
 
 // ---------- Phần Tổng quan còn lại (hero + tele + homeGroups + log) ----------

@@ -437,31 +437,30 @@ fun CustomizeTabContent(
         }
     }
 
-    if (showPlayersSheet) {
-        MusicPlayersBottomSheet(
-            isVi = isVi,
-            state = lyricsState,
-            onDismiss = { showPlayersSheet = false }
-        )
-    }
+    // Ba sheet luôn composed + cờ show (Skill COUI mục Dialogs and
+    // sheets): `if (show)` compose mới mỗi lần mở làm sheet giật.
+    MusicPlayersBottomSheet(
+        isVi = isVi,
+        state = lyricsState,
+        show = showPlayersSheet,
+        onDismiss = { showPlayersSheet = false }
+    )
 
-    if (showSourceOrderSheet) {
-        LyricsSourceOrderBottomSheet(
-            isVi = isVi,
-            enabledSources = lyricsState.enabledSources,
-            allSources = lyricsState.allSources,
-            onDismiss = { showSourceOrderSheet = false }
-        )
-    }
+    LyricsSourceOrderBottomSheet(
+        isVi = isVi,
+        enabledSources = lyricsState.enabledSources,
+        allSources = lyricsState.allSources,
+        show = showSourceOrderSheet,
+        onDismiss = { showSourceOrderSheet = false }
+    )
 
-    if (showManualSearchSheet) {
-        ManualLyricsSearchBottomSheet(
-            isVi = isVi,
-            state = lyricsState,
-            onShowMessage = onShowMessage,
-            onDismiss = { showManualSearchSheet = false }
-        )
-    }
+    ManualLyricsSearchBottomSheet(
+        isVi = isVi,
+        state = lyricsState,
+        onShowMessage = onShowMessage,
+        show = showManualSearchSheet,
+        onDismiss = { showManualSearchSheet = false }
+    )
 
 }
 
@@ -1455,6 +1454,7 @@ private fun ManualLyricsSearchBottomSheet(
     isVi: Boolean,
     state: FluidLyricsUiState,
     onShowMessage: (String) -> Unit,
+    show: Boolean = true,
     onDismiss: () -> Unit
 ) {
     val colors = AquamorphicTheme.colors
@@ -1465,16 +1465,24 @@ private fun ManualLyricsSearchBottomSheet(
     var userEdited by remember { mutableStateOf(false) }
     var applyingId by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        ColorLyricBridge.requestNowPlayingSnapshot()
+    // Luôn composed + cờ show: chỉ nạp snapshot/reset trạng thái gõ
+    // khi mở thật, không chạy lúc sheet đang ẩn như LaunchedEffect(Unit)
+    // cũ nếu giữ nguyên.
+    LaunchedEffect(show) {
+        if (show) {
+            userEdited = false
+            applyingId = null
+            if (nowPlayingQuery.isNotBlank()) query = nowPlayingQuery
+            ColorLyricBridge.requestNowPlayingSnapshot()
+        }
     }
     LaunchedEffect(nowPlayingQuery) {
-        if (!userEdited && nowPlayingQuery.isNotBlank()) {
+        if (show && !userEdited && nowPlayingQuery.isNotBlank()) {
             query = nowPlayingQuery
         }
     }
 
-    GuardSheet(onDismiss = onDismiss) {
+    GuardSheet(onDismiss = onDismiss, show = show) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1653,6 +1661,7 @@ private fun LyricsSourceOrderBottomSheet(
     isVi: Boolean,
     enabledSources: List<String>,
     allSources: List<String>,
+    show: Boolean = true,
     onDismiss: () -> Unit
 ) {
     val colors = AquamorphicTheme.colors
@@ -1660,7 +1669,7 @@ private fun LyricsSourceOrderBottomSheet(
         enabledSources + allSources.filterNot { it in enabledSources }
     }
 
-    GuardSheet(onDismiss = onDismiss) {
+    GuardSheet(onDismiss = onDismiss, show = show) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1745,8 +1754,10 @@ private fun LyricsSourceOrderBottomSheet(
 private fun MusicPlayersBottomSheet(
     isVi: Boolean,
     state: FluidLyricsUiState,
+    show: Boolean = true,
     onDismiss: () -> Unit
 ) {
+
     val colors = AquamorphicTheme.colors
     var filter by rememberSaveable { mutableStateOf("") }
     val filtered = remember(state.installedPlayers, filter) {
@@ -1763,7 +1774,7 @@ private fun MusicPlayersBottomSheet(
         )
     }
 
-    GuardSheet(onDismiss = onDismiss) {
+    GuardSheet(onDismiss = onDismiss, show = show) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

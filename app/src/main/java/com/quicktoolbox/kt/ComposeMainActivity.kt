@@ -84,6 +84,7 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Download
 import io.github.suqi8.coui.kmp.icon.extended.Home
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import com.quicktoolbox.kt.ui.BackupRestoreHeader
 import com.quicktoolbox.kt.ui.BackupRestoreScreen
 import com.quicktoolbox.kt.ui.GlobalSearchSection
 import com.quicktoolbox.kt.ui.NativeActions
@@ -774,8 +775,6 @@ private fun MainShell(
                     topPadding = headerHeight,
                     bottomPadding = bottomInset + 16.dp,
                     part = backupPart,
-                    onPartChange = { backupPart = it },
-                    onBack = { backupOpen = false },
                     appRefreshKey = refreshKeyFor("ab"),
                     moduleRefreshKey = refreshKeyFor("mr"),
                     onShowLog = { showLog(it) },
@@ -791,7 +790,11 @@ private fun MainShell(
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp)
-                        .padding(top = headerHeight + 8.dp, bottom = 16.dp),
+                        // Đáy chừa đúng bottomInset + 16 như các pane khác:
+                        // hàng cuối cuộn lên khỏi thanh tab nổi + nút tìm
+                        // kiếm, không bị che (trước đây bottom 16dp + Spacer
+                        // trùng lặp ở cuối cột).
+                        .padding(top = headerHeight + 8.dp, bottom = bottomInset + 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -826,8 +829,8 @@ private fun MainShell(
                         },
                         expandNonce = searchExpandNonce
                     )
-                    Spacer(Modifier.height(bottomInset + 16.dp))
                 }
+
             }
             Pane("settings") {
                 SettingsScreen(
@@ -872,6 +875,7 @@ private fun MainShell(
                 )
                 .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
         ) {
+            Column(Modifier.fillMaxWidth()) {
             OverviewHeader(
                 actions = actions,
                 rooted = rooted,
@@ -893,18 +897,35 @@ private fun MainShell(
                 },
                 onOpenPremium = { premiumOpen = true }
             )
+            // Sao lưu và khôi phục (v1.5.2): hàng tiêu đề + thanh chọn
+            // Ứng dụng/Module cố định ngay dưới thẻ tên app trong cùng
+            // header kính mờ này (ngoài vùng ghi backdrop, sàn glow
+            // 30dp, heightOffsetLimit ghim 0 trong CouiGlowHeader);
+            // headerHeight đo lại gồm cả hàng này nên topPadding cấp
+            // cho pane là chiều cao thật, nội dung cuộn chui dưới cả
+            // thẻ tên app lẫn hàng tiêu đề. Không pull to refresh ở
+            // trang này, nút Làm mới ở thẻ tên app vẫn nạp lại.
+            if (backupOpen) {
+                BackupRestoreHeader(
+                    part = backupPart,
+                    onPartChange = { backupPart = it },
+                    onBack = { backupOpen = false },
+                )
+            }
+            }
         }
         }
         // Sheet Nguồn/Premium nằm trong CouiOverlayHost để nhánh COUI
         // dùng OverlayBottomSheet + blur vật liệu, ngoài vùng ghi
-        // backdrop trang.
-        if (powerOpen) PowerSheet(actions) { powerOpen = false }
-        if (premiumOpen) {
-            PremiumSheet(
-                actions = actions,
-                onOpenBackup = { openBackup(backupPart) }
-            ) { premiumOpen = false }
-        }
+        // backdrop trang. Luôn composed + cờ show (Skill COUI mục
+        // Dialogs and sheets): `if (show)` compose mới mỗi lần mở làm
+        // sheet giật lúc trượt lên.
+        PowerSheet(actions, show = powerOpen) { powerOpen = false }
+        PremiumSheet(
+            actions = actions,
+            onOpenBackup = { openBackup(backupPart) },
+            show = premiumOpen
+        ) { premiumOpen = false }
         }
     }
 }
