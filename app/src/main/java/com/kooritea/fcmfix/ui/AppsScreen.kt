@@ -267,30 +267,8 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                 }
             }
         }
-        // AlphabetIndexBar dùng chung: sao = nhóm đã cho phép ở đầu,
-        // A-Z nhảy theo phần còn lại; offset gồm thẻ tự động + hàng lọc
-        // + dòng đếm (nếu hiện) đứng trước danh sách app. Vùng thanh đo
-        // từ vị trí thật của hàng app đầu tiên (AppAlphabetBarOverlay),
-        // không phủ toàn trang và không đoán chiều cao thẻ/chip: thanh
-        // chỉ nằm cạnh danh sách app, trên thanh tab nổi.
-        val alphabetEntries = remember(shown) {
-            shown.map { item ->
-                com.quicktoolbox.kt.guard.ui.components.AppListEntry(
-                    key = item.app.packageName,
-                    pkg = item.app.packageName,
-                    label = item.app.label,
-                    selected = item.allowed,
-                )
-            }
-        }
-        com.quicktoolbox.kt.guard.ui.components.AppAlphabetBarOverlay(
-            entries = alphabetEntries,
-            listState = listState,
-            modifier = Modifier.align(Alignment.TopEnd),
-            indexOffset = 2 + if (state.apps != null && shown.isNotEmpty()) 1 else 0,
-            topInset = padding.calculateTopPadding(),
-            bottomInset = if (AquamorphicTheme.colors.isCoui) 112.dp else 0.dp,
-        )
+        // Nguyễn chốt 27/12/2026: màn danh sách app FCMfix không
+        // dùng alphabet index bar (các danh sách app khác vẫn giữ).
         }
     }
 }

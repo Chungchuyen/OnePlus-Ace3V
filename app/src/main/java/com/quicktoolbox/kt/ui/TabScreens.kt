@@ -2531,7 +2531,10 @@ fun AppsTabScreen(
     extOn: Boolean = true,
     sysOn: Boolean = false,
     onExtChange: (Boolean) -> Unit = {},
-    onSysChange: (Boolean) -> Unit = {}
+    onSysChange: (Boolean) -> Unit = {},
+    // Đầu nội dung cuộn (v1.5.3): hàng tiêu đề Sao lưu và khôi phục +
+    // thanh Ứng dụng/Module cuộn theo trang, chỉ thẻ tên app cố định.
+    topContent: @Composable () -> Unit = {}
 ) {
     val colors = AquamorphicTheme.colors
     val ctx = LocalContext.current
@@ -2761,11 +2764,15 @@ fun AppsTabScreen(
     val nUse = snaps.count { canRs(it) }
 
     // Không pull to refresh ở Sao lưu và khôi phục (v1.5.2, Nguyễn chốt):
-    // làm mới qua nút Làm mới ở thẻ tên app (refreshKey). topPadding nằm
-    // trong nội dung cuộn (TabColumn) để nội dung chui dưới header kính mờ.
+    // làm mới qua nút Làm mới ở thẻ tên app (refreshKey). topPadding (chỉ
+    // chiều cao thẻ tên app cố định, v1.5.3) nằm trong nội dung cuộn
+    // (TabColumn) để nội dung chui dưới kính mờ thẻ tên app; tiêu đề +
+    // thanh Ứng dụng/Module (topContent) và thanh Sao lưu/Khôi phục cùng
+    // một cột cuộn nên không chồng đè nhau.
     TabColumn(
         modifier, bottomPadding = bottomPadding, topPadding = topPadding,
     ) {
+        topContent()
         SegRow(
             options = listOf("bk" to "Sao lưu", "rs" to "Khôi phục"),
             selected = setOf(mode),
@@ -3176,7 +3183,9 @@ fun ModuleTabScreen(
     bottomPadding: Dp = 28.dp,
     topPadding: Dp = 0.dp,
     modeRequest: String = "bk",
-    modeNonce: Int = 0
+    modeNonce: Int = 0,
+    // Đầu nội dung cuộn (v1.5.3): như AppsTabScreen.
+    topContent: @Composable () -> Unit = {}
 ) {
     val colors = AquamorphicTheme.colors
     val ctx = LocalContext.current
@@ -3291,10 +3300,12 @@ fun ModuleTabScreen(
     }
 
     // Không pull to refresh ở Sao lưu và khôi phục (v1.5.2, Nguyễn chốt):
-    // làm mới qua nút Làm mới ở thẻ tên app (refreshKey).
+    // làm mới qua nút Làm mới ở thẻ tên app (refreshKey). topContent +
+    // thanh Sao lưu/Khôi phục cùng cột cuộn (v1.5.3), không chồng đè.
     TabColumn(
         modifier, bottomPadding = bottomPadding, topPadding = topPadding,
     ) {
+        topContent()
         SegRow(
             options = listOf("bk" to "Sao lưu", "rs" to "Khôi phục"),
             selected = setOf(mode),
@@ -3554,11 +3565,14 @@ fun ModuleTabScreen(
 
 /**
  * Hàng tiêu đề + thanh chọn Ứng dụng/Module của Sao lưu và khôi phục,
- * khung app chính vẽ NGAY DƯỚI thẻ tên app trong cùng header kính mờ cố
- * định (CouiGlowHeader ngoài vùng ghi backdrop, sàn glow 30dp,
- * heightOffsetLimit ghim 0 — Skill COUI/RULES). Để trong pane thì hàng
- * này nằm trong bản ghi backdrop, tự lấy mẫu chính nó và nội dung cuộn
- * không chui được dưới thẻ tên app.
+ * vẽ ở ĐẦU NỘI DUNG CUỘN của từng phần (v1.5.3, Nguyễn chốt kèm ảnh
+ * v1.5.2: trang này chỉ cố định thẻ tên app). Trước đây hàng này nằm
+ * trong header kính mờ cố định của khung còn thanh Sao lưu/Khôi phục ở
+ * đầu nội dung cuộn, topPadding cấp cho pane phụ thuộc chiều cao header
+ * đo qua onSizeChanged — hai thanh ở hai lớp khác nhau nên chồng đè
+ * nhau trên máy. Nay tiêu đề + cả hai thanh chọn cùng một cột cuộn
+ * (TabColumn đã lề ngang 16dp), thứ tự layout tự bảo đảm không chồng;
+ * chỉ thẻ tên app cố định + kính mờ khi cuộn như mọi trang.
  */
 @Composable
 fun BackupRestoreHeader(
@@ -3570,7 +3584,7 @@ fun BackupRestoreHeader(
     val colors = AquamorphicTheme.colors
     Column(modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
@@ -3595,8 +3609,7 @@ fun BackupRestoreHeader(
         SegRow(
             options = listOf("app" to "Ứng dụng", "module" to "Module"),
             selected = setOf(part),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .padding(bottom = 8.dp)
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
         ) { key -> onPartChange(key) }
     }
 }
@@ -3609,12 +3622,11 @@ fun BackupRestoreHeader(
  * Phần đã mở được giữ trong composition (ẩn ngoài màn hình) nên chuyển
  * qua lại không nạp lại dữ liệu root, không mất lựa chọn/cuộn.
  * [part] do khung sở hữu ("app"/"module") để tìm kiếm/intent cũ mở đúng
- * phần. Hàng tiêu đề + thanh Ứng dụng/Module nằm trong header kính mờ
- * cố định của khung ([BackupRestoreHeader], v1.5.2): trước đây màn này
- * tự chừa topPadding NGOÀI vùng cuộn nên nội dung không bao giờ chui
- * dưới thẻ tên app, đầu trang không lên kính như các trang khác. Nay
- * [topPadding] (chiều cao header khung, đã gồm hàng tiêu đề/thanh chọn)
- * đi thẳng vào nội dung cuộn của từng phần.
+ * phần. Chỉ thẻ tên app cố định + kính mờ khi cuộn như mọi trang
+ * (v1.5.3, Nguyễn chốt): hàng tiêu đề + thanh Ứng dụng/Module
+ * ([BackupRestoreHeader]) ở đầu nội dung cuộn của từng phần qua
+ * topContent, [topPadding] chỉ còn chiều cao thẻ tên app và đi thẳng
+ * vào nội dung cuộn để nội dung chui dưới kính mờ.
  */
 @Composable
 fun BackupRestoreScreen(
@@ -3632,7 +3644,9 @@ fun BackupRestoreScreen(
     extOn: Boolean = true,
     sysOn: Boolean = false,
     onExtChange: (Boolean) -> Unit = {},
-    onSysChange: (Boolean) -> Unit = {}
+    onSysChange: (Boolean) -> Unit = {},
+    onPartChange: (String) -> Unit = {},
+    onBack: () -> Unit = {}
 ) {
     val colors = AquamorphicTheme.colors
     var visited by rememberSaveable(
@@ -3671,7 +3685,8 @@ fun BackupRestoreScreen(
                 topPadding = topPadding,
                 modeRequest = appModeRequest, modeNonce = appModeNonce,
                 extOn = extOn, sysOn = sysOn,
-                onExtChange = onExtChange, onSysChange = onSysChange
+                onExtChange = onExtChange, onSysChange = onSysChange,
+                topContent = { BackupRestoreHeader(part, onPartChange, onBack) }
             )
         }
         Part("module") {
@@ -3679,7 +3694,8 @@ fun BackupRestoreScreen(
                 Modifier.fillMaxSize(), moduleRefreshKey,
                 onShowLog = onShowLog, bottomPadding = bottomPadding,
                 topPadding = topPadding,
-                modeRequest = moduleModeRequest, modeNonce = moduleModeNonce
+                modeRequest = moduleModeRequest, modeNonce = moduleModeNonce,
+                topContent = { BackupRestoreHeader(part, onPartChange, onBack) }
             )
         }
     }

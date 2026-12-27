@@ -84,7 +84,6 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Download
 import io.github.suqi8.coui.kmp.icon.extended.Home
 import io.github.suqi8.coui.kmp.theme.COUITheme
-import com.quicktoolbox.kt.ui.BackupRestoreHeader
 import com.quicktoolbox.kt.ui.BackupRestoreScreen
 import com.quicktoolbox.kt.ui.GlobalSearchSection
 import com.quicktoolbox.kt.ui.NativeActions
@@ -783,7 +782,9 @@ private fun MainShell(
                     moduleModeRequest = moduleModeRequest,
                     moduleModeNonce = moduleModeNonce,
                     extOn = extSw, sysOn = sysSw,
-                    onExtChange = { extSw = it }, onSysChange = { sysSw = it }
+                    onExtChange = { extSw = it }, onSysChange = { sysSw = it },
+                    onPartChange = { backupPart = it },
+                    onBack = { backupOpen = false }
                 )
             }
             Pane("search") {
@@ -876,7 +877,6 @@ private fun MainShell(
                 )
                 .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
         ) {
-            Column(Modifier.fillMaxWidth()) {
             OverviewHeader(
                 actions = actions,
                 rooted = rooted,
@@ -898,22 +898,14 @@ private fun MainShell(
                 },
                 onOpenPremium = { premiumOpen = true }
             )
-            // Sao lưu và khôi phục (v1.5.2): hàng tiêu đề + thanh chọn
-            // Ứng dụng/Module cố định ngay dưới thẻ tên app trong cùng
-            // header kính mờ này (ngoài vùng ghi backdrop, sàn glow
-            // 30dp, heightOffsetLimit ghim 0 trong CouiGlowHeader);
-            // headerHeight đo lại gồm cả hàng này nên topPadding cấp
-            // cho pane là chiều cao thật, nội dung cuộn chui dưới cả
-            // thẻ tên app lẫn hàng tiêu đề. Không pull to refresh ở
-            // trang này, nút Làm mới ở thẻ tên app vẫn nạp lại.
-            if (backupOpen) {
-                BackupRestoreHeader(
-                    part = backupPart,
-                    onPartChange = { backupPart = it },
-                    onBack = { backupOpen = false },
-                )
-            }
-            }
+            // Sao lưu và khôi phục (v1.5.3, Nguyễn chốt): header cố định
+            // chỉ còn thẻ tên app như mọi trang; hàng tiêu đề + thanh
+            // Ứng dụng/Module + thanh Sao lưu/Khôi phục cuộn theo nội
+            // dung pane (BackupRestoreScreen/topContent), hết chồng đè
+            // hai thanh chọn như v1.5.2. headerHeight vì vậy luôn là
+            // chiều cao thẻ tên app, topPadding cấp cho mọi pane không
+            // đổi theo trang đang mở. Nút Làm mới ở thẻ tên app vẫn nạp
+            // lại phần Sao lưu/Khôi phục đang mở (refreshKey ab/mr).
         }
         }
         // Sheet Nguồn/Premium nằm trong CouiOverlayHost để nhánh COUI
