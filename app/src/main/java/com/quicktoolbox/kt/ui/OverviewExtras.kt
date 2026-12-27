@@ -275,12 +275,8 @@ fun OverviewHeader(
         Column(Modifier.weight(1f)) {
             Text(
                 "OnePlus Ace3V", fontSize = 26.sp, fontWeight = FontWeight.SemiBold,
-                color = if (colors.isCoui) {
-                    io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary
-                } else colors.textPrimary,
-                fontFamily = if (colors.isCoui) {
-                    io.github.suqi8.coui.kmp.theme.COUITheme.fontFamily
-                } else null,
+                color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary,
+                fontFamily = io.github.suqi8.coui.kmp.theme.COUITheme.fontFamily,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(4.dp))
@@ -290,7 +286,7 @@ fun OverviewHeader(
             }
         }
         IconButton(onClick = onOpenPremium) {
-            Icon(Icons.Filled.Star, "Premium", tint = colors.textPrimary, modifier = Modifier.size(if (colors.isCoui) 24.dp else 22.dp))
+            Icon(Icons.Filled.Star, "Premium", tint = colors.textPrimary, modifier = Modifier.size(24.dp))
         }
         IconButton(onClick = onRefresh, enabled = !refreshing) {
             // Đang làm mới: CompProgressIndicator COUI (M3 tương
@@ -298,14 +294,14 @@ fun OverviewHeader(
             if (refreshing) {
                 com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(small = true)
             } else {
-                Icon(Icons.Rounded.Refresh, "Làm mới", tint = colors.textPrimary, modifier = Modifier.size(if (colors.isCoui) 24.dp else 22.dp))
+                Icon(Icons.Rounded.Refresh, "Làm mới", tint = colors.textPrimary, modifier = Modifier.size(24.dp))
             }
         }
         IconButton(onClick = onOpenSettings) {
-            Icon(Icons.Rounded.Settings, "Cài đặt", tint = colors.textPrimary, modifier = Modifier.size(if (colors.isCoui) 24.dp else 22.dp))
+            Icon(Icons.Rounded.Settings, "Cài đặt", tint = colors.textPrimary, modifier = Modifier.size(24.dp))
         }
         IconButton(onClick = { showPower = true }) {
-            Icon(Icons.Rounded.PowerSettingsNew, "Nguồn", tint = colors.textPrimary, modifier = Modifier.size(if (colors.isCoui) 24.dp else 22.dp))
+            Icon(Icons.Rounded.PowerSettingsNew, "Nguồn", tint = colors.textPrimary, modifier = Modifier.size(24.dp))
         }
     }
     // Luôn composed + cờ show (Skill COUI mục Dialogs and sheets): mở
@@ -323,7 +319,7 @@ private fun OvSheetShell(
 ) {
     // Panel dùng chung GuardSheet: COUI OverlayDialog gốc + blur vật
     // liệu qua LocalPanelMaterialBlur (shell chính đã có
-    // CouiOverlayHost làm root Scaffold), M3 BasicAlertDialog nền đặc
+    // CouiOverlayHost làm root Scaffold), BasicAlertDialog nền đặc dự phòng
     // alpha 1, không nền cardBackground mờ chồng chữ. Nơi gọi giữ panel
     // luôn composed và đổi [show] (Skill COUI mục Dialogs and sheets)
     // thay vì `if (show)` compose mới mỗi lần mở gây giật; cuộn ruột
@@ -342,15 +338,13 @@ private fun OvSheetShell(
 @Composable
 private fun OvSheetTitle(text: String) {
     val colors = AquamorphicTheme.colors
-    if (colors.isCoui) {
         io.github.suqi8.coui.kmp.basic.Text(
             text = text,
             style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineXS,
             color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary
         )
-    } else {
-        Text(text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
-    }
+
+
     Spacer(Modifier.height(6.dp))
 }
 
@@ -358,7 +352,6 @@ private fun OvSheetTitle(text: String) {
 private fun OvSheetCloseButton(onClick: () -> Unit) {
     val colors = AquamorphicTheme.colors
     Spacer(Modifier.height(16.dp))
-    if (colors.isCoui) {
         io.github.suqi8.coui.kmp.layout.DialogButtonBar(
             negative = null,
             positive = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
@@ -366,7 +359,8 @@ private fun OvSheetCloseButton(onClick: () -> Unit) {
             ) { onClick() }
         )
         return
-    }
+
+
     Box(
         Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(99.dp))
             .background(colors.primary)
@@ -377,7 +371,13 @@ private fun OvSheetCloseButton(onClick: () -> Unit) {
     }
 }
 
-/** Hàng chọn trong sheet Premium/Nguồn (.prow: icon tròn + tiêu đề + mô tả). */
+/**
+ * Hàng chọn trong dialog Premium/Nguồn theo Skill COUI: hàng preference
+ * gốc (ArrowPreference qua wrapper Guide, mô tả hướng dẫn ẩn sau icon i)
+ * nằm trong Card + CardListGroup của thư viện — nền list item là token
+ * card của COUI (CardDefaults), không vẽ tay nền alpha/bo góc như trước
+ * v1.6.0 (Nguyễn hỏi nền list item Premium đã theo Skill chưa: chưa).
+ */
 @Composable
 private fun OvSheetRow(
     icon: ImageVector,
@@ -387,36 +387,31 @@ private fun OvSheetRow(
     onClick: () -> Unit
 ) {
     val colors = AquamorphicTheme.colors
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(if (bad) colors.danger.copy(alpha = 0.12f) else colors.textPrimary.copy(alpha = 0.07f))
-            .clickable(role = Role.Button) { onClick() }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier.size(52.dp).clip(CircleShape)
-                .background(if (bad) colors.danger.copy(alpha = 0.22f) else colors.primary.copy(alpha = 0.18f)),
-            contentAlignment = Alignment.Center
-        ) {
+    com.quicktoolbox.kt.guard.ui.components.ArrowPreference(
+        title = title,
+        summary = desc.ifBlank { null },
+        startAction = {
             Icon(
                 icon, null,
                 tint = if (bad) colors.danger else colors.primary,
                 modifier = Modifier.size(24.dp)
             )
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                title, fontSize = 16.5.sp, fontWeight = FontWeight.Bold,
-                color = if (bad) colors.danger else colors.textPrimary
-            )
-        }
-        if (desc.isNotBlank()) {
-            com.quicktoolbox.kt.guard.ui.components.InfoIconButton(
-                title = title, guide = desc,
-            )
+        },
+        onClick = onClick
+    )
+}
+
+/** Danh sách hàng dialog Premium/Nguồn: một Card COUI chứa CardListGroup. */
+@Composable
+private fun OvSheetList(
+    content: @Composable io.github.suqi8.coui.kmp.basic.CardListGroupScope.() -> Unit
+) {
+    io.github.suqi8.coui.kmp.basic.Card(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 24.dp
+    ) {
+        io.github.suqi8.coui.kmp.basic.CardListGroup {
+            content()
         }
     }
 }
@@ -439,7 +434,6 @@ private fun OvConfirmSheet(
             Text(msg, fontSize = 13.5.sp, color = colors.textSecondary)
         }
         Spacer(Modifier.height(16.dp))
-        if (colors.isCoui) {
             io.github.suqi8.coui.kmp.layout.DialogButtonBar(
                 negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction("Huỷ") { onDismiss() },
                 neutral = if (bad) {
@@ -452,7 +446,8 @@ private fun OvConfirmSheet(
                 }
             )
             return@OvSheetShell
-        }
+
+
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
                 Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(99.dp))
@@ -496,31 +491,31 @@ fun PremiumSheet(
 ) {
     OvSheetShell(onDismiss, show = show) {
         OvSheetTitle("Premium")
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OvSheetRow(
+        OvSheetList {
+            item { OvSheetRow(
                 Icons.Rounded.Backup, "Sao lưu và khôi phục",
                 "Sao lưu/khôi phục ứng dụng và module root"
-            ) { onDismiss(); onOpenBackup() }
-            OvSheetRow(
+            ) { onDismiss(); onOpenBackup() } }
+            item { OvSheetRow(
                 Icons.Rounded.Tune, "ColorTweaks",
                 "Tùy biến ColorOS, InxLocker, LuckyTool, bảo trì và chặn quảng cáo"
-            ) { onDismiss(); actions.openColorTweaks() }
-            OvSheetRow(
+            ) { onDismiss(); actions.openColorTweaks() } }
+            item { OvSheetRow(
                 Icons.Rounded.MusicNote, "Lời bài hát Fluid Cloud",
                 "Hiện lời bài hát đồng bộ trên viên nang Fluid Cloud"
-            ) { onDismiss(); actions.openFluid() }
-            OvSheetRow(
+            ) { onDismiss(); actions.openFluid() } }
+            item { OvSheetRow(
                 Icons.Rounded.Shield, "OnePlus Guard",
                 "OTA, phân vùng, sao lưu và flash sau OTA"
-            ) { onDismiss(); actions.openGuard() }
-            OvSheetRow(
+            ) { onDismiss(); actions.openGuard() } }
+            item { OvSheetRow(
                 Icons.Rounded.Bolt, "FCMfix ColorOS",
                 "Sửa ColorOS chặn thông báo đẩy FCM (module LSPosed)"
-            ) { onDismiss(); actions.openFcmFix() }
-            OvSheetRow(
+            ) { onDismiss(); actions.openFcmFix() } }
+            item { OvSheetRow(
                 Icons.Filled.Search, "Coogle",
                 "Tính năng Google cho ColorOS: Hey Google, Khoanh để tìm kiếm, Wallet, Android Auto… (chỉ ColorOS 17)"
-            ) { onDismiss(); actions.openCoogle() }
+            ) { onDismiss(); actions.openCoogle() } }
         }
         OvSheetCloseButton(onDismiss)
     }
@@ -580,9 +575,11 @@ fun PowerSheet(actions: NativeActions, show: Boolean = true, onDismiss: () -> Un
     val pending = confirm ?: lastConfirm
     OvSheetShell(onDismiss, show = show && confirm == null) {
         OvSheetTitle("Menu nguồn")
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OvSheetList {
             items.forEach { item ->
-                OvSheetRow(item.icon, item.name, item.desc, bad = item.bad) { confirm = item }
+                item {
+                    OvSheetRow(item.icon, item.name, item.desc, bad = item.bad) { confirm = item }
+                }
             }
         }
         OvSheetCloseButton(onDismiss)

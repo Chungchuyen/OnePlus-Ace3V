@@ -89,14 +89,6 @@ class AppPreferences(private val context: Context) {
         else if (isAmoledDark()) setThemeMode(ThemeMode.DARK)
     }
 
-    /** Kiểu giao diện dùng chung: "m3" | "coui" (giá trị cũ "apple" tự chuyển thành coui ở UiPrefs). */
-    fun getUiStyle(): String = UiPrefs.read(context)["style"]
-
-    fun setUiStyle(style: String) {
-        UiPrefs.write(context, "style", style)
-    }
-
-
     fun isAutoArbDetection(): Boolean = prefs.getBoolean(KEY_AUTO_ARB, true)
 
     fun setAutoArbDetection(enabled: Boolean) {

@@ -6,8 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.Text as MaterialText
-import androidx.compose.material3.TextButton
+import io.github.suqi8.coui.kmp.basic.Text as CouiText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -457,7 +456,7 @@ private fun ClockFormatDialog(
         onPositive = { onSaved(format) },
         customContent = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                MaterialText(
+                CouiText(
                     text = stringResource(R.string.ct_lt_clock_format_guide),
                     color = colors.labelPrimary,
                     fontSize = 14.sp,

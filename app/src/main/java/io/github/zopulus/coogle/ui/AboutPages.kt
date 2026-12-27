@@ -1,8 +1,3 @@
-@file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
-)
-
 package io.github.zopulus.coogle.ui
 
 import android.content.Context
@@ -15,40 +10,22 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider as MaterialDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -69,7 +46,6 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -265,23 +241,13 @@ internal fun AboutPage(
     onOpenLicenses: () -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
-    if (LocalUiStyle.current.isCouiLike) {
-        CouiAboutPage(
-            checkingUpdate = checkingUpdate,
-            onBack = onBack,
-            onCheckUpdate = onCheckUpdate,
-            onOpenLicenses = onOpenLicenses,
-            onOpenUrl = onOpenUrl,
-        )
-    } else {
-        MaterialAboutPage(
-            checkingUpdate = checkingUpdate,
-            onBack = onBack,
-            onCheckUpdate = onCheckUpdate,
-            onOpenLicenses = onOpenLicenses,
-            onOpenUrl = onOpenUrl,
-        )
-    }
+    CouiAboutPage(
+        checkingUpdate = checkingUpdate,
+        onBack = onBack,
+        onCheckUpdate = onCheckUpdate,
+        onOpenLicenses = onOpenLicenses,
+        onOpenUrl = onOpenUrl,
+    )
 }
 
 @Composable
@@ -290,11 +256,7 @@ internal fun OpenSourcePage(
     onOpenUrl: (String) -> Unit,
     onDialogOpenChange: (Boolean) -> Unit,
 ) {
-    if (LocalUiStyle.current.isCouiLike) {
-        CouiOpenSourcePage(onBack = onBack, onOpenUrl = onOpenUrl, onDialogOpenChange = onDialogOpenChange)
-    } else {
-        MaterialOpenSourcePage(onBack = onBack, onOpenUrl = onOpenUrl, onDialogOpenChange = onDialogOpenChange)
-    }
+    CouiOpenSourcePage(onBack = onBack, onOpenUrl = onOpenUrl, onDialogOpenChange = onDialogOpenChange)
 }
 
 @Composable
@@ -606,308 +568,6 @@ private fun CouiTrailingLabel(text: String) {
 }
 
 @Composable
-private fun MaterialTrailingLabel(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Icon(ControlIcons.KeyboardArrowRight, null)
-    }
-}
-
-@Composable
-private fun MaterialAboutPage(
-    checkingUpdate: Boolean,
-    onBack: () -> Unit,
-    onCheckUpdate: () -> Unit,
-    onOpenLicenses: () -> Unit,
-    onOpenUrl: (String) -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val visual = rememberAppIconVisual()
-    val (afdianAccent, afdianBadgeBg) = afdianColors(isSystemInDarkTheme())
-    val openGitHub = { onOpenUrl(GITHUB_REPO_URL) }
-    val openAfdian = { onOpenUrl(AFDIAN_SPONSOR_URL) }
-
-    MaterialSubPageScaffold(title = stringResource(R.string.cg_about_page_title), onBack = onBack) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            AppIconBadge(visual, scheme.surfaceBright)
-            Spacer(Modifier.height(12.dp))
-            Text("Coogle", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.cg_about_version, BuildConfig.VERSION_NAME),
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
-            )
-        }
-
-        Text(
-            text = stringResource(R.string.cg_about_group_sponsor),
-            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
-            style = MaterialTheme.typography.titleSmall,
-            color = scheme.primary,
-        )
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = scheme.surfaceBright,
-            shape = MaterialTheme.shapes.large,
-        ) {
-            Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
-                Text(
-                    text = stringResource(R.string.cg_about_sponsor_summary),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(14.dp))
-                MaterialDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
-                Spacer(Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        SponsorIconTile(
-                            shape = visual.shape,
-                            backgroundColor = scheme.secondaryContainer,
-                            iconRes = R.drawable.ic_github,
-                            contentDescription = "GitHub",
-                            iconTint = scheme.onSecondaryContainer,
-                            onClick = openGitHub,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text("GitHub", style = MaterialTheme.typography.labelLarge)
-                        Spacer(Modifier.height(10.dp))
-                        com.quicktoolbox.kt.guard.ui.components.AppButton(
-                            label = stringResource(R.string.cg_about_repo_button),
-                            onClick = openGitHub,
-                            modifier = Modifier.fillMaxWidth(),
-                            kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        val afdianName = stringResource(R.string.cg_about_afdian_name)
-                        SponsorIconTile(
-                            shape = visual.shape,
-                            backgroundColor = afdianBadgeBg,
-                            iconRes = R.drawable.ic_afdian,
-                            contentDescription = afdianName,
-                            iconTint = afdianAccent,
-                            onClick = openAfdian,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(afdianName, style = MaterialTheme.typography.labelLarge)
-                        Spacer(Modifier.height(10.dp))
-                        com.quicktoolbox.kt.guard.ui.components.AppButton(
-                            label = stringResource(R.string.cg_about_sponsor_button),
-                            onClick = openAfdian,
-                            modifier = Modifier.fillMaxWidth(),
-                            kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
-                        )
-                    }
-                }
-            }
-        }
-
-        MaterialGroup(stringResource(R.string.cg_about_group_version_license)) {
-            item("check_updates") { index, count ->
-                MaterialSettingRow(
-                    index = index,
-                    count = count,
-                    icon = ControlIcons.Restart,
-                    title = stringResource(R.string.cg_about_check_updates),
-                    summary = null,
-                    enabled = !checkingUpdate,
-                    onClick = onCheckUpdate,
-                ) {
-                    if (checkingUpdate) {
-                        com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(small = true)
-                    }
-                    MaterialTrailingLabel(
-                        if (checkingUpdate) stringResource(R.string.cg_about_checking_updates) else BuildConfig.VERSION_NAME
-                    )
-                }
-            }
-            item("open_source") { index, count ->
-                MaterialSettingRow(
-                    index = index,
-                    count = count,
-                    icon = ControlIcons.Info,
-                    title = stringResource(R.string.cg_about_open_source_title),
-                    summary = stringResource(R.string.cg_about_open_source_summary),
-                    onClick = onOpenLicenses,
-                )
-            }
-        }
-        Spacer(Modifier.height(24.dp))
-    }
-}
-
-@Composable
-private fun MaterialOpenSourcePage(
-    onBack: () -> Unit,
-    onOpenUrl: (String) -> Unit,
-    onDialogOpenChange: (Boolean) -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    var dialog by remember { mutableStateOf<LicenseDialog?>(null) }
-    val currentOnDialogOpenChange by rememberUpdatedState(onDialogOpenChange)
-    LaunchedEffect(dialog != null) { currentOnDialogOpenChange(dialog != null) }
-    DisposableEffect(Unit) { onDispose { currentOnDialogOpenChange(false) } }
-
-    MaterialSubPageScaffold(title = stringResource(R.string.cg_about_open_source_title), onBack = onBack) {
-        MaterialGroup(stringResource(R.string.cg_oss_group_project)) {
-            item("project_license") { index, count ->
-                MaterialSettingRow(
-                    index = index,
-                    count = count,
-                    icon = ControlIcons.Info,
-                    title = "Coogle",
-                    summary = stringResource(R.string.cg_oss_project_summary),
-                    onClick = { dialog = LicenseDialog.Project },
-                ) {
-                    MaterialTrailingLabel("GPL-3.0")
-                }
-            }
-        }
-
-        MaterialGroup(stringResource(R.string.cg_oss_group_third_party)) {
-            OpenSourceEntries.forEach { dep ->
-                item(dep.name) { index, count ->
-                    MaterialSettingRow(
-                        index = index,
-                        count = count,
-                        icon = ControlIcons.OutlinedExtension,
-                        title = dep.name,
-                        summary = "${dep.author} · ${dep.displayUrl}",
-                        onClick = { dialog = LicenseDialog.Dependency(dep) },
-                    ) {
-                        MaterialTrailingLabel(dep.license)
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(24.dp))
-    }
-
-    dialog?.let { active ->
-        val isProject = active == LicenseDialog.Project
-        val targetUrl = when (active) {
-            LicenseDialog.Project -> GITHUB_REPO_URL
-            is LicenseDialog.Dependency -> active.entry.url
-        }
-        AlertDialog(
-            onDismissRequest = { dialog = null },
-            shape = MaterialTheme.shapes.extraLarge,
-            icon = { Icon(if (isProject) ControlIcons.Info else ControlIcons.OutlinedExtension, null) },
-            title = {
-                Text(
-                    when (active) {
-                        LicenseDialog.Project -> stringResource(R.string.cg_oss_project_dialog_title)
-                        is LicenseDialog.Dependency -> active.entry.name
-                    }
-                )
-            },
-            text = {
-                when (active) {
-                    LicenseDialog.Project -> {
-                        Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
-                            Text(GPL_V3_NOTICE_TEXT, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    is LicenseDialog.Dependency -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = stringResource(R.string.cg_oss_meta_format, active.entry.license, active.entry.author),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = scheme.primary,
-                            )
-                            Text(stringResource(active.entry.detailsRes), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(if (isProject) R.string.cg_oss_action_homepage else R.string.cg_oss_action_open_repo),
-    onClick = {
-                    dialog = null
-                    onOpenUrl(targetUrl)
-                },
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-            },
-            dismissButton = {
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(R.string.cg_oss_action_close),
-    onClick = { dialog = null },
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-            },
-        )
-    }
-}
-
-@Composable
-private fun MaterialSubPageScaffold(
-    title: String,
-    onBack: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val background = MaterialTheme.colorScheme.surfaceContainer
-    val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
-    val backLabel = stringResource(R.string.cg_action_back)
-    Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-        containerColor = background,
-    ) { contentPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding)
-                .nestedScroll(bar.nestedScrollConnection),
-        ) {
-            CoogleMaterialTopAppBar(
-                title = title,
-                containerColor = background,
-                scrollBehavior = bar,
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(ControlIcons.ArrowBack, contentDescription = backLabel)
-                    }
-                },
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-            ) {
-                content()
-            }
-        }
-    }
-}
-
-@Composable
 internal fun UpdateAvailableDialog(
     update: AppUpdateInfo?,
     backdrop: LayerBackdrop?,
@@ -915,78 +575,43 @@ internal fun UpdateAvailableDialog(
     onDismiss: () -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
-    if (LocalUiStyle.current.isCouiLike) {
-        CouiRetainedDialog(
-            data = update,
-            backdrop = backdrop,
-            title = { stringResource(R.string.cg_update_dialog_title, it.versionTag) },
-            onClosingChange = onClosingChange,
-            onDismissRequest = onDismiss,
-        ) { info, visible ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 6.dp)
-                    .heightIn(max = 220.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                CouiText(
-                    text = info.changelog.ifBlank { stringResource(R.string.cg_update_dialog_fallback_notes) },
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    color = COUITheme.colorScheme.labelSecondary,
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            DialogButtonBar(
-                negative = DialogButtonBarAction(
-                    text = stringResource(R.string.cg_update_action_later),
-                    onClick = { if (visible) onDismiss() },
-                ),
-                positive = DialogButtonBarAction(
-                    text = stringResource(R.string.cg_update_action_go),
-                    onClick = {
-                        if (visible) {
-                            val url = info.downloadUrl
-                            onDismiss()
-                            onOpenUrl(url)
-                        }
-                    },
-                ),
+    CouiRetainedDialog(
+        data = update,
+        backdrop = backdrop,
+        title = { stringResource(R.string.cg_update_dialog_title, it.versionTag) },
+        onClosingChange = onClosingChange,
+        onDismissRequest = onDismiss,
+    ) { info, visible ->
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 6.dp)
+                .heightIn(max = 220.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            CouiText(
+                text = info.changelog.ifBlank { stringResource(R.string.cg_update_dialog_fallback_notes) },
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = COUITheme.colorScheme.labelSecondary,
             )
         }
-    } else {
-        val info = update ?: return
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            shape = MaterialTheme.shapes.extraLarge,
-            icon = { MaterialControlIcon(ControlIcons.Restart) },
-            title = { Text(stringResource(R.string.cg_update_dialog_title, info.versionTag)) },
-            text = {
-                Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
-                    Text(info.changelog.ifBlank { stringResource(R.string.cg_update_dialog_fallback_notes) })
-                }
-            },
-            confirmButton = {
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(R.string.cg_update_action_go),
-    onClick = {
-                    val url = info.downloadUrl
-                    onDismiss()
-                    onOpenUrl(url)
+        Spacer(Modifier.height(12.dp))
+        DialogButtonBar(
+            negative = DialogButtonBarAction(
+                text = stringResource(R.string.cg_update_action_later),
+                onClick = { if (visible) onDismiss() },
+            ),
+            positive = DialogButtonBarAction(
+                text = stringResource(R.string.cg_update_action_go),
+                onClick = {
+                    if (visible) {
+                        val url = info.downloadUrl
+                        onDismiss()
+                        onOpenUrl(url)
+                    }
                 },
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-            },
-            dismissButton = {
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(R.string.cg_update_action_later),
-    onClick = onDismiss,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-            },
+            ),
         )
     }
 }

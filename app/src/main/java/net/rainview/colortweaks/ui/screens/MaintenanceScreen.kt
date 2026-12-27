@@ -47,7 +47,6 @@ fun MaintenanceScreen(uiSettings: UiSettingsState, onBack: () -> Unit) {
                     else -> isSystemInDarkTheme()
                 },
                 amoledDark = uiSettings.isAmoled,
-                uiStyle = uiSettings.sharedStyle,
             ) {
                 Box(
                     Modifier.fillMaxWidth()

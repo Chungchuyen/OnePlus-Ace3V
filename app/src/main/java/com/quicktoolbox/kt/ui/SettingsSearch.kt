@@ -132,7 +132,7 @@ object GlobalSearchIndex {
         SearchItem("Giữ màn hình luôn sáng", "Tổng quan", "Không tự tắt màn hình, kể cả khi không cắm sạc", "keep screen on awake timeout man hinh sang", "tab", "home", ""),
         SearchItem("Nhật ký hoạt động", "Tổng quan", "Log ứng dụng, chặn mạng, backup module và sao lưu app", "log history nhat ky hoat dong", "log", "all", ""),
         SearchItem("Thông tin thiết bị và pin", "Tổng quan", "Model, ColorOS, KernelSU, pin và hoạt động từ lần rút sạc", "device battery pin thong tin may rut sac", "tab", "home", ""),
-        SearchItem("Cài đặt giao diện", "OnePlus Ace3V", "Chủ đề sáng/tối/AMOLED và kiểu M3/COUI", "settings theme dark amoled cai dat giao dien", "settings", "", ""),
+        SearchItem("Cài đặt giao diện", "OnePlus Ace3V", "Chủ đề sáng/tối/AMOLED và kiểu tối COUI", "settings theme dark amoled cai dat giao dien", "settings", "", ""),
         SearchItem("Xuất và nhập cấu hình", "OnePlus Ace3V", "Sao lưu và khôi phục cài đặt toàn bộ app bằng file JSON", "export import backup restore config settings xuat nhap cau hinh sao luu khoi phuc", "settings", "", ""),
         SearchItem("Yêu thích và gần đây", "Tổng quan", "Tính năng đã ghim và mở gần đây trong tìm kiếm tính năng", "favorites recent pinned yeu thich gan day ghim", "tab", "home", ""),
         SearchItem("Kiểm tra sức khỏe app", "OnePlus Ace3V", "Kiểm tra root, LSPosed, phạm vi, Video Engine, nguồn lời và cache lời", "health check root lsposed scope video engine lyric cache kiem tra suc khoe don cache loi", "settings", "", ""),
@@ -776,13 +776,13 @@ private fun SettingsCard(
 ) {
     val colors = AquamorphicTheme.colors
     val padH = if (compact) 12.dp else 16.dp
-    val padV = if (compact) 10.dp else if (colors.isCoui) 16.dp else 14.dp
-    if (colors.isCoui) {
+    val padV = if (compact) 10.dp else 16.dp
         io.github.suqi8.coui.kmp.basic.Card(modifier = modifier.fillMaxWidth(), cornerRadius = 24.dp) {
             Column(Modifier.padding(horizontal = padH, vertical = padV)) { content() }
         }
         return
-    }
+
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(colors.cardRadius),
@@ -796,7 +796,7 @@ private fun SettingsCard(
 
 @Composable
 private fun SectionTitle(text: String, compact: Boolean = false) {
-    if (AquamorphicTheme.colors.isCoui && !compact) {
+    if (!compact) {
         io.github.suqi8.coui.kmp.basic.Text(
             text = text,
             style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineXS,
@@ -1188,7 +1188,6 @@ fun SettingsScreen(
     val colors = AquamorphicTheme.colors
 
     var theme by remember { mutableStateOf(UiPrefs.read(ctx)["theme"]) }
-    var style by remember { mutableStateOf(UiPrefs.read(ctx)["style"]) }
     var darkStyle by remember { mutableStateOf(UiPrefs.read(ctx).darkStyle) }
     var companionsOpen by remember { mutableStateOf(false) }
     // Pending xuất/nhập cấu hình qua process death: nội dung JSON nằm ở file
@@ -1212,53 +1211,19 @@ fun SettingsScreen(
     // mới đóng Cài đặt như cũ.
     BackHandler(enabled = companionsOpen && active) { companionsOpen = false }
     if (companionsOpen) {
-        // Companion dựng theo COUI như Tải xuống: nhánh COUI đã có
-        // COUITheme của app chính; nhánh M3 phải bọc COUITheme đúng
-        // sáng/tối/AMOLED + SharedCouiThemeBridge, thiếu là màu/kính mờ
-        // đầu trang rơi về mặc định sáng COUI, chữ thẻ chồng dưới header.
-        val companionContent: @Composable () -> Unit = {
-            CompanionManagerScreen(
-                onBack = { companionsOpen = false },
-                modifier = modifier,
-                embedded = true,
-                topPadding = topPadding,
-                bottomPadding = bottomPadding,
-            )
-        }
-        if (colors.isCoui) {
-            companionContent()
-        } else {
-            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
-            val dark = when (theme) {
-                "light" -> false
-                "dark", "amoled" -> true
-                else -> systemDark
-            }
-            val controller = remember(theme, dark, darkStyle) {
-                com.quicktoolbox.kt.guard.ui.theme.couiThemeController(
-                    theme, dark, theme == "amoled", darkStyle
-                )
-            }
-            COUITheme(controller = controller) {
-                com.quicktoolbox.kt.guard.ui.theme.SharedCouiThemeBridge(
-                    amoledDark = theme == "amoled"
-                ) {
-                    // Đảo COUI trong shell M3 cần root Scaffold riêng
-                    // cho OverlayDialog (host shell chỉ bật nhánh COUI).
-                    com.quicktoolbox.kt.guard.ui.components.CouiOverlayHost(
-                        backdrop = null
-                    ) {
-                        companionContent()
-                    }
-                }
-            }
-        }
+        CompanionManagerScreen(
+            onBack = { companionsOpen = false },
+            modifier = modifier,
+            embedded = true,
+            topPadding = topPadding,
+            bottomPadding = bottomPadding,
+        )
         return
     }
 
     fun reloadUiState() {
         val ui = UiPrefs.read(ctx)
-        theme = ui["theme"]; style = ui["style"]
+        theme = ui["theme"]
         darkStyle = ui.darkStyle
     }
 
@@ -1266,7 +1231,6 @@ fun SettingsScreen(
         UiPrefs.write(ctx, key, value)
         when (key) {
             "theme" -> theme = value
-            "style" -> style = value
             "dark_style" -> darkStyle = value
         }
         onUiPrefsChanged()
@@ -1394,20 +1358,13 @@ fun SettingsScreen(
         // Nhịp thẻ 16/16 theo COUI 17.
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        if (colors.isCoui) {
             Text(
                 "Cài đặt",
                 style = COUITheme.textStyles.displayXS,
                 color = COUITheme.colorScheme.labelPrimary
             )
-        } else {
-            Text(
-                "Cài đặt",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.textPrimary
-            )
-        }
+
+
 
         SettingsCard {
             SectionTitle("Giao diện")
@@ -1420,9 +1377,6 @@ fun SettingsScreen(
                 selected = setOf(theme),
                 modifier = Modifier.fillMaxWidth()
             ) { applyUiPref("theme", it) }
-            // colors.isCoui (shell đã bọc COUITheme) chứ không chỉ state
-            // style cục bộ, tránh đọc COUITheme trong khung chuyển kiểu.
-            if (colors.isCoui) {
                 Spacer(Modifier.height(14.dp))
                 Text(
                     "Kiểu tối",
@@ -1451,15 +1405,6 @@ fun SettingsScreen(
                     title = "Kiểu tối",
                     guide = "Áp dụng khi giao diện tối; AMOLED luôn đen tuyền.",
                 )
-            }
-            Spacer(Modifier.height(14.dp))
-            Text("Kiểu giao diện", color = colors.textSecondary, fontSize = 13.sp)
-            Spacer(Modifier.height(6.dp))
-            AppSegmentedRow(
-                options = listOf("m3" to "Material 3", "coui" to "COUI"),
-                selected = setOf(style),
-                modifier = Modifier.fillMaxWidth()
-            ) { applyUiPref("style", it) }
         }
 
         SettingsCard {
@@ -1697,7 +1642,7 @@ fun SettingsScreen(
         }
         // OverlayDialog COUI qua AppDialog (shell chính đã có
         // CouiOverlayHost); ghi đè là nguy hiểm nên nút ở neutral màu
-        // error, nhánh M3 AlertDialog tương đương.
+        // error, dialog tương đương.
         AppDialog(
             title = "Nhập cấu hình?",
             summary = "$desc\nCấu hình hiện tại sẽ tự sao lưu trước khi ghi đè.",

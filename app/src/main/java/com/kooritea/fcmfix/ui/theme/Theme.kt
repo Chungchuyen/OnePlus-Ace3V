@@ -22,27 +22,26 @@ val LocalStatusColors = staticCompositionLocalOf {
 }
 
 /**
- * Quick Toolbox: giao diện FCMfix dùng CHUNG bảng màu/hình dạng/phông chữ với app
- * chính và OnePlus Guard (chủ đề sáng/tối/AMOLED × kiểu M3/COUI, đọc từ
- * UiPrefs ở MainActivity) thay cho dynamic color/indigo gốc của upstream.
+ * Quick Toolbox: giao diện FCMfix chỉ còn COUI, dùng CHUNG bảng màu/hình
+ * dạng/phông chữ với app chính và OnePlus Guard (chủ đề sáng/tối/AMOLED,
+ * đọc từ UiPrefs ở MainActivity) thay cho dynamic color/indigo gốc của
+ * upstream.
  */
 @Composable
 fun FcmFixTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     amoledDark: Boolean = false,
-    uiStyle: String = "m3",
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     // Kiểu tối COUI theo lựa chọn chung UiPrefs dark_style (lát A); đọc lại
-    // khi chủ đề/kiểu đổi (màn chính đổi rồi quay lại FCMfix).
-    val darkStyleChoice = remember(darkTheme, amoledDark, uiStyle) {
+    // khi chủ đề đổi (màn chính đổi rồi quay lại FCMfix).
+    val darkStyleChoice = remember(darkTheme, amoledDark) {
         com.quicktoolbox.kt.UiPrefs.darkStyle(context)
     }
     OneplusGuardTheme(
         darkTheme = darkTheme,
         amoledDark = amoledDark,
-        uiStyle = uiStyle,
         darkStyleChoice = darkStyleChoice
     ) {
         val colors = AquamorphicTheme.colors

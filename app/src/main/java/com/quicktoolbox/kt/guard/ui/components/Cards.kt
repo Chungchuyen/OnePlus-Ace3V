@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,7 +33,6 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.Backup
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import com.quicktoolbox.kt.guard.ui.icons.rounded.ContentCopy
-import com.quicktoolbox.kt.guard.ui.icons.rounded.Fingerprint
 import com.quicktoolbox.kt.guard.ui.icons.rounded.FolderOpen
 import com.quicktoolbox.kt.guard.ui.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -47,14 +45,11 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.Storage
 import com.quicktoolbox.kt.guard.ui.icons.rounded.SystemUpdate
 import com.quicktoolbox.kt.guard.ui.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -92,32 +87,15 @@ import io.github.suqi8.coui.kmp.basic.Card as CouiCard
 @Composable
 fun AquamorphicCard(
     modifier: Modifier = Modifier,
-    highlighted: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") highlighted: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colors = AquamorphicTheme.colors
-    if (colors.isCoui) {
-        // Kiểu COUI: thẻ COUI gốc như module Coogle/ColorTweaks.
-        // COUI 2.3: Card gốc bo 24dp (CardDefaults), nhịp trong 16/16
-        // theo Skill; lề trang 16dp do cột chứa thẻ đảm nhiệm.
-        CouiCard(modifier = modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
-                content()
-            }
-        }
-        return
-    }
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(colors.cardRadius),
-        color = colors.cardSurface,
-        border = BorderStroke(
-            width = if (highlighted) 1.5.dp else 1.dp,
-            color = if (highlighted) colors.highlightBorder else colors.cardBorder
-        ),
-        shadowElevation = 0.dp
-    ) {
-        Box(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+    // Thẻ COUI gốc như module Coogle/ColorTweaks. COUI 2.3: Card gốc bo
+    // 24dp (CardDefaults), nhịp trong 16/16 theo Skill; lề trang 16dp do
+    // cột chứa thẻ đảm nhiệm. [highlighted] giữ cho nơi gọi cũ, thẻ COUI
+    // không có viền nhấn như nhánh M3 đã bỏ.
+    CouiCard(modifier = modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
             content()
         }
     }
@@ -662,7 +640,7 @@ fun PostOtaFlashCard(
                 icon = Icons.Rounded.History,
             )
 
-            HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
+            HorizontalDivider(color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider, thickness = 1.dp)
 
             // 3 Compact Partition Cards (fits cleanly above Floating NavBar)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -939,7 +917,7 @@ fun BackupScannerCard(
                 }
             }
 
-            HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
+            HorizontalDivider(color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider, thickness = 1.dp)
 
             // ── SCROLLABLE PARTITION LIST BOX ────────────────────────────────
             Box(
@@ -1107,7 +1085,7 @@ fun BackupScannerCard(
                 }
             }
 
-            HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
+            HorizontalDivider(color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider, thickness = 1.dp)
 
             // ── PINNED BOTTOM ACTIONS (Always above Floating NavBar) ─────────
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

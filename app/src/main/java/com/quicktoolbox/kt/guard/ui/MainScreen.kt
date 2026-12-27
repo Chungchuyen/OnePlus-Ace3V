@@ -16,22 +16,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import com.quicktoolbox.kt.ui.swipeTabs
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.launch
 import com.quicktoolbox.kt.guard.ui.components.CouiGlowHeader
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.utils.overScrollVertical
@@ -39,7 +35,6 @@ import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Backup
@@ -50,8 +45,6 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.Shield
 import com.quicktoolbox.kt.guard.ui.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -100,7 +92,6 @@ import com.quicktoolbox.kt.guard.ui.components.PartitionExtractPickerSheet
 import com.quicktoolbox.kt.guard.ui.components.PartitionPickerBottomSheet
 import com.quicktoolbox.kt.guard.ui.components.PostOtaFlashCard
 import com.quicktoolbox.kt.guard.ui.components.PowerMenuBottomSheet
-import com.quicktoolbox.kt.guard.ui.components.AppSwitch
 import com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress
 import com.quicktoolbox.kt.guard.ui.components.UpdateAndExtractTabContent
 import com.quicktoolbox.kt.guard.ui.i18n.AppI18n
@@ -114,7 +105,6 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
     val strings = AppI18n.strings
     val context = LocalContext.current
     val density = LocalDensity.current
-    val snackbarHostState = remember { SnackbarHostState() }
     val couiSnackbarHostState = remember { CouiSnackbarHostState() }
     val backdrop = rememberCouiBackdrop()
     // Kính mờ đầu trang (v1.4.0): header phủ trên nội dung tab.
@@ -194,11 +184,10 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
         viewModel.showSnackbar(strings.copiedShaToast(label))
     }
 
-    LaunchedEffect(state.snackbarMessage, colors.isCoui) {
+    LaunchedEffect(state.snackbarMessage) {
         val msg = state.snackbarMessage
         if (!msg.isNullOrBlank()) {
-            if (colors.isCoui) couiSnackbarHostState.showSnackbar(msg)
-            else snackbarHostState.showSnackbar(msg)
+            couiSnackbarHostState.showSnackbar(msg)
             viewModel.clearSnackbar()
         }
     }
@@ -212,17 +201,36 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
         )
     }
 
-    // Vuốt ngang chuyển tab dùng chung swipeTabs như FCMfix/app chính:
-    // kéo ~48dp hoặc hất nhanh ~24dp là chuyển. Pager cũ hạ ngưỡng snap
-    // xuống 0.04 vẫn vuốt dài trên máy thật vì ngưỡng đó chỉ áp khi thả
-    // tay với vận tốc thấp; vuốt thường bị fling/cuộn dọc giành.
+    // Chuyển tab chính theo Skill COUI như Coogle/app chính:
+    // HorizontalPager gốc foundation (ấn tab animateScrollToPage, vuốt
+    // theo ngón tay, snap 0.07 như Coogle), thay swipeTabs tự chế +
+    // AnimatedContent đổi tức thì. beyondViewportPageCount = 3 giữ cả
+    // 4 tab composed nên cuộn/trạng thái từng tab không mất khi chuyển;
+    // thẻ các tab chỉ đọc state của ViewModel, không chạy lệnh root lúc
+    // compose nên không cần cổng visited như app chính. Pager nằm trong
+    // vùng ghi backdrop (header/thanh tab kính mờ lấy mẫu như cũ),
+    // dialog ở CouiOverlayHost ngoài pager nên không bị pager cắt.
     val pagerTabs = remember { listOf(MainTab.UPDATES, MainTab.POST_OTA, MainTab.BACKUP, MainTab.MANUAL) }
     val selectedIndex = pagerTabs.indexOf(state.selectedTab).coerceAtLeast(0)
-    val pageEase = remember { CubicBezierEasing(0.22f, 0.8f, 0.24f, 1f) }
-    val guardSwipe = Modifier.swipeTabs(
-        canSwipe = { dir -> selectedIndex + dir in pagerTabs.indices }
-    ) { dir ->
-        pagerTabs.getOrNull(selectedIndex + dir)?.let { viewModel.selectTab(it) }
+    val pagerState = rememberPagerState(
+        initialPage = selectedIndex,
+        pageCount = { pagerTabs.size }
+    )
+    val pagerScope = rememberCoroutineScope()
+    LaunchedEffect(state.selectedTab) {
+        val target = pagerTabs.indexOf(state.selectedTab)
+        if (target >= 0 && pagerState.settledPage != target &&
+            !pagerState.isScrollInProgress
+        ) {
+            pagerState.animateScrollToPage(target)
+        }
+    }
+    val currentSelectedTab by androidx.compose.runtime.rememberUpdatedState(state.selectedTab)
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            val tab = pagerTabs[page]
+            if (currentSelectedTab != tab) viewModel.selectTab(tab)
+        }
     }
 
     CouiOverlayHost(backdrop = backdrop) {
@@ -234,30 +242,24 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
         Scaffold(
             containerColor = colors.background,
             snackbarHost = {
-                if (colors.isCoui) {
-                    Box(Modifier.padding(bottom = navBarHeightDp + 8.dp)) {
-                        CouiSnackbarHost(state = couiSnackbarHostState)
-                    }
-                } else {
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier.padding(bottom = navBarHeightDp + 8.dp)
-                    )
+                Box(Modifier.padding(bottom = navBarHeightDp + 8.dp)) {
+                    CouiSnackbarHost(state = couiSnackbarHostState)
                 }
+
             },
         ) { innerPadding ->
             val isBusy = state.isImportingFile || state.flashLogState.isRunning
 
-            AnimatedContent(
-                targetState = state.selectedTab,
-                transitionSpec = {
-                    val dir = if (pagerTabs.indexOf(targetState) >= pagerTabs.indexOf(initialState)) 1 else -1
-                    (slideInHorizontally(tween(300, easing = pageEase)) { it / 4 * dir } + fadeIn(tween(200))) togetherWith
-                        (slideOutHorizontally(tween(300, easing = pageEase)) { -it / 4 * dir } + fadeOut(tween(200)))
-                },
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 3,
+                flingBehavior = PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    snapPositionalThreshold = 0.07f
+                ),
                 modifier = Modifier.fillMaxSize().nestedScroll(headerScrollBehavior.nestedScrollConnection).couiRecord(backdrop),
-                label = "guardTabs"
-            ) { tab ->
+            ) { page ->
+                val tab = pagerTabs[page]
                 // Không pull to refresh ở Guard (v1.5.2, Nguyễn chốt):
                 // làm mới qua nút Làm mới ở header / nút quét lại trong
                 // thẻ Sao lưu. PTR cũ bọc cả tab ít nội dung, nested
@@ -270,7 +272,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                         // ngoài làm header chỉ lấy mẫu nền trống và
                         // danh sách không chui dưới kính mờ.
                         Box(
-                            modifier = guardSwipe
+                            modifier = Modifier
                                 .fillMaxSize()
                                 .padding(
                                     start = 16.dp,
@@ -315,7 +317,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                         // chỉ lấy mẫu nền trống. Khoảng chừa đầu/đáy
                         // nằm trong contentPadding của danh sách.
                         LazyColumn(
-                            modifier = guardSwipe
+                            modifier = Modifier
                                 .fillMaxSize()
                                 .scrollEndHaptic()
                                 .overScrollVertical(),
@@ -361,47 +363,16 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                                         }
                                     )
 
-                                    if (colors.isCoui) {
-                                        CouiCard(modifier = Modifier.fillMaxWidth()) {
-                                            CardListGroup {
-                                                item {
-                                                    SwitchPreference(
-                                                        checked = state.autoArbDetection,
-                                                        onCheckedChange = { viewModel.setAutoArbDetection(it) },
-                                                        title = if (state.language == AppLanguage.VI) "Tự động kiểm tra ARB" else "Auto ARB Detection",
-                                                        summary = if (state.language == AppLanguage.VI) "Quét gói OTA: đọc xbl_config so ARB với máy. Flash abl/xbl luôn chặn hạ ARB" else "On OTA scan: compare package ARB with device. abl/xbl downgrade is always blocked",
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    } else Surface(
-                                        shape = RoundedCornerShape(colors.cardRadius),
-                                        color = colors.cardSurface,
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text(
-                                                    text = if (state.language == AppLanguage.VI) "Tự động kiểm tra ARB" else "Auto ARB Detection",
-                                                    fontSize = 15.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = colors.textPrimary
-                                                )
-                                                Text(
-                                                    text = if (state.language == AppLanguage.VI) "Quét gói OTA: đọc xbl_config so ARB với máy. Flash abl/xbl luôn chặn hạ ARB" else "On OTA scan: compare package ARB with device. abl/xbl downgrade is always blocked",
-                                                    fontSize = 12.5.sp,
-                                                    color = colors.textSecondary
+                                    CouiCard(modifier = Modifier.fillMaxWidth()) {
+                                        CardListGroup {
+                                            item {
+                                                SwitchPreference(
+                                                    checked = state.autoArbDetection,
+                                                    onCheckedChange = { viewModel.setAutoArbDetection(it) },
+                                                    title = if (state.language == AppLanguage.VI) "Tự động kiểm tra ARB" else "Auto ARB Detection",
+                                                    summary = if (state.language == AppLanguage.VI) "Quét gói OTA: đọc xbl_config so ARB với máy. Flash abl/xbl luôn chặn hạ ARB" else "On OTA scan: compare package ARB with device. abl/xbl downgrade is always blocked",
                                                 )
                                             }
-                                            AppSwitch(
-                                                checked = state.autoArbDetection,
-                                                onCheckedChange = { viewModel.setAutoArbDetection(it) }
-                                            )
                                         }
                                     }
                                 }
@@ -457,7 +428,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
         // Header phủ trên nội dung, ngoài vùng ghi backdrop (glow lấy
         // mẫu nội dung cuộn qua dưới header như Coogle).
         CouiGlowHeader(
-            backdrop = if (colors.isCoui) backdrop else null,
+            backdrop = backdrop,
             scrollBehavior = headerScrollBehavior,
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -467,10 +438,6 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(
-                            if (colors.isCoui) Modifier
-                            else Modifier.background(colors.background)
-                        )
                         .statusBarsPadding()
                 ) {
                     Column(
@@ -486,10 +453,9 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                             // Nút quay lại rõ ràng về app chính (ngoài nút Back hệ thống)
                             Surface(
                                 shape = CircleShape,
-                                color = if (colors.isCoui) colors.cardSurface else Color.Transparent,
-                                border = if (colors.isCoui) {
-                                    androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
-                                } else null,
+                                color = colors.cardSurface,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
+
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
@@ -528,11 +494,10 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                                 val isRooted = state.deviceInfo.isRooted
                                 val badgeColor = if (isRooted) colors.success else colors.danger
                                 Surface(
-                                    shape = if (colors.isCoui) CircleShape else RoundedCornerShape(8.dp),
-                                    color = if (colors.isCoui) colors.cardSurface else colors.secondarySurface,
-                                    border = if (colors.isCoui) {
-                                        androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
-                                    } else null
+                                    shape = CircleShape,
+                                    color = colors.cardSurface,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
+
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -556,11 +521,10 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                                     }
                                 }
                                 Surface(
-                                    shape = if (colors.isCoui) CircleShape else RoundedCornerShape(8.dp),
-                                    color = if (colors.isCoui) colors.cardSurface else colors.secondarySurface,
-                                    border = if (colors.isCoui) {
-                                        androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
-                                    } else null
+                                    shape = CircleShape,
+                                    color = colors.cardSurface,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
+
                                 ) {
                                     Text(
                                         text = "v" + BuildConfig.VERSION_NAME,
@@ -587,10 +551,9 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                                     val isRefreshButton = description == strings.refresh
                                     Surface(
                                         shape = CircleShape,
-                                        color = if (colors.isCoui) colors.cardSurface else Color.Transparent,
-                                        border = if (colors.isCoui) {
-                                            androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
-                                        } else null,
+                                        color = colors.cardSurface,
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
+
                                         modifier = Modifier
                                             .size(40.dp)
                                             .clip(CircleShape)
@@ -633,7 +596,12 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
         AquamorphicFloatingNavBar(
             items = navItems,
             selectedTab = state.selectedTab,
-            onSelectTab = { tab -> viewModel.selectTab(tab) },
+            onSelectTab = { tab ->
+                viewModel.selectTab(tab)
+                pagerScope.launch {
+                    pagerState.animateScrollToPage(pagerTabs.indexOf(tab).coerceAtLeast(0))
+                }
+            },
             backdrop = backdrop,
             modifier = Modifier
                 .align(Alignment.BottomCenter)

@@ -24,7 +24,6 @@ import io.github.zopulus.coogle.ui.CoogleScreen
 import io.github.zopulus.coogle.ui.CoogleState
 import io.github.zopulus.coogle.ui.CompanionState
 import io.github.zopulus.coogle.ui.DialogKind
-import io.github.zopulus.coogle.ui.UiStyle
 import io.github.libxposed.service.XposedService
 import java.lang.ref.WeakReference
 import java.util.ArrayDeque
@@ -89,7 +88,6 @@ class MainActivity : ComponentActivity() {
     }
     private val uiCache by lazy { getSharedPreferences("ui_state", MODE_PRIVATE) }
     private var state by mutableStateOf(CoogleState())
-    private var uiStyle by mutableStateOf(UiStyle.default)
     // Chủ đề dùng chung với app chính (UiPrefs).
     private var sharedTheme by mutableStateOf("auto")
 
@@ -115,13 +113,6 @@ class MainActivity : ComponentActivity() {
                 com.quicktoolbox.kt.UiPrefs.windowBackgroundColor(this))
         )
         refreshSharedUi()
-        uiStyle = UiStyle.fromPreference(uiCache.getString("ui_style", null))
-        // Kiểu giao diện theo app chính: coui/m3 (giá trị cũ "apple" -> COUI).
-        uiStyle = when (com.quicktoolbox.kt.UiPrefs.read(this)["style"]) {
-            "m3" -> UiStyle.MATERIAL
-            "apple" -> UiStyle.COUI
-            else -> UiStyle.COUI
-        }
         val cached = if (uiCache.getBoolean("features_saved", false))
             CoogleState.featureKeys.associateWith { FeatureConfig.requested(uiCache, it) } else emptyMap()
         val companion = runCatching { CompanionState.valueOf(uiCache.getString("companion", "UNKNOWN")!!) }
@@ -142,7 +133,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            CoogleScreen(effectiveState(), uiStyle, ::changeSetting, ::grantMissingScopes,
+            CoogleScreen(effectiveState(), ::changeSetting, ::grantMissingScopes,
                 ::openAssistant, ::openLiveCaptionSettings, ::changeIconVisibility,
                 {
                     state = state.copy(dialog = DialogKind.COMPANION, detectorSummary = null)
@@ -152,20 +143,8 @@ class MainActivity : ComponentActivity() {
                 ::checkForUpdate, ::dismissUpdateDialog, ::openUrl,
                 ::confirmDialog, ::dismissDialog,
                 { restartAffectedOnly = true; state = state.copy(dialog = DialogKind.RESTART) },
-                ::changeUiStyle, sharedTheme, onRefresh = ::refreshAll)
+                sharedTheme, onRefresh = ::refreshAll)
         }
-    }
-
-    private fun changeUiStyle(style: UiStyle) {
-        if (style == uiStyle) return
-        uiCache.edit { putString("ui_style", style.name) }
-        uiStyle = style
-        // Đồng bộ ngược về app chính (UiPrefs style: coui|m3).
-        com.quicktoolbox.kt.UiPrefs.write(
-            this, "style", when (style) {
-                UiStyle.MATERIAL -> "m3"
-                UiStyle.COUI -> "coui"
-            })
     }
 
     /** Đọc lại chủ đề/ngôn ngữ dùng chung với app chính (UiPrefs). */

@@ -8,11 +8,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,14 +46,10 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.Security
 import com.quicktoolbox.kt.guard.ui.icons.rounded.SettingsBrightness
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Vibration
 import com.quicktoolbox.kt.guard.ui.icons.rounded.WarningAmber
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,8 +66,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -100,12 +92,10 @@ fun SettingsBottomSheet(
     themeMode: ThemeMode,
     amoledDark: Boolean,
     language: AppLanguage,
-    uiStyle: String = "m3",
     autoArbDetection: Boolean,
     hapticEnabled: Boolean,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onToggleAmoledDark: (Boolean) -> Unit,
-    onSelectUiStyle: (String) -> Unit = {},
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleAutoArb: (Boolean) -> Unit,
     onToggleHaptic: (Boolean) -> Unit,
@@ -116,7 +106,7 @@ fun SettingsBottomSheet(
     val strings = AppI18n.strings
     val isVi = language == AppLanguage.VI
 
-    GuardSheet(onDismiss = onDismiss, containerColor = colors.background, show = show) {
+    GuardSheet(onDismiss = onDismiss, show = show) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -194,71 +184,7 @@ fun SettingsBottomSheet(
                         }
                     }
 
-                    HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
-
-                    // Kiểu giao diện dùng chung với app chính,
-                    // đổi ở đây thì app chính theo và ngược lại.
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = if (isVi) "Kiểu giao diện" else "UI style",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.textPrimary
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(50))
-                                .background(colors.secondarySurface)
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            listOf(
-                                "m3" to "Material 3",
-                                "coui" to "COUI"
-                            ).forEach { (style, label) ->
-                                // Giá trị kiểu cũ "apple" coi như COUI.
-                                val selected = (if (uiStyle == "apple") "coui" else uiStyle) == style
-                                val bg by animateColorAsState(
-                                    if (selected) colors.cardSurface else Color.Transparent,
-                                    label = "style_bg"
-                                )
-                                val txt by animateColorAsState(
-                                    if (selected) colors.primary else colors.textSecondary,
-                                    label = "style_txt"
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(bg)
-                                        .clickable { onSelectUiStyle(style) }
-                                        .padding(vertical = 9.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = txt,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-                        Text(
-                            text = if (isVi) {
-                                "Chủ đề, kiểu giao diện và ngôn ngữ dùng chung với OnePlus Ace3V — đổi một lần ở một bên là bên kia tự theo."
-                            } else {
-                                "Theme, UI style and language are shared with OnePlus Ace3V — change once on either side."
-                            },
-                            fontSize = 11.5.sp,
-                            color = colors.textSecondary
-                        )
-                    }
-
-                    HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
+                    HorizontalDivider(color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider, thickness = 1.dp)
 
                     // Language Selector
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -346,7 +272,7 @@ fun SettingsBottomSheet(
                         onCheckedChange = onToggleAutoArb
                     )
 
-                    HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
+                    HorizontalDivider(color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider, thickness = 1.dp)
 
                     SettingsToggleRow(
                         icon = Icons.Rounded.Vibration,
@@ -374,7 +300,7 @@ fun SettingsBottomSheet(
                     StoragePathRow("Firmware OTA", "/sdcard/OnePlus Guard/Firmware/")
                     StoragePathRow(if (isVi) "Bản sao lưu" else "Backups", "/sdcard/OnePlus Guard/Backup/")
                     StoragePathRow(if (isVi) "Trích xuất" else "Extracted", "/sdcard/OnePlus Guard/Extracted/")
-                    HorizontalDivider(color = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider else colors.cardBorder, thickness = 1.dp)
+                    HorizontalDivider(color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider, thickness = 1.dp)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -716,41 +642,16 @@ fun PowerMenuBottomSheet(
                     )
                 }
 
-                if (colors.isCoui) {
-                    io.github.suqi8.coui.kmp.layout.DialogButtonBar(
-                        negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.back) {
-                            confirmEdl = false
-                        },
-                        neutral = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.enterEdlNow) {
-                            onDismiss()
-                            onExecutePower(PowerAction.EDL)
-                        },
-                        positive = null
-                    )
-                } else Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    com.quicktoolbox.kt.guard.ui.components.AppButton(
-                        label = strings.back,
-                        onClick = { confirmEdl = false },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
-                    )
-                    com.quicktoolbox.kt.guard.ui.components.AppButton(
-                        label = strings.enterEdlNow,
-                        onClick = {
-                            onDismiss()
-                            onExecutePower(PowerAction.EDL)
-                        },
-                        modifier = Modifier
-                            .weight(1.2f)
-                            .height(48.dp),
-                        kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.DANGER,
-                    )
-                }
+                io.github.suqi8.coui.kmp.layout.DialogButtonBar(
+                    negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.back) {
+                        confirmEdl = false
+                    },
+                    neutral = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.enterEdlNow) {
+                        onDismiss()
+                        onExecutePower(PowerAction.EDL)
+                    },
+                    positive = null
+                )
             }
         }
     }
@@ -994,39 +895,17 @@ fun ConfirmFlashBottomSheet(
                 }
             }
 
-            if (colors.isCoui) {
-                io.github.suqi8.coui.kmp.layout.DialogButtonBar(
-                    negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.cancel) { onDismiss() },
-                    neutral = if (hasDangerous) {
-                        io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.confirmAndFlash) { onConfirm() }
-                    } else null,
-                    positive = if (hasDangerous) null else {
-                        io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
-                            strings.confirmAndFlash, recommended = true
-                        ) { onConfirm() }
-                    }
-                )
-            } else Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-                    label = strings.cancel,
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .weight(0.9f)
-                        .height(50.dp),
-                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
-                )
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-                    label = strings.confirmAndFlash,
-                    onClick = onConfirm,
-                    modifier = Modifier
-                        .weight(1.4f)
-                        .height(50.dp),
-                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.DANGER,
-                )
-            }
+            io.github.suqi8.coui.kmp.layout.DialogButtonBar(
+                negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.cancel) { onDismiss() },
+                neutral = if (hasDangerous) {
+                    io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.confirmAndFlash) { onConfirm() }
+                } else null,
+                positive = if (hasDangerous) null else {
+                    io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
+                        strings.confirmAndFlash, recommended = true
+                    ) { onConfirm() }
+                }
+            )
         }
     }
 }
@@ -1205,7 +1084,7 @@ fun FlashLogBottomSheet(
             }
 
             if (!state.isRunning) {
-                if (confirmReboot && colors.isCoui) {
+                if (confirmReboot) {
                     // Khởi động lại là hành động nguy hiểm: nút ở neutral
                     // (COUI vẽ màu error), vẫn giữ bước xác nhận riêng.
                     io.github.suqi8.coui.kmp.layout.DialogButtonBar(
@@ -1217,28 +1096,6 @@ fun FlashLogBottomSheet(
                             strings.confirmReboot
                         ) { onRebootNow() }
                     )
-                } else if (confirmReboot) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        com.quicktoolbox.kt.guard.ui.components.AppButton(
-                            label = strings.cancel,
-                            onClick = { confirmReboot = false },
-                            modifier = Modifier
-                                .weight(0.9f)
-                                .height(48.dp),
-                            kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
-                        )
-                        com.quicktoolbox.kt.guard.ui.components.AppButton(
-                            label = strings.confirmReboot,
-                            onClick = onRebootNow,
-                            modifier = Modifier
-                                .weight(1.4f)
-                                .height(48.dp),
-                            kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
-                        )
-                    }
                 } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

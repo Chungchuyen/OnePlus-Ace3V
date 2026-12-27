@@ -1,7 +1,5 @@
 package net.rainview.colortweaks
 
-import com.quicktoolbox.kt.ui.swipeTabs
-
 import com.quicktoolbox.kt.BuildConfig
 import com.quicktoolbox.kt.R
 
@@ -17,30 +15,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Color as ComposeColor
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -50,7 +41,6 @@ import net.rainview.colortweaks.config.UiSettingsState
 import net.rainview.colortweaks.download.DownloadEngine
 import net.rainview.colortweaks.download.DownloadStore
 import net.rainview.colortweaks.config.XposedBridgeState
-import net.rainview.colortweaks.ui.ColorOSMotion
 import net.rainview.colortweaks.ui.Route
 import net.rainview.colortweaks.ui.screens.LuckyToolScreen
 import net.rainview.colortweaks.ui.screens.MaintenanceScreen
@@ -64,9 +54,6 @@ import net.rainview.colortweaks.ui.screens.OpenSourceCreditsScreen
 import net.rainview.colortweaks.ui.screens.SettingsScopeScreen
 import net.rainview.colortweaks.ui.screens.SystemFrameworkScreen
 import net.rainview.colortweaks.xposed.hooks.EmbeddedActivityHost
-import kotlin.math.roundToInt
-
-// Uses ColorOSMotion constants extracted from oplus-framework-res.apk
 
 class MainActivity : ComponentActivity() {
     private var uiSettingsState: UiSettingsState? = null
@@ -362,36 +349,47 @@ class MainActivity : ComponentActivity() {
                                 requestedRoute?.let { currentRoute = it }
                             }
                         }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .swipeTabs { dir ->
-                                    // Vuốt ngang chuyển trang chính ColorTweaks như tab app chính.
-                                    // OpenSourceCredits là trang con của ModuleSettings, giữ Back.
-                                    if (currentRoute != Route.OpenSourceCredits) {
-                                        val routes = buildList {
-                                            add(Route.Home)
-                                            add(Route.LuckyTool)
-                                            add(Route.SettingsScope)
-                                            add(Route.InxLocker)
-                                            add(Route.SystemFrameworkSettings)
-                                            add(Route.ModuleSettings)
-                                            add(Route.Maintenance)
-                                            add(Route.StatusBarHider)
-                                            add(Route.AdBlock)
-                                            // Companion đi kèm chỉ ở Cài đặt app chính (Nguyễn chốt 2026-12-27), không vuốt tới từ ColorTweaks.
-                                        }
-                                        val idx = routes.indexOf(currentRoute)
-                                        if (idx >= 0) {
-                                            currentRoute = routes[(idx + dir).coerceIn(0, routes.lastIndex)]
-                                        }
-                                    }
-                                },
-                        ) {
-                        ColorOSPageHost(
-                            targetRoute = currentRoute,
-                            onBackCompleted = { currentRoute = parentRouteOf(currentRoute) },
-                        ) { route ->
+                        // Trang chính ColorTweaks chuyển bằng HorizontalPager gốc
+                        // foundation như Coogle: vuốt theo ngón tay, ấn mục điều
+                        // hướng thì animateScrollToPage, pager giữ trạng thái
+                        // saveable từng trang. Route ngoài pager (Tải xuống
+                        // chuyển hướng, Companion, Credits trang con) hiện
+                        // riêng như cũ, không đổi hành vi.
+                        val pagerRoutes = remember {
+                            listOf(
+                                Route.Home,
+                                Route.LuckyTool,
+                                Route.SettingsScope,
+                                Route.InxLocker,
+                                Route.SystemFrameworkSettings,
+                                Route.ModuleSettings,
+                                Route.Maintenance,
+                                Route.StatusBarHider,
+                                Route.AdBlock,
+                                // Companion đi kèm chỉ ở Cài đặt app chính (Nguyễn chốt 2026-12-27), không vuốt tới từ ColorTweaks.
+                            )
+                        }
+                        val pagerState = rememberPagerState(
+                            initialPage = pagerRoutes.indexOf(currentRoute).coerceAtLeast(0),
+                            pageCount = { pagerRoutes.size },
+                        )
+                        // Điều hướng bằng nút/intent/back: trượt pager tới trang đích.
+                        LaunchedEffect(currentRoute) {
+                            val idx = pagerRoutes.indexOf(currentRoute)
+                            if (idx >= 0 && pagerState.targetPage != idx) {
+                                pagerState.animateScrollToPage(idx)
+                            }
+                        }
+                        // Vuốt tay xong: route theo trang đã yên vị.
+                        LaunchedEffect(pagerState.settledPage) {
+                            if (currentRoute in pagerRoutes) {
+                                currentRoute = pagerRoutes[pagerState.settledPage]
+                            }
+                        }
+                        BackHandler(enabled = currentRoute != Route.Home) {
+                            currentRoute = parentRouteOf(currentRoute)
+                        }
+                        val routeContent: @Composable (Route) -> Unit = { route ->
                             when (route) {
                                 Route.Home -> HomeScreen(
                                     onNavigate = { currentRoute = it },
@@ -447,8 +445,19 @@ class MainActivity : ComponentActivity() {
                                 Route.OpenSourceCredits -> OpenSourceCreditsScreen(
                                     onBack = { currentRoute = Route.ModuleSettings },
                                 )
-                            }
                         }
+                        }
+                        if (currentRoute in pagerRoutes) {
+                            HorizontalPager(
+                                state = pagerState,
+                                flingBehavior = PagerDefaults.flingBehavior(
+                                    state = pagerState, snapPositionalThreshold = 0.07f),
+                                modifier = Modifier.fillMaxSize(),
+                            ) { page ->
+                                routeContent(pagerRoutes[page])
+                            }
+                        } else {
+                            routeContent(currentRoute)
                         }
                     }
                   }
@@ -464,119 +473,4 @@ private const val EXTRA_TAB = "qt_colortweaks_tab"
 private fun parentRouteOf(route: Route): Route = when (route) {
     Route.OpenSourceCredits -> Route.ModuleSettings
     else -> Route.Home
-}
-
-private data class PageMotion(
-    val from: Route,
-    val to: Route,
-    val back: Boolean,
-)
-
-@Composable
-private fun ColorOSPageHost(
-    targetRoute: Route,
-    onBackCompleted: () -> Unit,
-    content: @Composable (Route) -> Unit,
-) {
-    var displayedRoute by remember { mutableStateOf(targetRoute) }
-    var motion by remember { mutableStateOf<PageMotion?>(null) }
-    var width by remember { mutableIntStateOf(1) }
-    val progress = remember { Animatable(0f) }
-
-    LaunchedEffect(targetRoute) {
-        val current = motion?.to ?: displayedRoute
-        if (current != targetRoute) {
-            displayedRoute = current
-            progress.snapTo(0f)
-            motion = PageMotion(current, targetRoute, back = targetRoute == parentRouteOf(current))
-            progress.animateTo(1f, tween(ColorOSMotion.SLIDE_DURATION_MS, easing = LinearEasing))
-            displayedRoute = targetRoute
-            motion = null
-        }
-    }
-
-    BackHandler(enabled = targetRoute != Route.Home) {
-        onBackCompleted()
-    }
-
-    val activeMotion = motion
-    val pageSurface = COUITheme.colorScheme.surface
-    val visibleRoutes = remember(activeMotion, displayedRoute) {
-        if (activeMotion == null) {
-            listOf(displayedRoute)
-        } else {
-            val backgroundRoute = if (activeMotion.back) activeMotion.to else activeMotion.from
-            val foregroundRoute = if (activeMotion.back) activeMotion.from else activeMotion.to
-            if (backgroundRoute == foregroundRoute) {
-                listOf(foregroundRoute)
-            } else {
-                listOf(backgroundRoute, foregroundRoute)
-            }
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(if (activeMotion != null) androidx.compose.ui.graphics.Color.Black else pageSurface)
-            .clipToBounds()
-            .onSizeChanged { size -> if (size.width > 0) width = size.width },
-    ) {
-        for (route in visibleRoutes) {
-            key(route) {
-                val isForeground = activeMotion == null ||
-                    route == (if (activeMotion.back) activeMotion.from else activeMotion.to)
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(if (isForeground) 1f else 0f)
-                        .graphicsLayer {
-                            val currentMotion = activeMotion
-                            if (currentMotion == null) {
-                                translationX = 0f
-                                alpha = 1f
-                                return@graphicsLayer
-                            }
-                            val raw = progress.value.coerceIn(0f, 1f)
-                            if (isForeground) {
-                                val fgFraction = if (currentMotion.back) {
-                                    ColorOSMotion.CloseExitTranslateEasing.transform(raw)
-                                } else {
-                                    ColorOSMotion.OpenEnterTranslateEasing.transform(raw)
-                                }
-                                val shift = if (currentMotion.back) {
-                                    width.toFloat() * fgFraction
-                                } else {
-                                    width.toFloat() * (1f - fgFraction)
-                                }
-                                translationX = shift.roundToInt().toFloat()
-                                alpha = 1f
-                            } else {
-                                val bgFraction = if (currentMotion.back) {
-                                    ColorOSMotion.CloseEnterTranslateEasing.transform(raw)
-                                } else {
-                                    ColorOSMotion.OpenExitTranslateEasing.transform(raw)
-                                }
-                                val alphaFraction = ColorOSMotion.AlphaEasing.transform(raw)
-                                val shift = if (currentMotion.back) {
-                                    -width.toFloat() * ColorOSMotion.PARALLAX_RATIO * (1f - bgFraction)
-                                } else {
-                                    -width.toFloat() * ColorOSMotion.PARALLAX_RATIO * bgFraction
-                                }
-                                translationX = shift.roundToInt().toFloat()
-                                alpha = if (currentMotion.back) {
-                                    ColorOSMotion.BACK_MIN_ALPHA +
-                                        (1f - ColorOSMotion.BACK_MIN_ALPHA) * alphaFraction
-                                } else {
-                                    1f - (1f - ColorOSMotion.BACK_MIN_ALPHA) * alphaFraction
-                                }
-                            }
-                        }
-                        .background(pageSurface),
-                ) {
-                    content(route)
-                }
-            }
-        }
-    }
 }

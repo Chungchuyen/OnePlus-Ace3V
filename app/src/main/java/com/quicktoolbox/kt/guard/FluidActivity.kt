@@ -17,7 +17,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,8 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -135,7 +132,6 @@ class FluidActivity : ComponentActivity() {
                 OneplusGuardTheme(
                     darkTheme = useDarkTheme,
                     amoledDark = state.themeMode == ThemeMode.AMOLED,
-                    uiStyle = state.uiStyle,
                     themeMode = when (state.themeMode) {
                         ThemeMode.SYSTEM -> "auto"
                         ThemeMode.LIGHT -> "light"
@@ -146,18 +142,16 @@ class FluidActivity : ComponentActivity() {
                     darkStyleChoice = com.quicktoolbox.kt.UiPrefs.darkStyle(applicationContext)
                 ) {
                     val colors = AquamorphicTheme.colors
-                    val snackbarHostState = remember { SnackbarHostState() }
                     val couiSnackbarHostState = remember { CouiSnackbarHostState() }
                     val backdrop = rememberCouiBackdrop()
                     // Kính mờ đầu trang (v1.4.0): header phủ trên nội dung.
                     val headerScrollBehavior = COUIScrollBehavior()
                     val density = LocalDensity.current
                     var headerHeight by remember { mutableStateOf(84.dp) }
-                    LaunchedEffect(state.snackbarMessage, colors.isCoui) {
+                    LaunchedEffect(state.snackbarMessage) {
                         val msg = state.snackbarMessage
                         if (!msg.isNullOrBlank()) {
-                            if (colors.isCoui) couiSnackbarHostState.showSnackbar(msg)
-                            else snackbarHostState.showSnackbar(msg)
+                            couiSnackbarHostState.showSnackbar(msg)
                             viewModel.clearSnackbar()
                         }
                     }
@@ -166,15 +160,8 @@ class FluidActivity : ComponentActivity() {
                     Scaffold(
                         containerColor = colors.background,
                         snackbarHost = {
-                            if (colors.isCoui) {
-                                Box(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
-                                    CouiSnackbarHost(state = couiSnackbarHostState)
-                                }
-                            } else {
-                                SnackbarHost(
-                                    hostState = snackbarHostState,
-                                    modifier = Modifier.navigationBarsPadding()
-                                )
+                            Box(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
+                                CouiSnackbarHost(state = couiSnackbarHostState)
                             }
                         },
                     ) { innerPadding ->
@@ -222,7 +209,7 @@ class FluidActivity : ComponentActivity() {
                         }
                     }
                     CouiGlowHeader(
-                        backdrop = if (colors.isCoui) backdrop else null,
+                        backdrop = backdrop,
                         scrollBehavior = headerScrollBehavior,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -232,10 +219,6 @@ class FluidActivity : ComponentActivity() {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .then(
-                                        if (colors.isCoui) Modifier
-                                        else Modifier.background(colors.background)
-                                    )
                                     .statusBarsPadding()
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -243,10 +226,8 @@ class FluidActivity : ComponentActivity() {
                             ) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = if (colors.isCoui) colors.cardSurface else androidx.compose.ui.graphics.Color.Transparent,
-                                    border = if (colors.isCoui) {
-                                        BorderStroke(1.dp, colors.cardBorder)
-                                    } else null,
+                                    color = colors.cardSurface,
+                                    border = BorderStroke(1.dp, colors.cardBorder),
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(CircleShape)

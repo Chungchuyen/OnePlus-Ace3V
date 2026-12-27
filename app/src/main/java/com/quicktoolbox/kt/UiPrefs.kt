@@ -19,8 +19,8 @@ import org.json.JSONObject
  *
  * Khoá/giá trị:
  *  - theme:  auto | light | dark | amoled
- *  - style:  m3 | coui (giá trị cũ "apple" tự chuyển thành coui; máy chưa
- *    từng chọn kiểu thì mặc định coui, máy đã lưu m3 giữ nguyên m3)
+ *  - style:  coui (v1.6.0 bỏ giao diện Material 3; giá trị cũ "m3"/"apple"
+ *    tự chuyển thành coui, không còn tùy chọn kiểu giao diện)
  *  - accent: khoá cũ giữ để xuất/nhập cấu hình cũ không vỡ; v1.4.0 bỏ
  *    chọn màu nổi bật nên luôn chuẩn hoá về "" (màu cố định họ
  *    System/Light/Dark của thư viện COUI, không Monet), giá trị cũ trên máy bị bỏ qua an toàn.
@@ -37,8 +37,6 @@ object UiPrefs {
 
     private val DEFAULTS = mapOf(
         "theme" to "auto",
-        // v1.3.9: máy chưa từng chọn kiểu giao diện dùng COUI; giá trị đã
-        // lưu (kể cả "m3") vẫn đọc nguyên như cũ ở read().
         "style" to "coui",
         "accent" to "",
         "lang" to "vi",
@@ -85,12 +83,8 @@ object UiPrefs {
         val v = raw?.trim()?.lowercase() ?: return null
         return when (key) {
             "theme" -> v.takeIf { it in setOf("auto", "light", "dark", "amoled") }
-            // Kiểu cũ đã gỡ: máy còn lưu "apple" thì đọc/ghi thành COUI.
-            "style" -> when (v) {
-                "m3", "coui" -> v
-                "apple" -> "coui"
-                else -> null
-            }
+            // v1.6.0 bỏ Material 3: mọi giá trị cũ đọc/ghi thành COUI.
+            "style" -> "coui"
             // App chỉ giữ tiếng Việt (Nguyễn chốt 2026-12-27): máy còn lưu
             // "en" (kể cả nhập backup cũ) đều đọc/ghi thành "vi".
             "lang" -> "vi"
@@ -153,21 +147,15 @@ object UiPrefs {
             "dark", "amoled" -> true
             else -> systemDark
         }
-        // Nền cửa sổ chỉ để chống lóe khi chuyển màn: COUI lấy gần đúng
-        // backgroundWithCard của thư viện (sáng #F0F1F2; tối theo kiểu tối:
-        // enhanced đen L*0, medium/gentle xám nâng dần, system giữ xám
-        // trung bình gần đúng vì ngoài composition không đọc được kiểu tối
-        // hệ thống). AMOLED đen tuyền thật. M3 giữ nguyên màu cũ.
+        // Nền cửa sổ chống lóe: gần đúng backgroundWithCard COUI.
         return when {
             s["theme"] == "amoled" -> 0xFF000000.toInt()
-            dark && s["style"] == "coui" -> when (s.darkStyle) {
+            dark -> when (s.darkStyle) {
                 "enhanced" -> 0xFF000000.toInt()
                 "gentle" -> 0xFF242628.toInt()
                 else -> 0xFF16181A.toInt()
             }
-            dark -> 0xFF111318.toInt()
-            s["style"] == "coui" -> 0xFFF0F1F2.toInt()
-            else -> 0xFFF9F9FF.toInt()
+            else -> 0xFFF0F1F2.toInt()
         }
     }
 

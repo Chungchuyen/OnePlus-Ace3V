@@ -2,7 +2,6 @@ package com.quicktoolbox.kt.guard.ui.components
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,7 +16,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,13 +27,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
@@ -55,8 +51,8 @@ import kotlinx.coroutines.withContext
 /**
  * Danh sách chọn ứng dụng dùng chung toàn app (một kiểu duy nhất, mẫu là
  * danh sách app FCMfix): hàng COUI BasicComponent (icon app 24dp + tên +
- * phụ đề gói/trạng thái + điều khiển cuối hàng), nhánh Material 3 là
- * ListItem tương đương; thanh AlphabetIndexBar gốc COUI ở mép phải để
+ * phụ đề gói/trạng thái + điều khiển cuối hàng); thanh AlphabetIndexBar
+ * gốc COUI ở mép phải để
  * nhảy theo chữ cái đầu.
  *
  * Quy tắc chung mọi danh sách: app đã chọn lên đầu (ngôi sao đầu thanh
@@ -295,15 +291,8 @@ fun AppPickerList(
 @Composable
 private fun AppListEmptyText(text: String) {
     val colors = AquamorphicTheme.colors
-    if (colors.isCoui) {
-        BasicComponent(title = text)
-    } else {
-        Text(
-            text,
-            color = colors.textSecondary,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-        )
-    }
+    BasicComponent(title = text)
+
 }
 
 /** Một hàng app theo mẫu FCMfix: COUI BasicComponent / M3 ListItem. */
@@ -326,59 +315,29 @@ fun AppListRow(
             onToggle(!entry.selected)
         }
     }
-    if (colors.isCoui) {
-        BasicComponent(
-            modifier = modifier,
-            title = entry.label,
-            summary = entry.subtitle,
-            startAction = { AppListIcon(entry.pkg, entry.label) },
-            endActions = {
-                AppListTrailing(entry, trailingMode, dangerSwitch, onToggle)
-            },
-            cardListPosition = when {
-                count <= 1 -> CardListPosition.Full
-                index == 0 -> CardListPosition.Head
-                index == count - 1 -> CardListPosition.Tail
-                else -> CardListPosition.Middle
-            },
-            onClick = rowClick,
-            role = when (trailingMode) {
-                AppListTrailingMode.SWITCH -> Role.Switch
-                AppListTrailingMode.CHECK -> Role.Checkbox
-                AppListTrailingMode.MARK -> Role.RadioButton
-                AppListTrailingMode.NONE -> Role.Button
-            },
-            enabled = entry.enabled,
-            selected = entry.selected,
-        )
-        return
-    }
-    ListItem(
-        modifier = modifier.clickable(enabled = entry.enabled, onClick = rowClick),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = { AppListIcon(entry.pkg, entry.label) },
-        headlineContent = {
-            Text(
-                entry.label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = colors.textPrimary,
-            )
-        },
-        supportingContent = entry.subtitle?.let { subtitle ->
-            {
-                Text(
-                    subtitle,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = colors.textSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        },
-        trailingContent = {
+    BasicComponent(
+        modifier = modifier,
+        title = entry.label,
+        summary = entry.subtitle,
+        startAction = { AppListIcon(entry.pkg, entry.label) },
+        endActions = {
             AppListTrailing(entry, trailingMode, dangerSwitch, onToggle)
         },
+        cardListPosition = when {
+            count <= 1 -> CardListPosition.Full
+            index == 0 -> CardListPosition.Head
+            index == count - 1 -> CardListPosition.Tail
+            else -> CardListPosition.Middle
+        },
+        onClick = rowClick,
+        role = when (trailingMode) {
+            AppListTrailingMode.SWITCH -> Role.Switch
+            AppListTrailingMode.CHECK -> Role.Checkbox
+            AppListTrailingMode.MARK -> Role.RadioButton
+            AppListTrailingMode.NONE -> Role.Button
+        },
+        enabled = entry.enabled,
+        selected = entry.selected,
     )
 }
 
@@ -397,40 +356,26 @@ private fun AppListTrailing(
             enabled = entry.enabled,
             danger = dangerSwitch,
         )
-        AppListTrailingMode.CHECK -> if (colors.isCoui) {
-            CouiCheckbox(
-                state = if (entry.selected) ToggleableState.On else ToggleableState.Off,
-                onClick = if (entry.enabled) {
-                    { onToggle(!entry.selected) }
-                } else {
-                    null
-                },
-                enabled = entry.enabled,
-            )
-        } else {
-            androidx.compose.material3.Checkbox(
-                checked = entry.selected,
-                onCheckedChange = onToggle,
-                enabled = entry.enabled,
-            )
-        }
-        AppListTrailingMode.MARK -> if (colors.isCoui) {
-            CouiRadioButton(
-                selected = entry.selected,
-                onClick = if (entry.enabled) {
-                    { onToggle(true) }
-                } else {
-                    null
-                },
-                enabled = entry.enabled,
-            )
-        } else {
-            androidx.compose.material3.RadioButton(
-                selected = entry.selected,
-                onClick = { onToggle(true) },
-                enabled = entry.enabled,
-            )
-        }
+        AppListTrailingMode.CHECK -> CouiCheckbox(
+    state = if (entry.selected) ToggleableState.On else ToggleableState.Off,
+    onClick = if (entry.enabled) {
+        { onToggle(!entry.selected) }
+    } else {
+        null
+    },
+    enabled = entry.enabled,
+)
+
+        AppListTrailingMode.MARK -> CouiRadioButton(
+    selected = entry.selected,
+    onClick = if (entry.enabled) {
+        { onToggle(true) }
+    } else {
+        null
+    },
+    enabled = entry.enabled,
+)
+
         AppListTrailingMode.NONE -> Unit
     }
 }
@@ -472,11 +417,8 @@ fun AppListIcon(pkg: String, label: String, modifier: Modifier = Modifier) {
     } else {
         Box(
             modifier.size(24.dp).clip(CircleShape).background(
-                if (colors.isCoui) {
-                    COUITheme.colorScheme.secondary
-                } else {
-                    colors.secondarySurface
-                }
+                COUITheme.colorScheme.secondary
+
             ),
             contentAlignment = Alignment.Center,
         ) {

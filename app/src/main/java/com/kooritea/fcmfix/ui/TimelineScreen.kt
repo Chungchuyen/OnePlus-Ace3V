@@ -18,15 +18,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +40,6 @@ import com.kooritea.fcmfix.ui.model.Page
 import com.kooritea.fcmfix.ui.model.Row
 import com.kooritea.fcmfix.ui.model.RowKind
 import com.kooritea.fcmfix.ui.theme.eventColor
-import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import io.github.suqi8.coui.kmp.basic.Chip as CouiChip
 import io.github.suqi8.coui.kmp.basic.TextButton as CouiTextButton
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
@@ -93,17 +87,15 @@ fun timeline(rows: List<Row>): Timeline {
     return Timeline(intro, days, notes)
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: Modifier = Modifier) {
     var hidden by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val rows = state.report?.rows(Page.EVENTS).orEmpty()
     val timeline = remember(rows) { timeline(rows) }
     TabScaffold(
-        title = { Text(stringResource(R.string.tab_timeline)) },
         titleText = stringResource(R.string.tab_timeline),
         modifier = modifier,
-        scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(),
         actions = {
             IconButton(onClick = actions::refreshStatus, enabled = !state.refreshing) {
                 if (state.refreshing) {
@@ -122,7 +114,7 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
             topAppBarScrollBehavior = scrollBehavior,
             indicatorTopPadding = padding.calculateTopPadding(),
         ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = if (AquamorphicTheme.colors.isCoui) 128.dp else 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = 128.dp)) {
                 item {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
@@ -131,19 +123,11 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
                     ) {
                         for (filter in EventFilter.entries) {
                             val shown = filter.name !in hidden
-                            if (AquamorphicTheme.colors.isCoui) {
-                                CouiChip(
-                                    selected = shown,
-                                    onClick = { hidden = if (shown) hidden + filter.name else hidden - filter.name },
-                                    label = stringResource(filter.labelRes),
-                                )
-                            } else {
-                                FilterChip(
-                                    selected = shown,
-                                    onClick = { hidden = if (shown) hidden + filter.name else hidden - filter.name },
-                                    label = { Text(stringResource(filter.labelRes)) },
-                                )
-                            }
+                            CouiChip(
+                                selected = shown,
+                                onClick = { hidden = if (shown) hidden + filter.name else hidden - filter.name },
+                                label = stringResource(filter.labelRes),
+                            )
                         }
                     }
                 }
@@ -164,24 +148,13 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
                                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
                                         stringResource(R.string.timeline_empty_filter),
-                                        style = if (AquamorphicTheme.colors.isCoui) COUITheme.textStyles.bodyL
-                                        else MaterialTheme.typography.bodyLarge,
-                                        color = if (AquamorphicTheme.colors.isCoui) COUITheme.colorScheme.labelPrimary
-                                        else MaterialTheme.colorScheme.onSurface,
+                                        style = COUITheme.textStyles.bodyL,
+                                        color = COUITheme.colorScheme.labelPrimary,
                                     )
-                                    if (AquamorphicTheme.colors.isCoui) {
-                                        CouiTextButton(
-                                            text = stringResource(R.string.filter_reset),
-                                            onClick = { hidden = emptySet() },
-                                        )
-                                    } else {
-                                        com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(R.string.filter_reset),
-    onClick = { hidden = emptySet() },
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
-                                    }
+                                    CouiTextButton(
+                                        text = stringResource(R.string.filter_reset),
+                                        onClick = { hidden = emptySet() },
+                                    )
                                 }
                             }
                         }
@@ -201,21 +174,11 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
 
 @Composable
 private fun DayHeader(label: String) {
-    if (AquamorphicTheme.colors.isCoui) {
-        PreferenceCategory(
-            title = label,
-            modifier = Modifier.fillMaxWidth()
-                .background(COUITheme.colorScheme.backgroundWithCard),
-            marginStartType = PreferenceCategoryMarginStartType.Small,
-        )
-        return
-    }
-    Text(
-        label,
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 8.dp),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
+    PreferenceCategory(
+        title = label,
+        modifier = Modifier.fillMaxWidth()
+            .background(COUITheme.colorScheme.backgroundWithCard),
+        marginStartType = PreferenceCategoryMarginStartType.Small,
     )
 }
 
@@ -224,26 +187,19 @@ private fun EventItem(row: Row, index: Int, count: Int) {
     val color = eventColor(row.eventKind)
     val textColor = when (row.eventKind) {
         EventKind.FCM_UP, EventKind.FCM_RECONNECT, EventKind.FCM_DOWN -> color
-        EventKind.PUSH -> if (AquamorphicTheme.colors.isCoui) COUITheme.colorScheme.labelSecondary
-        else MaterialTheme.colorScheme.onSurfaceVariant
-        else -> if (AquamorphicTheme.colors.isCoui) COUITheme.colorScheme.labelPrimary
-        else MaterialTheme.colorScheme.onSurface
+        EventKind.PUSH -> COUITheme.colorScheme.labelSecondary
+        else -> COUITheme.colorScheme.labelPrimary
     }
     Row(
-        Modifier.groupItem(index, count, MaterialTheme.colorScheme.surfaceBright)
+        Modifier.groupItem(index, count)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Text(
             row.title,
             Modifier.widthIn(min = 64.dp),
-            style = if (AquamorphicTheme.colors.isCoui) {
-                COUITheme.textStyles.bodyS.copy(fontFamily = FontFamily.Monospace)
-            } else {
-                MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
-            },
-            color = if (AquamorphicTheme.colors.isCoui) COUITheme.colorScheme.labelSecondary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = COUITheme.textStyles.bodyS.copy(fontFamily = FontFamily.Monospace),
+            color = COUITheme.colorScheme.labelSecondary,
             softWrap = false,
         )
         Spacer(Modifier.width(8.dp))
@@ -252,8 +208,7 @@ private fun EventItem(row: Row, index: Int, count: Int) {
         Text(
             row.detail,
             Modifier.weight(1f),
-            style = if (AquamorphicTheme.colors.isCoui) COUITheme.textStyles.bodyM
-            else MaterialTheme.typography.bodyMedium,
+            style = COUITheme.textStyles.bodyM,
             color = textColor,
         )
     }

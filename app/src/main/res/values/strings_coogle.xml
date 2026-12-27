@@ -77,8 +77,6 @@
     <string name="cg_group_other_settings">Other settings</string>
     <string name="cg_group_appearance">Appearance &amp; entry</string>
     <string name="cg_pref_restart_scopes_summary">Close scoped apps to reload module settings</string>
-    <string name="cg_pref_ui_style_title">UI style</string>
-    <string name="cg_pref_ui_style_summary">Choose the app interface style</string>
     <string name="cg_pref_hide_icon_title">Hide launcher icon</string>
     <string name="cg_pref_hide_icon_summary">Open from LSPosed after hiding</string>
     <string name="cg_pref_about_title">About Coogle</string>

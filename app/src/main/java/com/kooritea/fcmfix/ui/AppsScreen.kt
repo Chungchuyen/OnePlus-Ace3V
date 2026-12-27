@@ -1,7 +1,6 @@
 package com.kooritea.fcmfix.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,28 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import com.quicktoolbox.kt.guard.ui.components.AppSwitch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,13 +33,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.quicktoolbox.kt.R
@@ -65,7 +46,6 @@ import com.kooritea.fcmfix.ui.model.ReportLanguage
 import com.kooritea.fcmfix.ui.theme.levelColor
 import com.quicktoolbox.kt.guard.ui.components.GuardSheet
 import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
-import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.Chip as CouiChip
@@ -125,7 +105,6 @@ fun AppItem.matches(query: String): Boolean {
 @Composable
 fun pushText(lastPush: Long): String = stringResource(R.string.push_received, LocalRelativeTime.current(lastPush))
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: Modifier = Modifier) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -146,62 +125,21 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val editable = state.config != null
-    val focus = remember { FocusRequester() }
 
     BackHandler(searching) {
         searching = false
         query = ""
     }
     TabScaffold(
-        title = {
-            if (searching) {
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                TextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                    placeholder = { Text(stringResource(R.string.search_hint)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                    ),
-                )
-            } else {
-                Text(stringResource(R.string.tab_apps))
-            }
-        },
         titleText = stringResource(R.string.tab_apps),
         searchQuery = query,
         onSearchQueryChange = { query = it },
         searching = searching,
         onSearchingChange = { searching = it },
         modifier = modifier,
-        scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(),
-        navigationIcon = {
-            if (AquamorphicTheme.colors.isCoui) {
-                HomeToMainButton()
-            } else if (searching) {
-                IconButton(onClick = {
-                    searching = false
-                    query = ""
-                }) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.search_close)) }
-            }
-        },
+        navigationIcon = { HomeToMainButton() },
         actions = {
-            if (AquamorphicTheme.colors.isCoui) {
-                IconButton(onClick = nav.openSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings)) }
-            } else if (searching) {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.search_clear)) }
-                }
-            } else {
-                IconButton(onClick = { searching = true }) { Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.search)) }
-                IconButton(onClick = nav.openSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings)) }
-            }
+            IconButton(onClick = nav.openSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings)) }
         },
     ) { padding, searchState, scrollBehavior ->
         Box(Modifier.fillMaxSize()) {
@@ -218,7 +156,7 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                     .then(if (searchState != null) Modifier.topAppBarSearchContent(searchState) else Modifier),
                 contentPadding = PaddingValues(
                     top = padding.calculateTopPadding() + 12.dp,
-                    bottom = if (AquamorphicTheme.colors.isCoui) 128.dp else 24.dp,
+                    bottom = 128.dp,
                     // Không chừa lề phải cho alphabet bar nữa (đã bỏ ở
                     // màn này): lề 40dp cũ để lại vệt đen dọc cạnh phải.
                 ),
@@ -246,15 +184,12 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                         Text(
                             if (filter == AppFilter.ATTENTION && query.isBlank()) stringResource(R.string.apps_no_problems) else stringResource(R.string.apps_no_matches),
                             Modifier.fillMaxWidth().padding(48.dp),
-                            style = if (AquamorphicTheme.colors.isCoui) COUITheme.textStyles.bodyM
-                            else MaterialTheme.typography.bodyMedium,
-                            color = if (AquamorphicTheme.colors.isCoui) COUITheme.colorScheme.labelSecondary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = COUITheme.textStyles.bodyM,
+                            color = COUITheme.colorScheme.labelSecondary,
                         )
                     }
                     else -> itemsIndexed(shown, key = { _, item -> item.app.packageName }) { index, item ->
-                        Column(Modifier.groupItem(index, shown.size, MaterialTheme.colorScheme.surfaceBright)) {
-                            if (index > 0) RowDivider()
+                        Column(Modifier.groupItem(index, shown.size)) {
                             AppRowItem(
                                 item,
                                 index = index,
@@ -276,28 +211,16 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
 
 @Composable
 private fun AutoAllowCard(checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    if (AquamorphicTheme.colors.isCoui) {
-        CouiRowCard(Modifier.padding(top = 8.dp)) {
-            item {
-                SwitchPreference(
-                    checked = checked,
-                    onCheckedChange = onChange,
-                    title = stringResource(R.string.auto_allow_title),
-                    summary = stringResource(R.string.auto_allow_hint),
-                    enabled = enabled,
-                )
-            }
+    CouiRowCard(Modifier.padding(top = 8.dp)) {
+        item {
+            SwitchPreference(
+                checked = checked,
+                onCheckedChange = onChange,
+                title = stringResource(R.string.auto_allow_title),
+                summary = stringResource(R.string.auto_allow_hint),
+                enabled = enabled,
+            )
         }
-        return
-    }
-    GroupCard(Modifier.padding(top = 8.dp)) {
-        ListItem(
-            modifier = Modifier.clickable(enabled = enabled) { onChange(!checked) },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            headlineContent = { Text(stringResource(R.string.auto_allow_title), fontWeight = FontWeight.Medium) },
-            supportingContent = { Text(stringResource(R.string.auto_allow_hint)) },
-            trailingContent = { AppSwitch(checked = checked, onCheckedChange = onChange, enabled = enabled) },
-        )
     }
 }
 
@@ -310,20 +233,12 @@ private fun FilterRow(selected: AppFilter, items: List<AppItem>, onSelect: (AppF
         for (filter in AppFilter.entries) {
             val count = items.count { filter.matches(it) }
             if (filter == AppFilter.ATTENTION && count == 0 && filter != selected) continue
-            if (AquamorphicTheme.colors.isCoui) {
-                CouiChip(
-                    selected = filter == selected,
-                    onClick = { onSelect(filter) },
-                    label = if (items.isEmpty()) stringResource(filter.labelRes)
-                    else "${stringResource(filter.labelRes)} $count",
-                )
-            } else {
-                FilterChip(
-                    selected = filter == selected,
-                    onClick = { onSelect(filter) },
-                    label = { Text(if (items.isEmpty()) stringResource(filter.labelRes) else "${stringResource(filter.labelRes)} $count") },
-                )
-            }
+            CouiChip(
+                selected = filter == selected,
+                onClick = { onSelect(filter) },
+                label = if (items.isEmpty()) stringResource(filter.labelRes)
+                else "${stringResource(filter.labelRes)} $count",
+            )
         }
     }
 }
@@ -338,93 +253,61 @@ fun AppRowItem(
     count: Int = 1,
 ) {
     val verdict = item.verdict
-    if (AquamorphicTheme.colors.isCoui) {
-        val problem = verdict?.text
-        val lastPush = item.check?.lastPush ?: 0
-        BasicComponent(
-            startAction = { AppIcon(item.app.packageName, item.app.label, size = 24.dp) },
-            endActions = {
-                AppSwitch(checked = item.allowed, onCheckedChange = onToggle, enabled = enabled)
-            },
-            cardListPosition = when {
-                count <= 1 -> CardListPosition.Full
-                index == 0 -> CardListPosition.Head
-                index == count - 1 -> CardListPosition.Tail
-                else -> CardListPosition.Middle
-            },
-            onClick = onClick,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    item.app.label,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = COUITheme.textStyles.headlineXS,
-                    color = COUITheme.colorScheme.labelPrimary,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (item.app.includeFcm) {
-                    Spacer(Modifier.width(6.dp))
-                    Pill(
-                        "FCM",
-                        COUITheme.colorScheme.secondary,
-                        COUITheme.colorScheme.primaryText,
-                    )
-                }
-            }
+    val problem = verdict?.text
+    val lastPush = item.check?.lastPush ?: 0
+    BasicComponent(
+        startAction = { AppIcon(item.app.packageName, item.app.label, size = 24.dp) },
+        endActions = {
+            AppSwitch(checked = item.allowed, onCheckedChange = onToggle, enabled = enabled)
+        },
+        cardListPosition = when {
+            count <= 1 -> CardListPosition.Full
+            index == 0 -> CardListPosition.Head
+            index == count - 1 -> CardListPosition.Tail
+            else -> CardListPosition.Middle
+        },
+        onClick = onClick,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                item.app.packageName,
+                item.app.label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = COUITheme.textStyles.bodyS,
-                color = COUITheme.colorScheme.labelSecondary,
+                style = COUITheme.textStyles.headlineXS,
+                color = COUITheme.colorScheme.labelPrimary,
+                modifier = Modifier.weight(1f, fill = false),
             )
-            when {
-                problem != null -> Text(
-                    problem,
-                    style = COUITheme.textStyles.bodyS,
-                    color = levelColor(verdict.level),
-                )
-                item.allowed && lastPush > 0 -> Text(
-                    pushText(lastPush),
-                    style = COUITheme.textStyles.bodyS,
-                    color = COUITheme.colorScheme.primary,
+            if (item.app.includeFcm) {
+                Spacer(Modifier.width(6.dp))
+                Pill(
+                    "FCM",
+                    COUITheme.colorScheme.secondary,
+                    COUITheme.colorScheme.primaryText,
                 )
             }
         }
-        return
+        Text(
+            item.app.packageName,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = COUITheme.textStyles.bodyS,
+            color = COUITheme.colorScheme.labelSecondary,
+        )
+        when {
+            problem != null -> Text(
+                problem,
+                style = COUITheme.textStyles.bodyS,
+                color = levelColor(verdict.level),
+            )
+            item.allowed && lastPush > 0 -> Text(
+                pushText(lastPush),
+                style = COUITheme.textStyles.bodyS,
+                color = COUITheme.colorScheme.primary,
+            )
+        }
     }
-    ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = { AppIcon(item.app.packageName, item.app.label) },
-        headlineContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(item.app.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (item.app.includeFcm) {
-                    Spacer(Modifier.width(6.dp))
-                    Pill("FCM", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
-                }
-            }
-        },
-        supportingContent = {
-            Column {
-                Text(item.app.packageName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                val problem = verdict?.text
-                val lastPush = item.check?.lastPush ?: 0
-                when {
-                    problem != null -> Text(problem, color = levelColor(verdict.level), style = MaterialTheme.typography.bodySmall)
-                    item.allowed && lastPush > 0 -> Text(
-                        pushText(lastPush), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        },
-        trailingContent = { AppSwitch(checked = item.allowed, onCheckedChange = onToggle, enabled = enabled) },
-    )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppDetailSheet(item: AppItem?, state: AppUiState, actions: AppActions, nav: Navigation, onDismiss: () -> Unit) {
     // Always composed with a show flag (COUI skill, Dialogs and
@@ -470,42 +353,30 @@ fun AppDetailContent(
             AppIcon(item.app.packageName, item.app.label, size = 56.dp)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(item.app.label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text(item.app.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(item.app.label, style = COUITheme.textStyles.headlineM, color = COUITheme.colorScheme.labelPrimary)
+                Text(item.app.packageName, style = COUITheme.textStyles.bodyS, color = COUITheme.colorScheme.labelSecondary)
                 if (item.app.includeFcm || item.auto) {
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (item.app.includeFcm) {
-                            Pill(stringResource(R.string.filter_fcm), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                            Pill(stringResource(R.string.filter_fcm), COUITheme.colorScheme.secondary, COUITheme.colorScheme.primaryText)
                         }
                         if (item.auto) {
-                            Pill(stringResource(R.string.auto_allowed), MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                            Pill(stringResource(R.string.auto_allowed), COUITheme.colorScheme.secondary, COUITheme.colorScheme.primaryText)
                         }
                     }
                 }
             }
         }
         Spacer(Modifier.height(16.dp))
-        if (AquamorphicTheme.colors.isCoui) {
-            CouiRowCard {
-                item {
-                    SwitchPreference(
-                        checked = item.allowed,
-                        onCheckedChange = onToggle,
-                        title = stringResource(R.string.allow),
-                        summary = allowSummary(item),
-                        enabled = editable,
-                    )
-                }
-            }
-        } else {
-            GroupCard {
-                ListItem(
-                    modifier = Modifier.clickable(enabled = editable) { onToggle(!item.allowed) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text(stringResource(R.string.allow), fontWeight = FontWeight.Medium) },
-                    supportingContent = { Text(allowSummary(item)) },
-                    trailingContent = { AppSwitch(checked = item.allowed, onCheckedChange = onToggle, enabled = editable) },
+        CouiRowCard {
+            item {
+                SwitchPreference(
+                    checked = item.allowed,
+                    onCheckedChange = onToggle,
+                    title = stringResource(R.string.allow),
+                    summary = allowSummary(item),
+                    enabled = editable,
                 )
             }
         }
@@ -513,55 +384,31 @@ fun AppDetailContent(
         val verdict = item.verdict
         if (check != null && verdict != null) {
             SectionHeader(stringResource(R.string.since_boot))
-            if (AquamorphicTheme.colors.isCoui) {
-                CouiRowCard {
-                    item { DetailRow(verdict.notify.level, stringResource(R.string.notifications), verdict.notify.text, verdict.notify.hint) }
-                    verdict.bucket?.let {
-                        item {
-                            DetailRow(it.level, stringResource(R.string.standby_bucket), it.text.substringAfter(item.language.text("Standby bucket: ", "Nhóm chờ: ")), it.hint)
-                        }
-                    }
-                    item {
-                        DetailRow(
-                            if (check.lastPush > 0) Level.OK else Level.INFO, stringResource(R.string.push),
-                            if (check.lastPush == 0L) stringResource(R.string.push_none) else stringResource(R.string.push_count, pushText(check.lastPush), check.pushCount),
-                            null,
-                        )
-                    }
-                    item {
-                        DetailRow(
-                            Level.INFO, stringResource(R.string.process),
-                            when {
-                                check.running -> stringResource(R.string.process_running)
-                                check.stopped -> stringResource(R.string.process_stopped)
-                                else -> stringResource(R.string.process_not_running)
-                            },
-                            null,
-                        )
-                    }
-                }
-            } else GroupCard {
-                DetailRow(verdict.notify.level, stringResource(R.string.notifications), verdict.notify.text, verdict.notify.hint)
+            CouiRowCard {
+                item { DetailRow(verdict.notify.level, stringResource(R.string.notifications), verdict.notify.text, verdict.notify.hint) }
                 verdict.bucket?.let {
-                    RowDivider()
-                    DetailRow(it.level, stringResource(R.string.standby_bucket), it.text.substringAfter(item.language.text("Standby bucket: ", "Nhóm chờ: ")), it.hint)
+                    item {
+                        DetailRow(it.level, stringResource(R.string.standby_bucket), it.text.substringAfter(item.language.text("Standby bucket: ", "Nhóm chờ: ")), it.hint)
+                    }
                 }
-                RowDivider()
-                DetailRow(
-                    if (check.lastPush > 0) Level.OK else Level.INFO, stringResource(R.string.push),
-                    if (check.lastPush == 0L) stringResource(R.string.push_none) else stringResource(R.string.push_count, pushText(check.lastPush), check.pushCount),
-                    null,
-                )
-                RowDivider()
-                DetailRow(
-                    Level.INFO, stringResource(R.string.process),
-                    when {
-                        check.running -> stringResource(R.string.process_running)
-                        check.stopped -> stringResource(R.string.process_stopped)
-                        else -> stringResource(R.string.process_not_running)
-                    },
-                    null,
-                )
+                item {
+                    DetailRow(
+                        if (check.lastPush > 0) Level.OK else Level.INFO, stringResource(R.string.push),
+                        if (check.lastPush == 0L) stringResource(R.string.push_none) else stringResource(R.string.push_count, pushText(check.lastPush), check.pushCount),
+                        null,
+                    )
+                }
+                item {
+                    DetailRow(
+                        Level.INFO, stringResource(R.string.process),
+                        when {
+                            check.running -> stringResource(R.string.process_running)
+                            check.stopped -> stringResource(R.string.process_stopped)
+                            else -> stringResource(R.string.process_not_running)
+                        },
+                        null,
+                    )
+                }
             }
             NoteText(stringResource(R.string.push_explanation))
         } else {
@@ -575,31 +422,16 @@ fun AppDetailContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (AquamorphicTheme.colors.isCoui) {
-                CouiTextButton(
-                    text = stringResource(R.string.app_settings),
-                    onClick = onOpenSettings,
-                )
-                if (item.allowed && exportable) {
-                    CouiTextButton(
-                        text = stringResource(R.string.export_report),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        onClick = onExport,
-                    )
-                }
-            } else {
-            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.app_settings))
-            }
+            CouiTextButton(
+                text = stringResource(R.string.app_settings),
+                onClick = onOpenSettings,
+            )
             if (item.allowed && exportable) {
-                FilledTonalButton(onClick = onExport, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Icon(painterResource(R.drawable.ic_report), contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.export_report))
-                }
-            }
+                CouiTextButton(
+                    text = stringResource(R.string.export_report),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = onExport,
+                )
             }
         }
     }
@@ -615,34 +447,24 @@ private fun allowSummary(item: AppItem): String = when {
 
 @Composable
 private fun DetailRow(level: Level, title: String, text: String, hint: String?) {
-    if (AquamorphicTheme.colors.isCoui) {
-        BasicComponent(
-            title = text,
-            startAction = { LevelIcon(level, size = 24.dp) },
-            bottomAction = hint?.let { hintText ->
-                {
-                    Text(
-                        hintText,
-                        style = COUITheme.textStyles.bodyS,
-                        color = levelColor(level),
-                    )
-                }
-            },
-            endActions = {
+    BasicComponent(
+        title = text,
+        startAction = { LevelIcon(level, size = 24.dp) },
+        bottomAction = hint?.let { hintText ->
+            {
                 Text(
-                    title,
+                    hintText,
                     style = COUITheme.textStyles.bodyS,
-                    color = COUITheme.colorScheme.labelSecondary,
+                    color = levelColor(level),
                 )
-            },
-        )
-        return
-    }
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = { LevelIcon(level, size = 36.dp) },
-        overlineContent = { Text(title) },
-        headlineContent = { Text(text) },
-        supportingContent = hint?.let { { Text(it, color = levelColor(level), style = MaterialTheme.typography.bodySmall) } },
+            }
+        },
+        endActions = {
+            Text(
+                title,
+                style = COUITheme.textStyles.bodyS,
+                color = COUITheme.colorScheme.labelSecondary,
+            )
+        },
     )
 }

@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.FloatingAccessoryNavigationBar
 import io.github.suqi8.coui.kmp.basic.FloatingAccessoryNavigationBarDefaults
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
@@ -191,45 +190,32 @@ private fun MaterialBackdropSpec.toViewBlurStyle(): ViewBlurStyle = ViewBlurStyl
 )
 
 /**
- * Switch dùng chung toàn app: kiểu COUI dùng đúng Switch gốc COUI như Coogle,
- * kiểu M3 dùng Switch Material 3. Không tự vẽ lại.
+ * Switch dùng chung toàn app: Switch gốc COUI như Coogle. Không tự vẽ lại.
  */
 @Composable
 fun AppSwitch(
     checked: Boolean,
     onCheckedChange: ((Boolean) -> Unit)?,
     enabled: Boolean = true,
-    danger: Boolean = false
+    // [danger] giữ cho nơi gọi ngoài guard/ (TabScreens); Switch COUI
+    // không có màu danger như nhánh M3 đã bỏ.
+    @Suppress("UNUSED_PARAMETER") danger: Boolean = false
 ) {
-    val colors = com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme.colors
-    if (colors.isCoui) {
-        io.github.suqi8.coui.kmp.basic.Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange ?: {},
-            enabled = enabled
-        )
-    } else {
-        androidx.compose.material3.Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            colors = androidx.compose.material3.SwitchDefaults.colors(
-                checkedThumbColor = if (danger) androidx.compose.ui.graphics.Color.White else colors.onPrimary,
-                checkedTrackColor = if (danger) colors.danger else colors.primary
-            )
-        )
-    }
+    io.github.suqi8.coui.kmp.basic.Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange ?: {},
+        enabled = enabled
+    )
 }
 
 /**
  * Thanh chọn phân đoạn dùng chung app chính (Sao lưu/Khôi phục, Data/APK/Quyền,
- * chủ đề, kiểu giao diện...). Kiểu COUI + chọn một mục dùng đúng SegmentButton
+ * chủ đề...). Kiểu COUI + chọn một mục dùng đúng SegmentButton
  * gốc COUI như Coogle; chọn nhiều mục (Data/APK/Quyền) thư viện không có nên
  * giữ hàng viên nhưng lấy đúng bảng màu SegmentButtonDefaults của COUI: nền
  * viên, mục đang chọn nổi rõ, không viền dày, không nền đen xì khó phân biệt.
  * v1.1.9: nhánh chọn nhiều mục (phạm vi sao lưu) tách các mục 8dp, mục đang
  * chọn nền primary (accent xanh lá) chữ onPrimary nổi rõ.
- * Kiểu M3: viên primaryContainer, mục chọn nổi rõ, bỏ vạch ngăn dày.
  */
 @Composable
 fun AppSegmentedRow(
@@ -239,7 +225,7 @@ fun AppSegmentedRow(
     onSelect: (String) -> Unit
 ) {
     val colors = com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme.colors
-    if (colors.isCoui && selected.size <= 1) {
+    if (selected.size <= 1) {
         val index = options.indexOfFirst { it.first in selected }.coerceAtLeast(0)
         SegmentButton(
             items = options.map { it.second },
@@ -249,10 +235,10 @@ fun AppSegmentedRow(
         )
         return
     }
-    val segColors = if (colors.isCoui) SegmentButtonDefaults.segmentButtonColors() else null
+    val segColors = SegmentButtonDefaults.segmentButtonColors()
     Row(
         modifier.clip(RoundedCornerShape(99.dp))
-            .background(segColors?.backgroundColor ?: colors.secondarySurface)
+            .background(segColors.backgroundColor)
             .padding(4.dp),
         // v1.1.9: tách các mục 8dp — trước đây dính liền nhau thành một dải.
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -276,20 +262,10 @@ fun AppSegmentedRow(
             ) {
                 Text(
                     label,
-                    // Nhánh COUI: chữ theo textStyles + fontFamily hệ thống;
-                    // nhánh M3 giữ cỡ/đậm cũ.
-                    style = if (colors.isCoui) {
-                        COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.SemiBold)
-                    } else {
-                        androidx.compose.ui.text.TextStyle(
-                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold
-                        )
-                    },
-                    color = when {
-                        on -> colors.onPrimary
-                        segColors != null -> COUITheme.colorScheme.labelSecondary
-                        else -> colors.textSecondary
-                    },
+                    // Chữ theo textStyles + fontFamily hệ thống.
+                    style = COUITheme.textStyles.bodyS.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (on) colors.onPrimary
+                    else COUITheme.colorScheme.labelSecondary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -309,17 +285,14 @@ fun AppChoiceChip(
     onClick: () -> Unit
 ) {
     val colors = com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme.colors
-    // Nhánh COUI lấy token thư viện (primary/container8/labelSecondary +
-    // textStyles); nhánh M3 giữ bảng màu cũ.
+    // Token thư viện (primary/container8/labelSecondary + textStyles).
     val chipBackground = when {
-        selected -> if (colors.isCoui) COUITheme.colorScheme.primary else colors.primary
-        colors.isCoui -> COUITheme.colorScheme.container8
-        else -> colors.secondarySurface
+        selected -> COUITheme.colorScheme.primary
+        else -> COUITheme.colorScheme.container8
     }
     val chipText = when {
-        selected -> if (colors.isCoui) COUITheme.colorScheme.onPrimary else colors.onPrimary
-        colors.isCoui -> COUITheme.colorScheme.labelSecondary
-        else -> colors.textSecondary
+        selected -> COUITheme.colorScheme.onPrimary
+        else -> COUITheme.colorScheme.labelSecondary
     }
     Box(
         modifier.clip(RoundedCornerShape(99.dp))
@@ -330,13 +303,7 @@ fun AppChoiceChip(
     ) {
         Text(
             label,
-            style = if (colors.isCoui) {
-                COUITheme.textStyles.buttonS.copy(fontWeight = FontWeight.SemiBold)
-            } else {
-                androidx.compose.ui.text.TextStyle(
-                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold
-                )
-            },
+            style = COUITheme.textStyles.buttonS.copy(fontWeight = FontWeight.SemiBold),
             color = chipText,
             maxLines = 1
         )

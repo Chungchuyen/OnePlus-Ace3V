@@ -23,7 +23,7 @@ import com.kooritea.fcmfix.util.IceboxUtils
 import com.quicktoolbox.kt.UiPrefs
 
 class MainActivity : ComponentActivity() {
-    // Cài đặt giao diện dùng chung với app chính + Guard (UiPrefs): chủ đề/kiểu.
+    // Cài đặt giao diện dùng chung với app chính + Guard (UiPrefs): chủ đề.
     private var uiSnapshot by mutableStateOf<UiPrefs.Snapshot?>(null)
 
     override fun attachBaseContext(newBase: Context) {
@@ -78,7 +78,6 @@ class MainActivity : ComponentActivity() {
             FcmFixTheme(
                 darkTheme = darkTheme,
                 amoledDark = theme == "amoled",
-                uiStyle = snapshot?.get("style") ?: "m3",
             ) {
                 FcmFixApp(viewModel())
             }
@@ -87,7 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // App chính/Guard có thể vừa đổi chủ đề/kiểu trong lúc FCMfix ở nền.
+        // App chính/Guard có thể vừa đổi chủ đề trong lúc FCMfix ở nền.
         reloadSharedUi()
     }
 

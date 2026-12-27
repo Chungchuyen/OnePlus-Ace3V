@@ -552,15 +552,13 @@ private fun SheetShell(
 @Composable
 private fun SheetTitle(text: String) {
     val colors = AquamorphicTheme.colors
-    if (colors.isCoui) {
         io.github.suqi8.coui.kmp.basic.Text(
             text = text,
             style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineXS,
             color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary
         )
-    } else {
-        Text(text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
-    }
+
+
     Spacer(Modifier.height(6.dp))
 }
 
@@ -577,7 +575,7 @@ private fun SheetButtons(
 ) {
     val colors = AquamorphicTheme.colors
     Spacer(Modifier.height(16.dp))
-    if (colors.isCoui && !(okBad && extraLabel != null)) {
+    if (!(okBad && extraLabel != null)) {
         // COUI: DialogButtonBar chuẩn, hành động nguy hiểm ở neutral
         // (vẽ màu error), nút chính recommended, trong OverlayDialog
         // của GuardSheet.
@@ -847,13 +845,13 @@ private fun TabColumn(
 @Composable
 private fun GroupTitle(text: String, first: Boolean = false) {
     val colors = AquamorphicTheme.colors
-    if (colors.isCoui) {
         // Tiêu đề nhóm COUI gốc như Coogle/ColorTweaks.
         Box(Modifier.padding(top = if (first) 8.dp else 22.dp, bottom = 8.dp)) {
             io.github.suqi8.coui.kmp.basic.SmallTitle(text = text)
         }
         return
-    }
+
+
     Text(
         text,
         fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.primary,
@@ -864,34 +862,27 @@ private fun GroupTitle(text: String, first: Boolean = false) {
 @Composable
 private fun CardTitle(text: String) {
     val colors = AquamorphicTheme.colors
-    if (colors.isCoui) {
         io.github.suqi8.coui.kmp.basic.Text(
             text = text,
             style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineXS,
             color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary
         )
-    } else {
-        Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
-    }
+
+
     Spacer(Modifier.height(10.dp))
 }
 
 @Composable
 private fun GNote(text: String) {
     val colors = AquamorphicTheme.colors
-    if (colors.isCoui) {
         io.github.suqi8.coui.kmp.basic.Text(
             text = text,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
             style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.bodyS,
             color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelSecondary
         )
-    } else {
-        Text(
-            text, fontSize = 12.sp, color = colors.textSecondary,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
-        )
-    }
+
+
     Spacer(Modifier.height(12.dp))
 }
 
@@ -937,19 +928,14 @@ private fun ItemRow(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (colors.isCoui) {
                         io.github.suqi8.coui.kmp.basic.Text(
                             text = title,
                             modifier = Modifier.weight(1f, fill = false),
                             style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineXS,
                             color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary
                         )
-                    } else {
-                        Text(
-                            title, fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                            color = colors.textPrimary, modifier = Modifier.weight(1f, fill = false)
-                        )
-                    }
+
+
                     if (pillOn != null) {
                         Spacer(Modifier.width(8.dp))
                         Pill(if (pillOn) "Bật" else "Tắt", pillOn)
@@ -961,7 +947,7 @@ private fun ItemRow(
                     }
                 }
                 if (!visibleSub.isNullOrBlank()) {
-                    if (colors.isCoui && subColor == null) {
+                    if (subColor == null) {
                         io.github.suqi8.coui.kmp.basic.Text(
                             text = visibleSub,
                             modifier = Modifier.padding(top = 2.dp),
@@ -1090,7 +1076,7 @@ private fun TextInputField(
         singleLine = true,
         textStyle = androidx.compose.ui.text.TextStyle(
             color = colors.textPrimary, fontSize = 14.sp,
-            fontFamily = if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.fontFamily else null
+            fontFamily = io.github.suqi8.coui.kmp.theme.COUITheme.fontFamily
         ),
         keyboardOptions = KeyboardOptions(
             keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
@@ -1102,8 +1088,7 @@ private fun TextInputField(
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(99.dp))
                     .background(
-                        if (colors.isCoui) io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.secondaryContainer
-                        else colors.secondarySurface
+                        io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.secondaryContainer
                     )
                     .padding(horizontal = 16.dp, vertical = 11.dp)
             ) {
@@ -1120,15 +1105,13 @@ private fun TextInputField(
 private fun EmptyText(text: String) {
     val colors = AquamorphicTheme.colors
     Box(Modifier.fillMaxWidth().padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
-        if (colors.isCoui) {
             io.github.suqi8.coui.kmp.basic.Text(
                 text = text,
                 style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.bodyS,
                 color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelSecondary
             )
-        } else {
-            Text(text, fontSize = 13.sp, color = colors.textSecondary)
-        }
+
+
     }
 }
 
@@ -1819,7 +1802,6 @@ fun NetworkTabScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                if (!colors.isCoui) HorizontalDivider(color = colors.cardBorder)
                 Spacer(Modifier.height(10.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -2061,7 +2043,6 @@ private fun DnsChip(
     onDelete: () -> Unit
 ) {
     val colors = AquamorphicTheme.colors
-    if (colors.isCoui) {
         // Chip gốc COUI theo Skill; minHeight gọn 36dp (trước ép 48dp
         // làm cụm DNS nhanh chiếm hai hàng cao), giữ nút xoá onClose.
         io.github.suqi8.coui.kmp.basic.Chip(
@@ -2073,7 +2054,8 @@ private fun DnsChip(
             onClose = if (canDelete) onDelete else null
         )
         return
-    }
+
+
     Row(
         Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(99.dp))
             .background(
@@ -3642,18 +3624,13 @@ fun BackupRestoreHeader(
                     tint = colors.textPrimary, modifier = Modifier.size(24.dp)
                 )
             }
-            if (colors.isCoui) {
                 io.github.suqi8.coui.kmp.basic.Text(
                     text = "Sao lưu và khôi phục",
                     style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineXS,
                     color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary
                 )
-            } else {
-                Text(
-                    "Sao lưu và khôi phục", fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold, color = colors.textPrimary
-                )
-            }
+
+
         }
         SegRow(
             options = listOf("app" to "Ứng dụng", "module" to "Module"),

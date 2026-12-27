@@ -83,7 +83,6 @@ class GuardActivity : ComponentActivity() {
                 OneplusGuardTheme(
                     darkTheme = useDarkTheme,
                     amoledDark = state.themeMode == ThemeMode.AMOLED,
-                    uiStyle = state.uiStyle,
                     themeMode = when (state.themeMode) {
                         ThemeMode.SYSTEM -> "auto"
                         ThemeMode.LIGHT -> "light"

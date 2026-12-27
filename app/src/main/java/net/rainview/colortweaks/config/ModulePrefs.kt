@@ -309,10 +309,8 @@ class UiSettingsState(context: Context) {
     )
         private set
 
-    // Snapshot UiPrefs để đồng bộ AMOLED/style/lang với app chính.
+    // Snapshot UiPrefs để đồng bộ AMOLED/lang với app chính.
     var sharedTheme by mutableStateOf(if (sharedUi) com.quicktoolbox.kt.UiPrefs.read(appContext)["theme"] else "auto")
-        private set
-    var sharedStyle by mutableStateOf(if (sharedUi) com.quicktoolbox.kt.UiPrefs.read(appContext)["style"] else "coui")
         private set
     var sharedLang by mutableStateOf(if (sharedUi) com.quicktoolbox.kt.UiPrefs.read(appContext)["lang"] else "vi")
         private set
@@ -323,7 +321,7 @@ class UiSettingsState(context: Context) {
     fun refreshFromShared() {
         if (!sharedUi) return
         val snap = com.quicktoolbox.kt.UiPrefs.read(appContext)
-        sharedTheme = snap["theme"]; sharedStyle = snap["style"]
+        sharedTheme = snap["theme"]
         sharedLang = snap["lang"]
         colorModeIndex = when (sharedTheme) { "light" -> 1; "dark", "amoled" -> 2; else -> 0 }
     }

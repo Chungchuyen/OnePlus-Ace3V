@@ -1,19 +1,8 @@
 // Material component conventions follow tiann/KernelSU (GPL-3.0); see NOTICE.txt.
 package io.github.zopulus.coogle.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -22,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -119,50 +107,6 @@ internal fun CouiCoogleDialog(
     }
 }
 
-@Composable
-internal fun MaterialCoogleDialog(current: CoogleState, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    if (current.dialog == DialogKind.NONE) return
-    val texts = resolveDialogTexts(current)
-    val icon = when (current.dialog) {
-        DialogKind.COMPANION, DialogKind.COMPANION_INFO, DialogKind.INSTALLED -> ControlIcons.OutlinedExtension
-        DialogKind.HEY_GOOGLE_INFO -> ControlIcons.Mic
-        DialogKind.LIVE_CAPTION_INFO -> ControlIcons.ClosedCaption
-        DialogKind.RESTART -> ControlIcons.Restart
-        DialogKind.HIDE_ICON -> ControlIcons.VisibilityOff
-        else -> ControlIcons.Info
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.extraLarge,
-        icon = {
-            if (current.dialog == DialogKind.RESTART) MaterialControlIcon(icon) else Icon(icon, null)
-        },
-        title = { Text(texts.title) },
-        text = texts.message?.let { message ->
-            {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(message)
-                }
-            }
-        },
-        confirmButton = {
-            com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = texts.confirm,
-    onClick = onConfirm,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-    enabled = texts.confirmEnabled,
-)
-        },
-        dismissButton = texts.dismiss?.let { label -> { com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = label,
-    onClick = onDismiss,
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-) } }
-    )
-}
-
 private fun loadingText(current: CoogleState): Int? = when {
     current.dialog != DialogKind.NONE -> null
     current.busy -> R.string.cg_loading_installing_companion
@@ -197,24 +141,5 @@ internal fun CouiCoogleLoadingDialog(
         backgroundModifier = Modifier.dialogBackdrop(backdrop),
         backgroundColor = if (backdrop == null) DialogDefaults.backgroundColor() else Color.Transparent,
         materialStroke = backdrop != null,
-    )
-}
-
-@Composable
-internal fun MaterialCoogleLoadingDialog(current: CoogleState) {
-    val activeTextRes = loadingText(current) ?: return
-    AlertDialog(
-        onDismissRequest = {},
-        shape = MaterialTheme.shapes.extraLarge,
-        text = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress()
-                Text(stringResource(activeTextRes))
-            }
-        },
-        confirmButton = {},
     )
 }

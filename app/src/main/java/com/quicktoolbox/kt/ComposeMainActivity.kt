@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,28 +14,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.Icon
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import io.github.suqi8.coui.kmp.basic.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -44,29 +34,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Download
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Language
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import com.quicktoolbox.kt.guard.ui.theme.OneplusGuardTheme
-import com.quicktoolbox.kt.guard.ui.theme.SharedCouiThemeBridge
-import com.quicktoolbox.kt.guard.ui.theme.couiThemeController
-import com.quicktoolbox.kt.guard.ui.theme.mainTabBarGlass
-import com.quicktoolbox.kt.guard.ui.theme.rememberMainTabBackdrop
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarScrim
 import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.effect.LocalMaterialBackdrop
@@ -83,7 +68,6 @@ import com.quicktoolbox.kt.guard.ui.components.CouiTabItem
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Download
 import io.github.suqi8.coui.kmp.icon.extended.Home
-import io.github.suqi8.coui.kmp.theme.COUITheme
 import com.quicktoolbox.kt.ui.BackupRestoreScreen
 import com.quicktoolbox.kt.ui.GlobalSearchSection
 import com.quicktoolbox.kt.ui.NativeActions
@@ -99,9 +83,9 @@ import com.quicktoolbox.kt.ui.rememberFavoritesRecentsState
 import com.quicktoolbox.kt.ui.rememberMaterialBackdropProvider
 import com.quicktoolbox.kt.ui.rememberPageBackdrop
 import com.quicktoolbox.kt.ui.rememberPopupMaterialBlur
-import com.quicktoolbox.kt.ui.swipeTabs
 import com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh
 import net.rainview.colortweaks.ui.screens.DownloadsScreen
+import kotlinx.coroutines.launch
 
 /**
  * App chính OnePlus Ace3V: Compose 100%, không WebView/Bridge/webroot.
@@ -221,18 +205,13 @@ class ComposeMainActivity : ComponentActivity() {
             OneplusGuardTheme(
                 darkTheme = dark,
                 amoledDark = ui["theme"] == "amoled",
-                uiStyle = ui["style"],
                 themeMode = ui["theme"],
                 darkStyleChoice = ui.darkStyle
             ) {
                 MainShell(
                     actions = actions,
                     navRequest = navRequest,
-                    navNonce = navNonce,
-                    themeMode = ui["theme"],
-                    darkTheme = dark,
-                    amoledDark = ui["theme"] == "amoled",
-                    darkStyleChoice = ui.darkStyle
+                    navNonce = navNonce
                 ) { uiTick++ }
             }
         }
@@ -273,10 +252,6 @@ private fun MainShell(
     actions: NativeActions,
     navRequest: MainNavRequest?,
     navNonce: Int,
-    themeMode: String?,
-    darkTheme: Boolean,
-    amoledDark: Boolean,
-    darkStyleChoice: String,
     onUiPrefsChanged: () -> Unit
 ) {
     // Điều hướng giữ qua process death (xoay máy đã có configChanges, nhưng
@@ -491,15 +466,38 @@ private fun MainShell(
         }
     }
 
-    // Backdrop ghi nội dung trang (Skill COUI 2.3.0, scaffold.md): nhánh
-    // COUI dùng ui/CouiBlur.kt (rememberPageBackdrop + provider cho popup/
-    // panel/material), nhánh M3 giữ backdrop TabBarGlass cho textureBlur.
-    // Không hỗ trợ runtime shader thì backdrop null và mọi bề mặt giữ
-    // fallback đục của thư viện, không crash.
-    val isCoui = AquamorphicTheme.colors.isCoui
-    val tabBackdrop = if (isCoui) rememberPageBackdrop() else rememberMainTabBackdrop()
-    val popupBlur = if (isCoui) rememberPopupMaterialBlur(tabBackdrop) else null
-    val materialBackdrop = if (isCoui) rememberMaterialBackdropProvider(tabBackdrop) else null
+    // Backdrop ghi nội dung trang (Skill COUI scaffold.md): shell chính
+    // ghi pager vào backdrop của mình, thanh tab nổi lấy kính qua
+    // LocalMaterialBackdrop. Không hỗ trợ runtime shader thì backdrop
+    // null và bề mặt giữ fallback đục của thư viện, không crash.
+    val tabBackdrop = rememberPageBackdrop()
+    val popupBlur = rememberPopupMaterialBlur(tabBackdrop)
+    val materialBackdrop = rememberMaterialBackdropProvider(tabBackdrop)
+    // Hiệu ứng chuyển tab chính theo Skill COUI: HorizontalPager gốc
+    // foundation như Coogle (ấn tab animateScrollToPage, vuốt theo ngón
+    // tay), không đổi pane tức thì/vuốt tự chế như trước v1.6.0.
+    val pagerState = rememberPagerState(
+        initialPage = TABS.indexOfFirst { it.key == tab }.coerceAtLeast(0),
+        pageCount = { TABS.size }
+    )
+    val pagerScope = rememberCoroutineScope()
+    LaunchedEffect(tab) {
+        val target = TABS.indexOfFirst { it.key == tab }
+        if (target >= 0 && pagerState.settledPage != target &&
+            !pagerState.isScrollInProgress
+        ) {
+            pagerState.animateScrollToPage(target)
+        }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            val key = TABS[page].key
+            visit(key)
+            if (!settingsOpen && !backupOpen && !searchOpen && tab != key) {
+                tab = key
+            }
+        }
+    }
 
     // Kính mờ đầu trang (v1.4.0, như Coogle): header phủ trên nội dung,
     // nội dung cuộn qua dưới header và bị mờ kính qua backdrop trang;
@@ -507,28 +505,26 @@ private fun MainShell(
     val headerScrollBehavior = COUIScrollBehavior()
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(96.dp) }
-    // Root Scaffold COUI (popup host Overlay*) phải NGOÀI Scaffold M3
-    // chứa thanh tab: để trong content thì sheet/dialog render dưới
-    // slot bottomBar, thanh tab + nút tìm kiếm đè đáy sheet (v1.5.1).
+    // Root Scaffold COUI (popup host Overlay*) phải NGOÀI Scaffold chứa
+    // thanh tab: để trong content thì sheet/dialog render dưới slot
+    // bottomBar, thanh tab + nút tìm kiếm đè đáy sheet (v1.5.1).
     CouiOverlayHost(backdrop = tabBackdrop) {
     Scaffold(
+        containerColor = AquamorphicTheme.colors.background,
         bottomBar = {
-            // Thanh tab dưới: Tổng quan/Mạng/Tải xuống + nút tìm kiếm bên
-            // cạnh. COUI dùng FloatingAccessoryNavigationBar gốc; M3 giữ
-            // NavigationBar + nút tròn tìm kiếm tương đương. Premium ở
-            // nút ngôi sao trên thẻ tên app, không còn ở thanh tab.
-            val idx = TABS.indexOfFirst { it.key == tab }.coerceAtLeast(0)
-            if (isCoui) {
-                // Slot bottomBar nằm ngoài bản ghi trang nên được cấp
-                // LocalMaterialBackdrop đúng scaffold Skill; thanh
-                // accessory lấy kính qua provider này cho cả viên tab lẫn
-                // nút tìm kiếm. Không cộng navigationBarsPadding ở đây:
-                // thanh nổi tự cách thanh điều hướng hệ thống 8dp
-                // (bottomInsets 2.3), cộng thêm sẽ đội khoảng đáy hai lần.
-                CompositionLocalProvider(
-                    LocalPageBackdrop provides tabBackdrop,
-                    LocalMaterialBackdrop provides materialBackdrop
-                ) {
+            // Thanh tab dưới: Tổng quan/Mạng/Tải xuống + nút tìm kiếm,
+            // FloatingAccessoryNavigationBar gốc COUI. Premium ở nút
+            // ngôi sao trên thẻ tên app, không còn ở thanh tab.
+            val idx = pagerState.currentPage
+            // Slot bottomBar nằm ngoài bản ghi trang nên cấp
+            // LocalMaterialBackdrop đúng scaffold Skill; thanh accessory
+            // lấy kính qua provider này cho viên tab lẫn nút tìm kiếm.
+            // Không cộng navigationBarsPadding: thanh nổi tự cách thanh
+            // điều hướng hệ thống 8dp (bottomInsets 2.3).
+            CompositionLocalProvider(
+                LocalPageBackdrop provides tabBackdrop,
+                LocalMaterialBackdrop provides materialBackdrop
+            ) {
                 CouiFloatingTabBar(
                     items = listOf(
                         CouiTabItem("Tổng quan", COUIIcons.Home),
@@ -536,74 +532,13 @@ private fun MainShell(
                         CouiTabItem("Tải xuống", COUIIcons.Download)
                     ),
                     selectedIndex = if (settingsOpen || backupOpen || searchOpen) -1 else idx,
-                    onSelect = { i -> openTab(TABS[i].key) },
+                    onSelect = { i ->
+                        openTab(TABS[i].key)
+                        pagerScope.launch { pagerState.animateScrollToPage(i) }
+                    },
                     backdrop = tabBackdrop,
                     onSearchClick = { openSearch() }
                 )
-                }
-            } else {
-                Row(
-                    Modifier.fillMaxWidth().navigationBarsPadding()
-                        .padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Nhánh M3: NavigationBar không đọc LocalMaterialBackdrop
-                    // nên blur bằng textureBlur như IosGlass.kt v1.1.6 (đã
-                    // pass build #33), containerColor trong suốt.
-                    NavigationBar(
-                        modifier = Modifier.weight(1f).height(64.dp)
-                            .mainTabBarGlass(tabBackdrop, RoundedCornerShape(28.dp)),
-                        containerColor = Color.Transparent,
-                        tonalElevation = 0.dp
-                    ) {
-                        val aqua = AquamorphicTheme.colors
-                        TABS.forEach { t ->
-                            val selected = !settingsOpen && !backupOpen &&
-                                !searchOpen && tab == t.key
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { openTab(t.key) },
-                                // Phục hồi thanh tab như trước v1.0.9, chỉ tab
-                                // đang mở sáng màu accent hơn.
-                                icon = {
-                                    Icon(
-                                        t.icon, null,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        t.label, fontSize = 11.sp, maxLines = 1,
-                                        fontWeight = FontWeight.Normal
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = aqua.primary,
-                                    selectedTextColor = aqua.primary,
-                                    indicatorColor = aqua.primary.copy(alpha = 0.16f),
-                                    unselectedIconColor = aqua.textSecondary,
-                                    unselectedTextColor = aqua.textSecondary
-                                )
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    // Nút tìm kiếm tròn cạnh thanh tab, tương đương
-                    // accessory COUI ở nhánh Material 3.
-                    Box(
-                        Modifier.size(56.dp)
-                            .mainTabBarGlass(tabBackdrop, CircleShape)
-                            .clip(CircleShape)
-                            .clickable { openSearch() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Filled.Search, "Tìm kiếm tính năng",
-                            tint = AquamorphicTheme.colors.textPrimary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
             }
         }
     ) { pad ->
@@ -613,24 +548,12 @@ private fun MainShell(
         // blur lấy mẫu. Khoảng chừa đầu/cuối nằm BÊN TRONG nội dung cuộn
         // của từng tab (topPadding/bottomPadding), item không bị che.
         val bottomInset = pad.calculateBottomPadding()
-        // Root Scaffold COUI cho OverlayDialog của shell chính (Skill
-        // COUI: Overlay* không có Scaffold thì không hiện). Nhánh M3
-        // CouiOverlayHost không bọc gì thêm. Backdrop ghi nội dung vẫn
-        // ở Box trong, header/sheet ngoài vùng ghi.
+        // Backdrop ghi nội dung ở Box trong, header/sheet ngoài vùng ghi.
         Box(Modifier.fillMaxSize()) {
         Box(
             Modifier.fillMaxSize()
                 .nestedScroll(headerScrollBehavior.nestedScrollConnection)
                 .then(if (tabBackdrop != null) Modifier.layerBackdrop(tabBackdrop) else Modifier)
-                // Vuốt ngang chuyển tab chính ở mọi tab, gồm Tải
-                // xuống (Nguyễn chốt 28/12/2026: tab phụ Tải xuống
-                // chỉ ấn segmented để chuyển, không vuốt).
-                .swipeTabs(canSwipe = { dir ->
-                    !settingsOpen && !backupOpen && !searchOpen &&
-                        idx + dir in TABS.indices
-                }) { dir ->
-                    openTab(TABS[idx + dir].key)
-                }
         ) {
             val activeKey = when {
                 settingsOpen -> "settings"
@@ -679,7 +602,24 @@ private fun MainShell(
                     }
                 }
             }
-            Pane("home") {
+            // Tab chính trong HorizontalPager (Skill COUI scaffold.md:
+            // shell chính ghi pager vào backdrop). beyondViewport=2 giữ
+            // trạng thái/cuộn cả 3 tab sau khi đã mở; tab chưa mở chỉ là
+            // nền trống nên không chạy lệnh root/VideoEngine lúc mở app.
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 2,
+                userScrollEnabled = !settingsOpen && !backupOpen && !searchOpen,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                val key = TABS[page].key
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(AquamorphicTheme.colors.background)
+                ) {
+                    if (key in visited || key == tab) {
+                        when (page) {
+                            0 -> {
                 // Kéo xuống làm mới theo Skill COUI, gọi đúng đường
                 // refreshKey của nút Làm mới ở header; header kính mờ
                 // vẫn ngoài vùng ghi, vòng chỉ báo dưới header.
@@ -712,56 +652,32 @@ private fun MainShell(
                     Spacer(Modifier.height(bottomInset + 16.dp))
                 }
                 }
-            }
-            Pane("net") {
+                            }
+                            1 -> {
                 NetworkTabScreen(
                     Modifier.fillMaxSize(), refreshKeyFor("net"),
                     onShowLog = { showLog(it) }, bottomPadding = bottomInset + 16.dp,
                     topPadding = headerHeight,
                     active = activeKey == "net", firewallNonce = firewallNonce
                 )
-            }
-            Pane("dl") {
+                            }
+                            else -> {
                 // Tải xuống & Cập nhật là tab chính, dùng lại nguyên
                 // DownloadsScreen của ColorTweaks (không viết lại lõi).
-                // Màn này dựng theo COUI: nhánh COUI đã có COUITheme của
-                // app chính; nhánh M3 bọc COUITheme đúng sáng/tối/AMOLED
-                // + cầu theme như khi còn ở ColorTweaks, để không lệch
-                // theme và hoạt động tương đương.
-                val downloadsContent: @Composable () -> Unit = {
-                    DownloadsScreen(
-                        onBack = null,
-                        modifier = Modifier.fillMaxSize(),
-                        sharedText = downloadsSharedText,
-                        sharedNonce = downloadsNonce,
-                        initialTab = downloadsTabRequest,
-                        initialSettings = downloadsSettingsRequest,
-                        initialNonce = downloadsNonce,
-                        embedded = true,
-                        topPadding = headerHeight,
-                        bottomPadding = bottomInset + 16.dp,
-                        active = activeKey == "dl",
-                        refreshKey = refreshKeyFor("dl")
-                    )
-                }
-                if (isCoui) {
-                    downloadsContent()
-                } else {
-                    val controller = remember(
-                        themeMode, darkTheme, amoledDark, darkStyleChoice
-                    ) {
-                        couiThemeController(
-                            themeMode, darkTheme, amoledDark, darkStyleChoice
-                        )
-                    }
-                    COUITheme(controller = controller) {
-                        SharedCouiThemeBridge(amoledDark = amoledDark) {
-                            // Đảo COUI trong shell M3 cần root Scaffold
-                            // riêng cho OverlayDialog
-                            // (host của shell chỉ bật ở nhánh COUI);
-                            // blur lấy từ backdrop của CouiPage bên trong.
-                            CouiOverlayHost(backdrop = null) {
-                                downloadsContent()
+                DownloadsScreen(
+                    onBack = null,
+                    modifier = Modifier.fillMaxSize(),
+                    sharedText = downloadsSharedText,
+                    sharedNonce = downloadsNonce,
+                    initialTab = downloadsTabRequest,
+                    initialSettings = downloadsSettingsRequest,
+                    initialNonce = downloadsNonce,
+                    embedded = true,
+                    topPadding = headerHeight,
+                    bottomPadding = bottomInset + 16.dp,
+                    active = activeKey == "dl",
+                    refreshKey = refreshKeyFor("dl")
+                )
                             }
                         }
                     }
@@ -805,21 +721,13 @@ private fun MainShell(
                                 modifier = Modifier.size(24.dp)
                             )
                         }
-                        if (isCoui) {
-                            io.github.suqi8.coui.kmp.basic.Text(
-                                text = "Tìm kiếm tính năng",
-                                style = io.github.suqi8.coui.kmp.theme.COUITheme
-                                    .textStyles.headlineXS,
-                                color = io.github.suqi8.coui.kmp.theme.COUITheme
-                                    .colorScheme.labelPrimary
-                            )
-                        } else {
-                            Text(
-                                "Tìm kiếm tính năng", fontSize = 20.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = AquamorphicTheme.colors.textPrimary
-                            )
-                        }
+                        io.github.suqi8.coui.kmp.basic.Text(
+                            text = "Tìm kiếm tính năng",
+                            style = io.github.suqi8.coui.kmp.theme.COUITheme
+                                .textStyles.headlineXS,
+                            color = io.github.suqi8.coui.kmp.theme.COUITheme
+                                .colorScheme.labelPrimary
+                        )
                     }
                     GlobalSearchSection(
                         nav, favState,
@@ -846,33 +754,19 @@ private fun MainShell(
                 )
             }
             }
-            // Fade màu trang dưới thanh tab nổi COUI 17 (core rule 9 của
-            // Skill): nằm trong box backdrop ghi, trên nội dung, dưới thanh
-            // tab. Nhánh M3 không có thanh nổi COUI nên không vẽ.
-            if (isCoui) {
-                FloatingNavigationBarScrim(Modifier.align(Alignment.BottomCenter))
-            }
+            // Fade màu trang dưới thanh tab nổi COUI 17 (core rule 9):
+            // trong box backdrop ghi, trên nội dung, dưới thanh tab.
+            FloatingNavigationBarScrim(Modifier.align(Alignment.BottomCenter))
         }
         // Thẻ tên app phủ trên nội dung, NGOÀI vùng ghi backdrop:
-        // nhánh COUI kính mờ qua TopAppBarGlow trong CouiGlowHeader
-        // (sàn glow 30dp, heightOffsetLimit ghim 0), nhánh M3 kính mờ
-        // tương đương bằng textureBlur trên cùng backdrop trang như
-        // thanh tab M3, không còn nền đặc che nội dung cuộn qua.
+        // kính mờ qua TopAppBarGlow trong CouiGlowHeader (sàn glow
+        // 30dp, heightOffsetLimit ghim 0).
         CouiGlowHeader(
-            backdrop = if (isCoui) tabBackdrop else null,
+            backdrop = tabBackdrop,
             scrollBehavior = headerScrollBehavior,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .then(
-                    if (isCoui) Modifier
-                    else Modifier.mainTabBarGlass(
-                        tabBackdrop,
-                        androidx.compose.ui.graphics.RectangleShape,
-                        borderWidth = 0.dp,
-                        fallbackColor = AquamorphicTheme.colors.background
-                    )
-                )
                 .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
         ) {
             OverviewHeader(
@@ -906,8 +800,8 @@ private fun MainShell(
             // lại phần Sao lưu/Khôi phục đang mở (refreshKey ab/mr).
         }
         }
-        // Panel Nguồn/Premium nằm trong CouiOverlayHost để nhánh COUI
-        // dùng OverlayDialog + blur vật liệu, ngoài vùng ghi backdrop
+        // Panel Nguồn/Premium nằm trong CouiOverlayHost dùng
+        // OverlayDialog + blur vật liệu, ngoài vùng ghi backdrop
         // trang. Luôn composed + cờ show (Skill COUI mục Dialogs and
         // sheets): `if (show)` compose mới mỗi lần mở làm panel giật.
         PowerSheet(actions, show = powerOpen) { powerOpen = false }
@@ -919,4 +813,3 @@ private fun MainShell(
         }
     }
 }
-

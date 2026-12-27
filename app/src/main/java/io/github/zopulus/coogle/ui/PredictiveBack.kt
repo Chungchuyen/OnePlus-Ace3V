@@ -2,7 +2,6 @@ package io.github.zopulus.coogle.ui
 
 import android.content.Context
 import android.view.RoundedCorner
-import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -12,15 +11,12 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,7 +59,7 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-// NeriPlayer 1:1 ColorOS 17 & Material 3 Predictive Back Physics & Geometry
+// NeriPlayer 1:1 ColorOS 17 Predictive Back Physics & Geometry
 private const val COLOROS_BACK_UNDERLAY_PARALLAX_FRACTION = 0.25f
 private const val COLOROS_UNDERLAY_DIM_MAX_ALPHA = 0.5f
 private const val COLOROS_BACK_MAX_DRAG_PROGRESS = 0.999f
@@ -79,15 +75,6 @@ private const val VELOCITY_STALE_TIMEOUT_MS = 80L
 private const val CONTINUOUS_CORNER_EXTENSION = 1.1f
 private const val CONTINUOUS_CORNER_CONTROL = 0.643f
 private const val MAX_GENERIC_CLIP_AXIS_PX = 8192f
-
-// NeriPlayer Material full-screen PredictiveBackDismiss constants
-private const val MATERIAL_PREDICTIVE_MIN_SCALE = 0.9f
-private const val MATERIAL_PREDICTIVE_SHIFT_FRACTION = 1f / 20f
-private const val MATERIAL_OPEN_DURATION_MS = 300
-private const val MATERIAL_CANCEL_DURATION_MS = 200
-private val MaterialPredictiveMaxCorner = 28.dp
-private val MaterialPredictiveEdgeMargin = 8.dp
-private val MaterialEnterEasing = CubicBezierEasing(0f, 0f, 0f, 1f)
 
 private class ColorOSSettleEasing(
     response: Float = 0.8f,
@@ -302,7 +289,6 @@ private fun Modifier.blockInactiveLayer(blocked: Boolean): Modifier = if (blocke
 @Composable
 internal fun CooglePredictiveBackStack(
     currentPage: SubPage,
-    style: UiStyle,
     backEnabled: Boolean,
     onPop: () -> Unit,
     modifier: Modifier = Modifier,
@@ -310,16 +296,12 @@ internal fun CooglePredictiveBackStack(
 ) {
     val scope = rememberCoroutineScope()
     val stateHolder = rememberSaveableStateHolder()
-    val leadingCornerShape = if (style.isCouiLike) rememberColorOSLeadingCornerShape() else null
+    val leadingCornerShape = rememberColorOSLeadingCornerShape()
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val currentOnPop by rememberUpdatedState(onPop)
-    val currentStyle by rememberUpdatedState(style)
 
     val depthAnim = remember { Animatable(currentPage.ordinal.toFloat()) }
     var gestureActive by remember { mutableStateOf(false) }
-    var gestureVisualActive by remember { mutableStateOf(false) }
-    var commitReleaseProgress by remember { mutableFloatStateOf(-1f) }
-    var swipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
     var settleTargetPage by remember { mutableStateOf<SubPage?>(null) }
     val velocityTracker = remember { ColorOSGestureVelocityTracker() }
@@ -330,15 +312,9 @@ internal fun CooglePredictiveBackStack(
         settleJob?.cancel()
         settleJob = null
         settleTargetPage = null
-        commitReleaseProgress = -1f
         val target = currentPage.ordinal.toFloat()
         if (abs(depthAnim.value - target) > 0.0005f) {
-            gestureVisualActive = false
-            val spec = if (currentStyle.isCouiLike) {
-                tween<Float>(durationMillis = COLOROS_BACK_OPEN_DURATION_MS, easing = ColorOSBackEnterEasing)
-            } else {
-                tween<Float>(durationMillis = MATERIAL_OPEN_DURATION_MS, easing = MaterialEnterEasing)
-            }
+            val spec = tween<Float>(durationMillis = COLOROS_BACK_OPEN_DURATION_MS, easing = ColorOSBackEnterEasing)
             depthAnim.animateTo(target, spec)
         }
     }
@@ -356,58 +332,38 @@ internal fun CooglePredictiveBackStack(
         settleJob?.cancel()
         settleJob = null
         settleTargetPage = null
-        commitReleaseProgress = -1f
 
         gestureActive = true
-        gestureVisualActive = false
         var progressed = false
         velocityTracker.reset()
         try {
             events.collect { event ->
                 progressed = true
-                gestureVisualActive = true
-                swipeEdge = event.swipeEdge
                 val raw = event.progress.coerceIn(0f, COLOROS_BACK_MAX_DRAG_PROGRESS)
                 velocityTracker.record(raw)
-                val eased = if (currentStyle.isCouiLike) {
-                    ColorOSBackGestureEasing.transform(raw)
-                } else {
-                    raw
-                }
+                val eased = ColorOSBackGestureEasing.transform(raw)
                 val combined = (resumeAnchor + eased).coerceIn(0f, COLOROS_BACK_MAX_DRAG_PROGRESS)
                 depthAnim.snapTo(originDepth - combined)
             }
-            val releaseProgress = (originDepth - depthAnim.value).coerceIn(0f, COLOROS_BACK_MAX_DRAG_PROGRESS)
             val releaseVel = velocityTracker.consumeReleaseVelocity().coerceAtLeast(0f)
-            commitReleaseProgress = if (progressed) releaseProgress else -1f
             settleTargetPage = backTarget
             lateinit var launched: Job
             launched = scope.launch {
                 try {
-                    if (currentStyle.isCouiLike) {
-                        if (progressed) {
-                            depthAnim.animateTo(
-                                targetValue = targetDepth,
-                                animationSpec = ColorOSBackSettleSpring,
-                                initialVelocity = -releaseVel,
-                            )
-                        } else {
-                            depthAnim.animateTo(
-                                targetValue = targetDepth,
-                                animationSpec = tween(durationMillis = COLOROS_BACK_OPEN_DURATION_MS, easing = ColorOSBackEnterEasing),
-                            )
-                        }
-                    } else {
-                        val duration = if (progressed) MATERIAL_CANCEL_DURATION_MS else MATERIAL_OPEN_DURATION_MS
+                    if (progressed) {
                         depthAnim.animateTo(
                             targetValue = targetDepth,
-                            animationSpec = tween(durationMillis = duration, easing = MaterialEnterEasing),
+                            animationSpec = ColorOSBackSettleSpring,
+                            initialVelocity = -releaseVel,
+                        )
+                    } else {
+                        depthAnim.animateTo(
+                            targetValue = targetDepth,
+                            animationSpec = tween(durationMillis = COLOROS_BACK_OPEN_DURATION_MS, easing = ColorOSBackEnterEasing),
                         )
                     }
                 } finally {
                     if (settleJob === launched) {
-                        gestureVisualActive = false
-                        commitReleaseProgress = -1f
                         settleTargetPage = null
                     }
                 }
@@ -418,30 +374,21 @@ internal fun CooglePredictiveBackStack(
         } catch (cancelled: CancellationException) {
             val currentProgress = (originDepth - depthAnim.value).coerceIn(0f, COLOROS_BACK_MAX_DRAG_PROGRESS)
             val cancelVel = clampColorOSCancelVelocity(velocityTracker.consumeReleaseVelocity(), currentProgress)
-            commitReleaseProgress = -1f
             settleTargetPage = originPage
             lateinit var launched: Job
             launched = scope.launch {
                 try {
                     if (currentProgress > COLOROS_SPRING_VISIBILITY_THRESHOLD) {
-                        if (currentStyle.isCouiLike) {
-                            depthAnim.animateTo(
-                                targetValue = originDepth,
-                                animationSpec = ColorOSBackSettleSpring,
-                                initialVelocity = -cancelVel,
-                            )
-                        } else {
-                            depthAnim.animateTo(
-                                targetValue = originDepth,
-                                animationSpec = tween(durationMillis = MATERIAL_CANCEL_DURATION_MS),
-                            )
-                        }
+                        depthAnim.animateTo(
+                            targetValue = originDepth,
+                            animationSpec = ColorOSBackSettleSpring,
+                            initialVelocity = -cancelVel,
+                        )
                     } else {
                         depthAnim.snapTo(originDepth)
                     }
                 } finally {
                     if (settleJob === launched) {
-                        gestureVisualActive = false
                         settleTargetPage = null
                     }
                 }
@@ -487,78 +434,31 @@ internal fun CooglePredictiveBackStack(
                             val dir = if (isRtl) -1f else 1f
                             transformOrigin = TransformOrigin.Center
 
-                            if (style.isCouiLike) {
-                                scaleX = 1f
-                                scaleY = 1f
-                                translationY = 0f
-                                alpha = 1f
-                                shadowElevation = 0f
-                                if (rel < 0f) {
-                                    // Foreground incoming/popping page: slides 0%..+100% with physical bezel leading clip
-                                    val slide = (-rel).coerceIn(0f, 1f)
-                                    val tx = dir * widthPx * slide
-                                    translationX = tx
-                                    val forwardShift = if (isRtl) -tx else tx
-                                    if (leadingCornerShape != null && forwardShift >= 0.5f && forwardShift < widthPx - 0.5f) {
-                                        shape = leadingCornerShape
-                                        clip = true
-                                    } else {
-                                        clip = false
-                                    }
-                                } else if (rel > 0f) {
-                                    // Underlay page: -25% ColorOS parallax
-                                    val cover = rel.coerceIn(0f, 1f)
-                                    translationX = -dir * widthPx * COLOROS_BACK_UNDERLAY_PARALLAX_FRACTION * cover
-                                    clip = false
+                            scaleX = 1f
+                            scaleY = 1f
+                            translationY = 0f
+                            alpha = 1f
+                            shadowElevation = 0f
+                            if (rel < 0f) {
+                                // Foreground incoming/popping page: slides 0%..+100% with physical bezel leading clip
+                                val slide = (-rel).coerceIn(0f, 1f)
+                                val tx = dir * widthPx * slide
+                                translationX = tx
+                                val forwardShift = if (isRtl) -tx else tx
+                                if (forwardShift >= 0.5f && forwardShift < widthPx - 0.5f) {
+                                    shape = leadingCornerShape
+                                    clip = true
                                 } else {
-                                    translationX = 0f
                                     clip = false
                                 }
+                            } else if (rel > 0f) {
+                                // Underlay page: -25% ColorOS parallax
+                                val cover = rel.coerceIn(0f, 1f)
+                                translationX = -dir * widthPx * COLOROS_BACK_UNDERLAY_PARALLAX_FRACTION * cover
+                                clip = false
                             } else {
-                                // Material 3 Expressive: NeriPlayer PredictiveBackDismiss during gesture, scale+fade programmatic
-                                if (rel < 0f) {
-                                    val backFraction = (-rel).coerceIn(0f, 1f)
-                                    if (gestureVisualActive) {
-                                        val edgeDir = if (swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
-                                        val maxShift = (widthPx * MATERIAL_PREDICTIVE_SHIFT_FRACTION -
-                                            MaterialPredictiveEdgeMargin.toPx()).coerceAtLeast(0f)
-                                        val sc = 1f - (1f - MATERIAL_PREDICTIVE_MIN_SCALE) * backFraction
-                                        val cornerPx = MaterialPredictiveMaxCorner.toPx() * backFraction
-                                        scaleX = sc
-                                        scaleY = sc
-                                        translationX = edgeDir * maxShift * backFraction
-                                        val releaseStart = commitReleaseProgress
-                                        alpha = if (!gestureActive && releaseStart >= 0f) {
-                                            ((1f - backFraction) / (1f - releaseStart).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
-                                        } else {
-                                            1f
-                                        }
-                                        shape = RoundedCornerShape(cornerPx)
-                                        clip = cornerPx > 0.5f
-                                    } else {
-                                        val vis = 1f - backFraction
-                                        val sc = 0.98f + 0.02f * vis
-                                        scaleX = sc
-                                        scaleY = sc
-                                        translationX = 0f
-                                        alpha = vis
-                                        clip = false
-                                    }
-                                } else if (rel > 0f) {
-                                    val cover = rel.coerceIn(0f, 1f)
-                                    val sc = if (gestureVisualActive) 1f else 1f - 0.01f * cover
-                                    scaleX = sc
-                                    scaleY = sc
-                                    translationX = 0f
-                                    alpha = 1f
-                                    clip = false
-                                } else {
-                                    scaleX = 1f
-                                    scaleY = 1f
-                                    translationX = 0f
-                                    alpha = 1f
-                                    clip = false
-                                }
+                                translationX = 0f
+                                clip = false
                             }
                         }
                         .drawWithContent {
@@ -566,7 +466,7 @@ internal fun CooglePredictiveBackStack(
                             val rel = depthAnim.value - pageDepth
                             if (rel > 0f) {
                                 val cover = rel.coerceIn(0f, 1f)
-                                val maxDim = if (style.isCouiLike) COLOROS_UNDERLAY_DIM_MAX_ALPHA else 0.28f
+                                val maxDim = COLOROS_UNDERLAY_DIM_MAX_ALPHA
                                 val dimAlpha = maxDim * cover
                                 if (dimAlpha > 0.002f) {
                                     drawRect(Color.Black.copy(alpha = dimAlpha))

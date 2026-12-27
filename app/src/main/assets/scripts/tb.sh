@@ -1097,7 +1097,7 @@ ui_file() { case "$1" in theme) echo ui_theme;; style) echo ui_style;; accent) e
 ui_valid() { # ui_valid <khoá> <giá trị>
   case "$1:$2" in
     theme:auto|theme:light|theme:dark|theme:amoled) return 0 ;;
-    style:m3|style:coui) return 0 ;;
+    style:coui) return 0 ;;
     lang:vi|lang:en) return 0 ;;
     accent:none) return 0 ;;
     *) return 1 ;;
@@ -1108,14 +1108,14 @@ ui_get() { # in giá trị đã kiểm tra (rỗng nếu chưa có/không hợp 
   if [ "$1" = accent ]; then
     # v1.4.0 bỏ chọn màu nổi bật: khoá cũ luôn rỗng, file cũ bị bỏ qua.
     echo ""
-  elif [ "$1" = style ] && [ "$_v" = apple ]; then
-    # Kiểu giao diện thứ ba của bản cũ đã gỡ: coi như coui, ghi lại file (giữ nguyên
-    # ui_rev_style để không thắng lựa chọn mới hơn ở SharedPreferences)
-    printf 'coui\n' > "$CONF/ui_style" 2>/dev/null; echo coui
+  elif [ "$1" = style ]; then
+    # v1.6.0 bỏ Material 3: giá trị cũ m3/apple coi như coui, ghi lại file
+    # (giữ ui_rev_style để không thắng lựa chọn mới hơn ở SharedPreferences)
+    [ "$_v" = coui ] || printf 'coui\n' > "$CONF/ui_style" 2>/dev/null; echo coui
   elif ui_valid "$1" "$_v"; then echo "$_v"; else echo ""; fi
 }
 ui_set() { # ui_set <khoá> <giá trị>
-  [ "$1" = style ] && [ "$2" = apple ] && set -- style coui # giá trị kiểu cũ đã gỡ
+  [ "$1" = style ] && set -- style coui # v1.6.0 bỏ Material 3, luôn COUI
   [ "$1" = accent ] && set -- accent none # v1.4.0 bỏ chọn màu nổi bật
   ui_valid "$1" "$2" || { echo "ERR: giá trị không hợp lệ"; return 1; }
   mkdir -p "$CONF" || return 1
@@ -1144,7 +1144,7 @@ do_ui() {
         set) ui_set "$1" "$3" ;;
         *) echo "Dùng: ui $1 {get|set <giá trị>}"; return 1 ;;
       esac ;;
-    *) echo "Dùng: ui {all|get|set m3|coui|theme|style|accent|lang}"; return 1 ;;
+    *) echo "Dùng: ui {all|get|set coui|theme|style|accent|lang}"; return 1 ;;
   esac
 }
 
@@ -1195,6 +1195,6 @@ case "$1" in
   logs)   do_logs "$2" "$3" ;;
   ver)    sed -n 's/^version=//p' "$MODDIR/module.prop" | head -n1 ;;
   fw)     shift; sh "$MODDIR/fw.sh" "$@" ;;
-  *) echo "Dùng: tb.sh {info|report|unplug|state|set KEY VAL|act NAME|dns ...|net signal|ping|down|up|bk ...|ab ...|cache size|clean|ui get|ui set m3/coui|logs [clear [fw|bk|ab]]|fw ...}"; exit 1 ;;
+  *) echo "Dùng: tb.sh {info|report|unplug|state|set KEY VAL|act NAME|dns ...|net signal|ping|down|up|bk ...|ab ...|cache size|clean|ui get|ui set coui|logs [clear [fw|bk|ab]]|fw ...}"; exit 1 ;;
 esac
 exit $?

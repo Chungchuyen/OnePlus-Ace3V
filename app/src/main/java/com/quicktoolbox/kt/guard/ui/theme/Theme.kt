@@ -21,21 +21,19 @@ import io.github.suqi8.coui.kmp.theme.darkColorScheme as couiDarkColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
  * Bảng màu + hình dạng dùng chung app chính/Guard/Fluid/FCMfix.
  *
- * Kiểu COUI (v1.3.9, COUI 2.3.0): màu/chữ lấy từ token thư viện
- * (COUITheme.colorScheme/textStyles + COUITheme.fontFamily) qua
- * [couiThemeController] + [aquaFromCoui], không còn bảng hex tự chế ở tầng
- * theme này. Kiểu M3 giữ nguyên bảng màu cũ ([buildColors]) và AMOLED M3
- * giữ đen tuyền như cũ. [buildColors] nhánh COUI chỉ còn là đường dự phòng
- * cho nơi chưa chuyển sang controller dùng chung (ColorTweaks map màu).
+ * Chỉ còn COUI (Nguyễn chốt bỏ Material 3, không tùy chọn kiểu): màu/chữ
+ * lấy từ token thư viện (COUITheme.colorScheme/textStyles +
+ * COUITheme.fontFamily) qua [couiThemeController] + [aquaFromCoui].
+ * [couiFallbackColors] chỉ là bảng COUI dự phòng cho nơi chưa nằm dưới
+ * COUITheme (cầu ProvideAquamorphicM3 của Coogle, mặc định CompositionLocal).
+ * MaterialTheme trong GuardMaterialTheme là cầu token cho ruột tự chế còn
+ * dùng component material3, màu/chữ đều suy từ token COUI.
  */
 @Immutable
 data class AquamorphicColors(
@@ -55,8 +53,6 @@ data class AquamorphicColors(
     val textPrimary: Color,
     val textSecondary: Color,
     val terminalBg: Color,
-    /** true = họ kính nổi COUI, false = Material 3 — như data-ui của app chính. */
-    val isCoui: Boolean,
     /** Độ bo góc thẻ / ô trong / bottom sheet + khoảng cách thẻ, theo --r của app chính. */
     val cardRadius: Dp,
     val innerRadius: Dp,
@@ -66,11 +62,15 @@ data class AquamorphicColors(
 
 private fun hex(v: Long) = Color(v)
 
-internal fun buildColors(darkTheme: Boolean, amoledDark: Boolean, style: String): AquamorphicColors {
-    val coui = style == "coui" || style == "apple" // kiểu cũ đã gỡ: apple -> coui
+/**
+ * Bảng COUI dự phòng (hex chép biến --bg/--card/... của style.css cũ),
+ * chỉ dùng khi chưa có COUITheme để suy token: mặc định
+ * [LocalAquamorphicColors] và cầu [ProvideAquamorphicM3]. Đường chính
+ * luôn là [aquaFromCoui] từ token thư viện.
+ */
+internal fun couiFallbackColors(darkTheme: Boolean, amoledDark: Boolean): AquamorphicColors {
     val amoled = darkTheme && amoledDark
 
-    // Nền/thẻ/chữ: chép nguyên biến --bg/--card/--sec/--fg/--mut/--line/--navbg của style.css.
     val background: Color
     val cardSurface: Color
     val secondarySurface: Color
@@ -87,7 +87,7 @@ internal fun buildColors(darkTheme: Boolean, amoledDark: Boolean, style: String)
     var onPrimaryContainer: Color
 
     when {
-        coui && amoled -> {
+        amoled -> {
             background = hex(0xFF000000); cardSurface = hex(0xFF0D0D0F); secondarySurface = hex(0xFF1B1C20)
             cardBorder = Color.White.copy(alpha = 0.09f); navSurface = hex(0xFF060607)
             textPrimary = hex(0xFFECECF0); textSecondary = hex(0xFF8F949D)
@@ -95,7 +95,7 @@ internal fun buildColors(darkTheme: Boolean, amoledDark: Boolean, style: String)
             primary = hex(0xFF4D94FF); onPrimary = Color.White
             primaryContainer = hex(0xFF14294A); onPrimaryContainer = hex(0xFFA8C8FF)
         }
-        coui && darkTheme -> {
+        darkTheme -> {
             background = hex(0xFF0F1012)
             // COUI "liquid glass": thẻ/thanh nav bán trong suốt. Compose không làm mờ nền
             // như backdrop-filter của WebView nên chỉ hạ alpha nhẹ để gần cảm giác kính;
@@ -107,7 +107,7 @@ internal fun buildColors(darkTheme: Boolean, amoledDark: Boolean, style: String)
             primary = hex(0xFF4D94FF); onPrimary = Color.White
             primaryContainer = hex(0xFF1D3558); onPrimaryContainer = hex(0xFFA8C8FF)
         }
-        coui -> {
+        else -> {
             background = hex(0xFFF4F5F7)
             cardSurface = Color.White.copy(alpha = 0.92f); secondarySurface = hex(0xFFEEF0F3)
             cardBorder = Color.Black.copy(alpha = 0.08f); navSurface = Color.White.copy(alpha = 0.88f)
@@ -116,32 +116,7 @@ internal fun buildColors(darkTheme: Boolean, amoledDark: Boolean, style: String)
             primary = hex(0xFF3482FF); onPrimary = Color.White
             primaryContainer = hex(0xFFE3EDFF); onPrimaryContainer = hex(0xFF1B63E0)
         }
-        amoled -> {
-            background = hex(0xFF000000); cardSurface = hex(0xFF0D0D0F); secondarySurface = hex(0xFF1B1C20)
-            cardBorder = Color.White.copy(alpha = 0.10f); navSurface = hex(0xFF060607)
-            textPrimary = hex(0xFFE2E2E9); textSecondary = hex(0xFFC4C6D0)
-            success = hex(0xFF7BD89A); warning = hex(0xFFFFB868); danger = hex(0xFFFFB4AB)
-            primary = hex(0xFFAEC6FF); onPrimary = hex(0xFF002D6D)
-            primaryContainer = hex(0xFF284777); onPrimaryContainer = hex(0xFFD9E2FF)
-        }
-        darkTheme -> {
-            background = hex(0xFF111318); cardSurface = hex(0xFF1D2024); secondarySurface = hex(0xFF33353A)
-            cardBorder = Color.White.copy(alpha = 0.10f); navSurface = hex(0xFF1D2024)
-            textPrimary = hex(0xFFE2E2E9); textSecondary = hex(0xFFC4C6D0)
-            success = hex(0xFF7BD89A); warning = hex(0xFFFFB868); danger = hex(0xFFFFB4AB)
-            primary = hex(0xFFAEC6FF); onPrimary = hex(0xFF002D6D)
-            primaryContainer = hex(0xFF284777); onPrimaryContainer = hex(0xFFD9E2FF)
-        }
-        else -> {
-            background = hex(0xFFF9F9FF); cardSurface = hex(0xFFEDF0F9); secondarySurface = hex(0xFFDDE2EE)
-            cardBorder = Color(0xFF191C20).copy(alpha = 0.10f); navSurface = hex(0xFFE8EBF4)
-            textPrimary = hex(0xFF191C20); textSecondary = hex(0xFF4B4F59)
-            success = hex(0xFF1B7F43); warning = hex(0xFF8C5000); danger = hex(0xFFBA1A1A)
-            primary = hex(0xFF3D5BA9); onPrimary = Color.White
-            primaryContainer = hex(0xFFD9E2FF); onPrimaryContainer = hex(0xFF001945)
-        }
     }
-
 
     return AquamorphicColors(
         background = background,
@@ -160,44 +135,21 @@ internal fun buildColors(darkTheme: Boolean, amoledDark: Boolean, style: String)
         textPrimary = textPrimary,
         textSecondary = textSecondary,
         terminalBg = if (darkTheme) hex(0xFF0C0D10) else hex(0xFF14161A),
-        isCoui = coui,
-        // Bo thẻ COUI 17 là 24dp (mặc định Card của thư viện), nhịp thẻ
-        // 16dp; M3 giữ nguyên bo 24dp/nhịp 12dp như cũ.
+        // Bo thẻ COUI 17 là 24dp (mặc định Card của thư viện), nhịp thẻ 16dp.
         cardRadius = 24.dp,
-        innerRadius = if (coui) 14.dp else 16.dp,
-        sheetRadius = if (coui) 24.dp else 28.dp,
-        cardSpacing = if (coui) 16.dp else 12.dp
+        innerRadius = 14.dp,
+        sheetRadius = 24.dp,
+        cardSpacing = 16.dp
     )
 }
 
 val LocalAquamorphicColors = staticCompositionLocalOf {
-    buildColors(darkTheme = false, amoledDark = false, style = "m3")
+    couiFallbackColors(darkTheme = false, amoledDark = false)
 }
 
 object AquamorphicTheme {
     val colors: AquamorphicColors
         @Composable get() = LocalAquamorphicColors.current
-}
-
-/**
- * Phông + cỡ chữ như app chính: body 15px/1.4 system-ui (trên ColorOS là phông hệ
- * thống OPPO Sans/OnePlus Sans, COUI cũng xếp phông đó trước Roboto), tiêu đề
- * 26px/600, tiêu đề thẻ 16px/600, mục nhóm 14px/600, chữ phụ 12.5px.
- */
-private fun qtTypography(): Typography {
-    val family = FontFamily.Default
-    return Typography(
-        headlineMedium = TextStyle(fontFamily = family, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
-        titleLarge = TextStyle(fontFamily = family, fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
-        titleMedium = TextStyle(fontFamily = family, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-        titleSmall = TextStyle(fontFamily = family, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-        bodyLarge = TextStyle(fontFamily = family, fontSize = 16.sp, lineHeight = 22.sp),
-        bodyMedium = TextStyle(fontFamily = family, fontSize = 15.sp, lineHeight = 21.sp),
-        bodySmall = TextStyle(fontFamily = family, fontSize = 12.5.sp, lineHeight = 17.sp),
-        labelLarge = TextStyle(fontFamily = family, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-        labelMedium = TextStyle(fontFamily = family, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-        labelSmall = TextStyle(fontFamily = family, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-    )
 }
 
 /**
@@ -277,7 +229,7 @@ fun couiThemeController(
 
 /**
  * Bảng Aquamorphic suy từ token COUI đang áp (màu cố định thư viện + kiểu
- * tối), để ruột tự chế/M3 trong nhánh COUI đi cùng tông với component gốc.
+ * tối), để ruột tự chế/material3 đi cùng tông với component gốc.
  * Thẻ/nền phụ là token mờ nên composite lên nền trang thành màu đặc cho
  * các Surface tự chế; warning/terminal không có token COUI tương ứng nên
  * giữ màu ngữ nghĩa cũ. AMOLED ép nền/nav đen tuyền thật.
@@ -301,7 +253,6 @@ private fun aquaFromCoui(scheme: Colors, amoledDark: Boolean): AquamorphicColors
         textPrimary = scheme.labelPrimary,
         textSecondary = scheme.labelSecondary,
         terminalBg = if (scheme.isDark) hex(0xFF0C0D10) else hex(0xFF14161A),
-        isCoui = true,
         cardRadius = 24.dp,
         innerRadius = 14.dp,
         sheetRadius = 24.dp,
@@ -314,7 +265,7 @@ private fun TextStyle.withoutColor(): TextStyle = copy(color = Color.Unspecified
 
 /**
  * Typography Material suy từ COUITheme.textStyles (đã mang fontFamily hệ
- * thống ColorOS), chỉ dùng trong nhánh COUI. Nhánh M3 giữ qtTypography cũ.
+ * thống ColorOS), cấp cho ruột material3 qua cầu GuardMaterialTheme.
  */
 @Composable
 private fun couiTypography(): Typography {
@@ -434,18 +385,11 @@ private fun GuardMaterialTheme(
 }
 
 /**
- * Theme dùng chung. [themeMode] là giá trị UiPrefs theme (auto/light/
- * dark/amoled) khi nơi gọi có; nơi gọi cũ chỉ truyền [darkTheme] đã giải
- * quyết vẫn chạy như trước. [darkStyleChoice] là UiPrefs dark_style.
- * Nhánh COUI bọc COUITheme ngoài cùng rồi suy Aquamorphic/Material từ
- * token đang áp; nhánh M3 không có COUITheme và giữ nguyên bảng màu cũ.
- */
-/**
  * Cầu theme cho module tự bọc COUITheme riêng (ColorTweaks, Coogle):
  * suy AquamorphicColors + MaterialTheme từ token COUI đang áp, để ruột
  * dùng chung (sheet hướng dẫn icon i, AppButton, AppSearchField) nhận
  * đúng sáng/tối/Kiểu tối/AMOLED như app chính. Thiếu cầu này,
- * LocalAquamorphicColors rơi về mặc định sáng M3 nên sheet trắng, nút
+ * LocalAquamorphicColors rơi về mặc định sáng nên sheet trắng, nút
  * Đóng tím lệch theme tối (lỗi ColorTweaks v1.4.3). Gọi BÊN TRONG
  * COUITheme của module.
  */
@@ -465,9 +409,11 @@ fun SharedCouiThemeBridge(
 }
 
 /**
- * Cầu theme cho nhánh Material 3 của module tự bọc theme riêng (Coogle):
- * chỉ cấp AquamorphicColors đúng sáng/tối/AMOLED cho ruột dùng chung,
- * không đè MaterialTheme/MaterialExpressiveTheme của module.
+ * Cầu theme cho module tự bọc theme riêng chưa nằm dưới COUITheme
+ * (Coogle): chỉ cấp AquamorphicColors COUI đúng sáng/tối/AMOLED cho ruột
+ * dùng chung, không đè MaterialTheme của module. Tên giữ nguyên vì nơi
+ * gọi ngoài guard/ (CoogleTheme) còn dùng; agent chính dọn Coogle xong
+ * thì đổi tên/gỡ.
  */
 @Composable
 fun ProvideAquamorphicM3(
@@ -476,43 +422,39 @@ fun ProvideAquamorphicM3(
     content: @Composable () -> Unit
 ) {
     val aquaColors = remember(darkTheme, amoledDark) {
-        buildColors(darkTheme, amoledDark, "m3")
+        couiFallbackColors(darkTheme, amoledDark)
     }
     CompositionLocalProvider(LocalAquamorphicColors provides aquaColors) {
         content()
     }
 }
 
+/**
+ * Theme dùng chung, luôn COUI: bọc COUITheme ngoài cùng rồi suy
+ * Aquamorphic/Material từ token đang áp. [themeMode] là giá trị UiPrefs
+ * theme (auto/light/dark/amoled) khi nơi gọi có; nơi gọi cũ chỉ truyền
+ * [darkTheme] đã giải quyết vẫn chạy như trước. [darkStyleChoice] là
+ * UiPrefs dark_style.
+ */
 @Composable
 fun OneplusGuardTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     amoledDark: Boolean = false,
-    uiStyle: String = "coui",
     themeMode: String? = null,
     darkStyleChoice: String = "system",
     content: @Composable () -> Unit
 ) {
-    val isCoui = uiStyle == "coui" || uiStyle == "apple"
-    if (isCoui) {
-        // ThemeController bất biến: dựng lại khi chủ đề/kiểu tối đổi.
-        val controller = remember(themeMode, darkTheme, amoledDark, darkStyleChoice) {
-            couiThemeController(themeMode, darkTheme, amoledDark, darkStyleChoice)
-        }
-        COUITheme(controller = controller) {
-            val scheme = COUITheme.colorScheme
-            val aquaColors = remember(scheme, amoledDark) { aquaFromCoui(scheme, amoledDark) }
-            GuardMaterialTheme(
-                aquaColors = aquaColors,
-                darkTheme = scheme.isDark,
-                typography = couiTypography(),
-                content = content
-            )
-        }
-    } else {
+    // ThemeController bất biến: dựng lại khi chủ đề/kiểu tối đổi.
+    val controller = remember(themeMode, darkTheme, amoledDark, darkStyleChoice) {
+        couiThemeController(themeMode, darkTheme, amoledDark, darkStyleChoice)
+    }
+    COUITheme(controller = controller) {
+        val scheme = COUITheme.colorScheme
+        val aquaColors = remember(scheme, amoledDark) { aquaFromCoui(scheme, amoledDark) }
         GuardMaterialTheme(
-            aquaColors = buildColors(darkTheme, amoledDark, uiStyle),
-            darkTheme = darkTheme,
-            typography = qtTypography(),
+            aquaColors = aquaColors,
+            darkTheme = scheme.isDark,
+            typography = couiTypography(),
             content = content
         )
     }

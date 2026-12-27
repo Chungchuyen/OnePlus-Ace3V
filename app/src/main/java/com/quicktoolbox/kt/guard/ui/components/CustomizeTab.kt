@@ -1,10 +1,11 @@
 package com.quicktoolbox.kt.guard.ui.components
 
-import com.quicktoolbox.kt.ui.swipeTabs
-
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.snapshotFlow
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,7 +37,6 @@ import androidx.compose.material.icons.Icons
 import com.quicktoolbox.kt.guard.ui.icons.automirrored.rounded.Sort
 import com.quicktoolbox.kt.guard.ui.icons.rounded.ArrowDownward
 import com.quicktoolbox.kt.guard.ui.icons.rounded.ArrowUpward
-import com.quicktoolbox.kt.guard.ui.icons.rounded.ChevronRight
 import com.quicktoolbox.kt.guard.ui.icons.rounded.DeleteOutline
 import com.quicktoolbox.kt.guard.ui.icons.rounded.GraphicEq
 import com.quicktoolbox.kt.guard.ui.icons.rounded.MusicNote
@@ -45,15 +45,12 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Refresh
 import com.quicktoolbox.kt.guard.ui.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -96,7 +93,6 @@ import shop.terramoor.github.io.settings.ColorLyricBridge
 import shop.terramoor.github.io.settings.FluidLyricsUiState
 import shop.terramoor.github.io.settings.ManualLyricCandidate
 import shop.terramoor.github.io.settings.XposedConnectionState
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -119,6 +115,30 @@ fun CustomizeTabContent(
     val colors = AquamorphicTheme.colors
     val isVi = true // Tab Tùy biến/Fluid Cloud chỉ dùng tiếng Việt (chốt của Nguyễn)
     var activeSection by rememberSaveable { mutableIntStateOf(0) } // 0=Lyrics, 1=Display, 2=Effects, 3=Sources
+    // Chuyển mục con theo Skill COUI như Coogle/app chính: HorizontalPager
+    // gốc foundation (ấn tab animateScrollToPage, vuốt theo ngón tay, snap
+    // 0.07 như Coogle), thay swipeTabs tự chế đổi tức thì.
+    // beyondViewportPageCount = 3 giữ cả 4 mục composed nên cuộn/trạng
+    // thái từng mục không mất; mục con chỉ đọc lyricsState, không chạy
+    // lệnh lúc compose. Thẻ chứa vẫn ghi vào backdrop như cũ (thanh tab
+    // con kính mờ lấy mẫu), dialog/sheet nằm ngoài pager.
+    val sectionPagerState = rememberPagerState(
+        initialPage = activeSection,
+        pageCount = { 4 }
+    )
+    val sectionPagerScope = rememberCoroutineScope()
+    LaunchedEffect(activeSection) {
+        if (sectionPagerState.settledPage != activeSection &&
+            !sectionPagerState.isScrollInProgress
+        ) {
+            sectionPagerState.animateScrollToPage(activeSection)
+        }
+    }
+    LaunchedEffect(sectionPagerState) {
+        snapshotFlow { sectionPagerState.settledPage }.collect { page ->
+            if (activeSection != page) activeSection = page
+        }
+    }
 
     var showPlayersSheet by remember { mutableStateOf(false) }
     var showSourceOrderSheet by remember { mutableStateOf(false) }
@@ -294,86 +314,46 @@ fun CustomizeTabContent(
         // ─────────────────────────────────────────────────────────────────────
         // 3. PINNED 4-WAY CATEGORY BAR (Lyrics | Display | Effects | Sources)
         // ─────────────────────────────────────────────────────────────────────
-        if (colors.isCoui) {
-            // Thanh tab con COUI gốc, nền kính blur backdrop trang; nằm giữa
-            // trang nên tắt defaultWindowInsetsPadding, không đội khoảng
-            // đáy thanh điều hướng như thanh tab đáy thật.
-            val tabBackground = if (backdrop != null) {
-                Modifier.couiViewBlur(
-                    backdrop = backdrop,
-                    style = FloatingNavigationBarDefaults
-                        .backdropSpec(COUITheme.colorScheme.isDark)
-                        .toFluidViewBlurStyle(),
-                    shape = RoundedCornerShape(FloatingNavigationBarDefaults.CornerRadius),
-                )
-            } else {
-                Modifier
-            }
-            FloatingNavigationBar(
-                backgroundModifier = tabBackground,
-                defaultWindowInsetsPadding = false,
-                color = if (backdrop != null) Color.Transparent
-                else FloatingNavigationBarDefaults.color(),
-            ) {
-                listOf(
-                    "Lời bài" to Icons.Rounded.MusicNote,
-                    "Hiển thị" to Icons.Rounded.Tune,
-                    "Hiệu ứng" to Icons.Rounded.GraphicEq,
-                    "Nguồn" to Icons.Rounded.Storage,
-                ).forEachIndexed { index, (label, icon) ->
-                    FloatingNavigationBarItem(
-                        selected = activeSection == index,
-                        onClick = { activeSection = index },
-                        icon = icon,
-                        label = label,
-                        colors = FloatingNavigationBarDefaults.itemColors(
-                            selectedColor = colors.primary
-                        ),
-                    )
-                }
-            }
-        } else Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .background(colors.secondarySurface)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            val tabs = listOf(
-                "Lời bài",
-                "Hiển thị",
-                "Hiệu ứng",
-                "Nguồn"
+        // Thanh tab con COUI gốc, nền kính blur backdrop trang; nằm giữa
+        // trang nên tắt defaultWindowInsetsPadding, không đội khoảng
+        // đáy thanh điều hướng như thanh tab đáy thật.
+        val tabBackground = if (backdrop != null) {
+            Modifier.couiViewBlur(
+                backdrop = backdrop,
+                style = FloatingNavigationBarDefaults
+                    .backdropSpec(COUITheme.colorScheme.isDark)
+                    .toFluidViewBlurStyle(),
+                shape = RoundedCornerShape(FloatingNavigationBarDefaults.CornerRadius),
             )
-            tabs.forEachIndexed { idx, label ->
-                val selected = activeSection == idx
-                val bg by animateColorAsState(
-                    if (selected) colors.cardSurface else Color.Transparent,
-                    label = "cust_sub_bg"
+        } else {
+            Modifier
+        }
+        FloatingNavigationBar(
+            backgroundModifier = tabBackground,
+            defaultWindowInsetsPadding = false,
+            color = if (backdrop != null) Color.Transparent
+            else FloatingNavigationBarDefaults.color(),
+        ) {
+            listOf(
+                "Lời bài" to Icons.Rounded.MusicNote,
+                "Hiển thị" to Icons.Rounded.Tune,
+                "Hiệu ứng" to Icons.Rounded.GraphicEq,
+                "Nguồn" to Icons.Rounded.Storage,
+            ).forEachIndexed { index, (label, icon) ->
+                FloatingNavigationBarItem(
+                    selected = activeSection == index,
+                    onClick = {
+                        activeSection = index
+                        sectionPagerScope.launch {
+                            sectionPagerState.animateScrollToPage(index)
+                        }
+                    },
+                    icon = icon,
+                    label = label,
+                    colors = FloatingNavigationBarDefaults.itemColors(
+                        selectedColor = colors.primary
+                    ),
                 )
-                val txt by animateColorAsState(
-                    if (selected) colors.primary else colors.textSecondary,
-                    label = "cust_sub_txt"
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(50))
-                        .background(bg)
-                        .clickable { activeSection = idx }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = txt,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
             }
         }
 
@@ -386,54 +366,34 @@ fun CustomizeTabContent(
             .fillMaxWidth()
             .weight(1f)
             .couiRecord(backdrop)
-            .swipeTabs(canSwipe = { dir -> activeSection + dir in 0..3 }) { dir ->
-                activeSection = (activeSection + dir).coerceIn(0, 3)
+        CouiCard(modifier = contentModifier) {
+            HorizontalPager(
+                state = sectionPagerState,
+                beyondViewportPageCount = 3,
+                flingBehavior = PagerDefaults.flingBehavior(
+                    state = sectionPagerState,
+                    snapPositionalThreshold = 0.07f
+                ),
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                CustomizeSectionContent(
+                    activeSection = page,
+                    isVi = isVi,
+                    isReady = isReady,
+                    lyricsState = lyricsState,
+                    onOpenManualSearch = {
+                        ColorLyricBridge.requestNowPlayingSnapshot()
+                        showManualSearchSheet = true
+                    },
+                    onOpenPlayers = {
+                        ColorLyricBridge.loadInstalledPlayers()
+                        showPlayersSheet = true
+                    },
+                    onOpenSourceOrder = { showSourceOrderSheet = true },
+                    onResetDefaults = onResetLyricsDefaults,
+                    onRefreshLspStatus = onRefreshLspStatus,
+                )
             }
-        if (colors.isCoui) {
-            CouiCard(modifier = contentModifier) {
-                Box(Modifier.fillMaxSize()) {
-                    CustomizeSectionContent(
-                        activeSection = activeSection,
-                        isVi = isVi,
-                        isReady = isReady,
-                        lyricsState = lyricsState,
-                        onOpenManualSearch = {
-                            ColorLyricBridge.requestNowPlayingSnapshot()
-                            showManualSearchSheet = true
-                        },
-                        onOpenPlayers = {
-                            ColorLyricBridge.loadInstalledPlayers()
-                            showPlayersSheet = true
-                        },
-                        onOpenSourceOrder = { showSourceOrderSheet = true },
-                        onResetDefaults = onResetLyricsDefaults,
-                        onRefreshLspStatus = onRefreshLspStatus,
-                    )
-                }
-            }
-        } else Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = colors.cardSurface,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = contentModifier
-        ) {
-            CustomizeSectionContent(
-                activeSection = activeSection,
-                isVi = isVi,
-                isReady = isReady,
-                lyricsState = lyricsState,
-                onOpenManualSearch = {
-                    ColorLyricBridge.requestNowPlayingSnapshot()
-                    showManualSearchSheet = true
-                },
-                onOpenPlayers = {
-                    ColorLyricBridge.loadInstalledPlayers()
-                    showPlayersSheet = true
-                },
-                onOpenSourceOrder = { showSourceOrderSheet = true },
-                onResetDefaults = onResetLyricsDefaults,
-                onRefreshLspStatus = onRefreshLspStatus,
-            )
         }
     }
 
@@ -1223,7 +1183,7 @@ private fun SourcesAndBehaviorSection(
     )
 }
 
-/** Nội dung 4 mục con Fluid; thẻ chứa là COUI Card hoặc Surface M3 theo kiểu. */
+/** Nội dung một mục con Fluid trong HorizontalPager; thẻ chứa là COUI Card. */
 @Composable
 private fun CustomizeSectionContent(
     activeSection: Int,
@@ -1237,8 +1197,8 @@ private fun CustomizeSectionContent(
     onRefreshLspStatus: () -> Unit,
 ) {
     // Kéo xuống làm mới theo Skill COUI: đọc lại trạng thái LSPosed +
-    // lời bài hát gần đây đúng hàm hiện có; vuốt ngang chuyển mục con
-    // ở thẻ chứa ngoài, không giành cử chỉ.
+    // lời bài hát gần đây đúng hàm hiện có; vuốt ngang do HorizontalPager
+    // ở thẻ chứa ngoài lo, PTR chỉ nhận kéo dọc nên không giành cử chỉ.
     val refreshState = rememberAppRefreshing()
     val refreshScope = rememberCoroutineScope()
     AppPullToRefresh(
@@ -1334,72 +1294,20 @@ private fun CustomizeActionRow(
     onClick: () -> Unit
 ) {
     val colors = AquamorphicTheme.colors
-    if (colors.isCoui) {
-        ArrowPreference(
-            title = title,
-            summary = subtitle,
-            startAction = {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = COUITheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp),
-                )
-            },
-            insideMargin = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
-            onClick = onClick,
-        )
-        return
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.secondarySurface.copy(alpha = 0.72f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(colors.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(17.dp))
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+    ArrowPreference(
+        title = title,
+        summary = subtitle,
+        startAction = {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = COUITheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
             )
-            val visibleSub = splitGuideSummary(subtitle).first
-            if (!visibleSub.isNullOrBlank()) {
-                Text(
-                    text = visibleSub,
-                    fontSize = 11.sp,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        splitGuideSummary(subtitle).second?.let { guide ->
-            InfoIconButton(title = title, guide = guide)
-        }
-        Icon(
-            imageVector = Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = colors.textSecondary,
-            modifier = Modifier.size(18.dp)
-        )
-    }
+        },
+        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
+        onClick = onClick,
+    )
 }
 
 private fun formatDurationMmSs(durationMs: Long): String {
@@ -1854,48 +1762,14 @@ private fun CustomizeToggleRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val colors = AquamorphicTheme.colors
-    if (colors.isCoui) {
-        SwitchPreference(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            title = title,
-            summary = subtitle,
-            insideMargin = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
-            enabled = enabled,
-        )
-        return
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (enabled) colors.textPrimary else colors.textSecondary
-            )
-            val visibleSub = splitGuideSummary(subtitle).first
-            if (!visibleSub.isNullOrBlank()) {
-                Text(
-                    text = visibleSub,
-                    fontSize = 11.sp,
-                    color = colors.textSecondary,
-                    lineHeight = 14.sp
-                )
-            }
-        }
-        splitGuideSummary(subtitle).second?.let { guide ->
-            InfoIconButton(title = title, guide = guide)
-        }
-        AppSwitch(
-            checked = checked,
-            enabled = enabled,
-            onCheckedChange = onCheckedChange
-        )
-    }
+    SwitchPreference(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        title = title,
+        summary = subtitle,
+        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
+        enabled = enabled,
+    )
 }
 
 @Composable
@@ -1908,74 +1782,23 @@ private fun CustomizeChipSelector(
     onSelect: (String) -> Unit
 ) {
     val colors = AquamorphicTheme.colors
-    if (colors.isCoui) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = label,
-                style = COUITheme.textStyles.bodyS,
-                color = COUITheme.colorScheme.labelSecondary,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                options.forEach { (key, title) ->
-                    CouiChip(
-                        selected = selectedKey.equals(key, ignoreCase = true),
-                        onClick = { onSelect(key) },
-                        label = title,
-                        enabled = enabled && key !in disabledKeys,
-                    )
-                }
-            }
-        }
-        return
-    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.textSecondary
+            style = COUITheme.textStyles.bodyS,
+            color = COUITheme.colorScheme.labelSecondary,
         )
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .background(colors.secondarySurface)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             options.forEach { (key, title) ->
-                val selected = selectedKey.equals(key, ignoreCase = true)
-                val optionEnabled = enabled && key !in disabledKeys
-                val bg by animateColorAsState(
-                    if (selected) colors.cardSurface else Color.Transparent,
-                    label = "chip_bg"
+                CouiChip(
+                    selected = selectedKey.equals(key, ignoreCase = true),
+                    onClick = { onSelect(key) },
+                    label = title,
+                    enabled = enabled && key !in disabledKeys,
                 )
-                val txt by animateColorAsState(
-                    if (selected) colors.primary else colors.textSecondary,
-                    label = "chip_txt"
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(50))
-                        .background(bg)
-                        .clickable(enabled = optionEnabled) { onSelect(key) }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = title,
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (optionEnabled) txt else colors.textSecondary.copy(alpha = 0.45f),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
         }
     }

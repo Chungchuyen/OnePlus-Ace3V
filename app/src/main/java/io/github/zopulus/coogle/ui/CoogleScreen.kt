@@ -1,7 +1,5 @@
 // Material component conventions follow tiann/KernelSU (GPL-3.0); see NOTICE.txt.
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class,
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
-    io.github.suqi8.coui.kmp.interfaces.ExperimentalScrollBarApi::class)
+@file:OptIn(io.github.suqi8.coui.kmp.interfaces.ExperimentalScrollBarApi::class)
 
 package io.github.zopulus.coogle.ui
 
@@ -15,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -23,22 +20,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -47,27 +37,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.material3.TwoRowsTopAppBar
-import androidx.compose.material3.contentColorFor
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -83,11 +53,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -205,7 +173,6 @@ private fun PaddingValues.withBottomBar(bottomBar: PaddingValues): PaddingValues
 @Composable
 fun CoogleScreen(
     state: CoogleState,
-    style: UiStyle,
     onSetting: (String, Boolean) -> Unit,
     onGrantMissingScopes: (List<String>) -> Unit,
     onAssistant: () -> Unit,
@@ -219,7 +186,6 @@ fun CoogleScreen(
     onDialogConfirm: () -> Unit,
     onDialogDismiss: () -> Unit,
     onRestart: () -> Unit,
-    onUiStyle: (UiStyle) -> Unit,
     // Chủ đề dùng chung với app chính (UiPrefs).
     sharedTheme: String = "auto",
     onRefresh: () -> Unit = {},
@@ -233,8 +199,8 @@ fun CoogleScreen(
             else -> SubPage.NONE
         }
     }
-    CoogleTheme(style, sharedTheme) {
-        val overlayBackdrop = if (style == UiStyle.COUI) rememberPageBackdrop() else null
+    CoogleTheme(sharedTheme) {
+        val overlayBackdrop = rememberPageBackdrop()
         var updateClosing by remember { mutableStateOf(false) }
         var dialogClosing by remember { mutableStateOf(false) }
         var loadingClosing by remember { mutableStateOf(false) }
@@ -261,47 +227,26 @@ fun CoogleScreen(
             Box(Modifier.fillMaxSize()) {
                 CooglePredictiveBackStack(
                     currentPage = subPage,
-                    style = style,
                     backEnabled = backEnabled,
                     onPop = popSubPage,
                     modifier = if (captureOverlayBackdrop) Modifier.layerBackdrop(overlayBackdrop) else Modifier,
                 ) { page ->
                     when (page) {
-                        SubPage.NONE -> if (style.isCouiLike) {
-                            CouiCoogleApp(
-                                initialTab = selectedTab,
-                                onTabChange = { selectedTab = it },
-                                state = state,
-                                onSetting = onSetting,
-                                onGrantMissingScopes = onGrantMissingScopes,
-                                onAssistant = onAssistant,
-                                onLiveCaptionSettings = onLiveCaptionSettings,
-                                onIconVisibility = onIconVisibility,
-                                onCompanion = onCompanion,
-                                onInfo = onInfo,
-                                onAbout = { subPage = SubPage.ABOUT },
-                                onRestart = onRestart,
-                                onUiStyle = onUiStyle,
-                                onRefresh = onRefresh,
-                            )
-                        } else {
-                            MaterialCoogleApp(
-                                initialTab = selectedTab,
-                                onTabChange = { selectedTab = it },
-                                state = state,
-                                onSetting = onSetting,
-                                onGrantMissingScopes = onGrantMissingScopes,
-                                onAssistant = onAssistant,
-                                onLiveCaptionSettings = onLiveCaptionSettings,
-                                onIconVisibility = onIconVisibility,
-                                onCompanion = onCompanion,
-                                onInfo = onInfo,
-                                onAbout = { subPage = SubPage.ABOUT },
-                                onRestart = onRestart,
-                                onUiStyle = onUiStyle,
-                                onRefresh = onRefresh,
-                            )
-                        }
+                        SubPage.NONE -> CouiCoogleApp(
+                            initialTab = selectedTab,
+                            onTabChange = { selectedTab = it },
+                            state = state,
+                            onSetting = onSetting,
+                            onGrantMissingScopes = onGrantMissingScopes,
+                            onAssistant = onAssistant,
+                            onLiveCaptionSettings = onLiveCaptionSettings,
+                            onIconVisibility = onIconVisibility,
+                            onCompanion = onCompanion,
+                            onInfo = onInfo,
+                            onAbout = { subPage = SubPage.ABOUT },
+                            onRestart = onRestart,
+                            onRefresh = onRefresh,
+                        )
                         SubPage.ABOUT -> AboutPage(
                             checkingUpdate = state.checkingUpdate,
                             onBack = popSubPage,
@@ -316,23 +261,18 @@ fun CoogleScreen(
                         )
                     }
                 }
-                if (style.isCouiLike) {
-                    CouiCoogleDialog(
-                        current = state,
-                        backdrop = overlayBackdrop,
-                        onClosingChange = { dialogClosing = it },
-                        onConfirm = onDialogConfirm,
-                        onDismiss = onDialogDismiss,
-                    )
-                    CouiCoogleLoadingDialog(
-                        current = state,
-                        backdrop = overlayBackdrop,
-                        onClosingChange = { loadingClosing = it },
-                    )
-                } else {
-                    MaterialCoogleDialog(state, onDialogConfirm, onDialogDismiss)
-                    MaterialCoogleLoadingDialog(state)
-                }
+                CouiCoogleDialog(
+                    current = state,
+                    backdrop = overlayBackdrop,
+                    onClosingChange = { dialogClosing = it },
+                    onConfirm = onDialogConfirm,
+                    onDismiss = onDialogDismiss,
+                )
+                CouiCoogleLoadingDialog(
+                    current = state,
+                    backdrop = overlayBackdrop,
+                    onClosingChange = { loadingClosing = it },
+                )
                 UpdateAvailableDialog(
                     update = update,
                     backdrop = overlayBackdrop,
@@ -342,11 +282,7 @@ fun CoogleScreen(
                 )
             }
         }
-        if (style.isCouiLike) {
-            CouiScaffold(modifier = Modifier.fillMaxSize()) { _ -> rootContent() }
-        } else {
-            rootContent()
-        }
+        CouiScaffold(modifier = Modifier.fillMaxSize()) { _ -> rootContent() }
     }
 }
 
@@ -364,7 +300,6 @@ private fun CouiCoogleApp(
     onInfo: (DialogKind) -> Unit,
     onAbout: () -> Unit,
     onRestart: () -> Unit,
-    onUiStyle: (UiStyle) -> Unit,
     // Chủ đề dùng chung với app chính (UiPrefs).
     sharedTheme: String = "auto",
     onRefresh: () -> Unit = {},
@@ -442,7 +377,6 @@ private fun CouiCoogleApp(
                                 onCompanion = onCompanion,
                                 onCompanionInfo = { onInfo(DialogKind.COMPANION_INFO) },
                                 onRestart = { onInfo(DialogKind.RESTART) },
-                                onUiStyle = onUiStyle,
                                 onIconVisibility = onIconVisibility,
                                 onAbout = onAbout,
                                 onRefresh = onRefresh,
@@ -773,7 +707,6 @@ private fun CouiSettingsTab(
     onCompanion: () -> Unit,
     onCompanionInfo: () -> Unit,
     onRestart: () -> Unit,
-    onUiStyle: (UiStyle) -> Unit,
     onIconVisibility: (Boolean) -> Unit,
     onAbout: () -> Unit,
     onRefresh: () -> Unit = {},
@@ -787,7 +720,7 @@ private fun CouiSettingsTab(
                 otherSettingsRows(state, onSetting, onCompanion, onCompanionInfo, onRestart)
             }
             couiGroup("group_appearance", R.string.cg_group_appearance, horizontalPadding) {
-                appearanceRows(state, onUiStyle, onIconVisibility, onAbout)
+                appearanceRows(state, onIconVisibility, onAbout)
             }
         }
     }
@@ -821,379 +754,26 @@ private fun LazyListScope.couiGroup(
     }
 }
 
-@Composable
-private fun MaterialCoogleApp(
-    initialTab: MainTab,
-    onTabChange: (MainTab) -> Unit,
-    state: CoogleState,
-    onSetting: (String, Boolean) -> Unit,
-    onGrantMissingScopes: (List<String>) -> Unit,
-    onAssistant: () -> Unit,
-    onLiveCaptionSettings: () -> Unit,
-    onIconVisibility: (Boolean) -> Unit,
-    onCompanion: () -> Unit,
-    onInfo: (DialogKind) -> Unit,
-    onAbout: () -> Unit,
-    onRestart: () -> Unit,
-    onUiStyle: (UiStyle) -> Unit,
-    // Chủ đề dùng chung với app chính (UiPrefs).
-    sharedTheme: String = "auto",
-    onRefresh: () -> Unit = {},
-) {
-    val pager = rememberPagerState(initialPage = initialTab.ordinal, pageCount = { MainTab.entries.size })
-    val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
-    val openTab: (MainTab) -> Unit = { tab ->
-        if (pager.targetPage != tab.ordinal) {
-            haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
-            scope.launch { pager.animateScrollToPage(tab.ordinal) }
-        }
-    }
-    LaunchedEffect(pager.settledPage) { onTabChange(MainTab.entries[pager.settledPage]) }
-
-    val background = MaterialTheme.colorScheme.surfaceContainer
-    Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-        containerColor = background,
-        bottomBar = {
-            val selectedTab = MainTab.entries[pager.currentPage]
-            ShortNavigationBar(
-                containerColor = background,
-                windowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(
-                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
-                ),
-            ) {
-                MainTab.entries.forEach { tab ->
-                    val selected = selectedTab == tab
-                    val icon = when (tab) {
-                        MainTab.HOME -> if (selected) ControlIcons.HomeFilled else ControlIcons.HomeOutlined
-                        MainTab.FEATURES -> if (selected) ControlIcons.FeaturesFilled else ControlIcons.FeaturesOutlined
-                        MainTab.SETTINGS -> if (selected) ControlIcons.SettingsFilled else ControlIcons.SettingsOutlined
-                    }
-                    ShortNavigationBarItem(
-                        selected = selected,
-                        onClick = { openTab(tab) },
-                        icon = { Icon(icon, contentDescription = stringResource(tab.titleRes)) },
-                        label = { Text(stringResource(tab.titleRes)) },
-                    )
-                }
-            }
-        },
-    ) { contentPadding ->
-        HorizontalPager(
-            state = pager,
-            flingBehavior = PagerDefaults.flingBehavior(state = pager, snapPositionalThreshold = 0.07f),
-            modifier = Modifier.fillMaxSize().padding(contentPadding),
-        ) { page ->
-            val tab = MainTab.entries[page]
-            val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
-            val title = if (tab == MainTab.HOME) "Coogle" else stringResource(tab.titleRes)
-            val subtitle = if (tab == MainTab.HOME) stringResource(R.string.cg_app_subtitle) else ""
-            val restartLabel = stringResource(R.string.cg_action_restart_scopes)
-            Column(Modifier.fillMaxSize().nestedScroll(bar.nestedScrollConnection)) {
-                CoogleMaterialTopAppBar(
-                    title = title,
-                    subtitle = subtitle,
-                    containerColor = background,
-                    scrollBehavior = bar,
-                    actions = {
-                        HomeToMainButton()
-                        if (tab == MainTab.HOME || tab == MainTab.FEATURES) {
-                            IconButton(onClick = onRestart, enabled = state.controlsEnabled) {
-                                MaterialControlIcon(ControlIcons.Restart, restartLabel, state.controlsEnabled)
-                            }
-                        }
-                    },
-                )
-                val bodyModifier = Modifier.weight(1f).fillMaxWidth()
-                when (tab) {
-                    MainTab.HOME -> MaterialHomeTab(
-                        modifier = bodyModifier,
-                        state = state,
-                        onGrantMissingScopes = onGrantMissingScopes,
-                        onAssistant = onAssistant,
-                        onCompanion = onCompanion,
-                        onCompanionInfo = { onInfo(DialogKind.COMPANION_INFO) },
-                        onOpenFeatures = { openTab(MainTab.FEATURES) },
-                        onRefresh = onRefresh,
-                    )
-                    MainTab.FEATURES -> MaterialFeaturesTab(
-                        modifier = bodyModifier,
-                        state = state,
-                        onSetting = onSetting,
-                        onHeyGoogleInfo = { onInfo(DialogKind.HEY_GOOGLE_INFO) },
-                        onLiveCaptionInfo = { onInfo(DialogKind.LIVE_CAPTION_INFO) },
-                        onLiveCaptionSettings = onLiveCaptionSettings,
-                        onGrantMissingScopes = onGrantMissingScopes,
-                        onRefresh = onRefresh,
-                    )
-                    MainTab.SETTINGS -> MaterialSettingsTab(
-                        modifier = bodyModifier,
-                        state = state,
-                        onSetting = onSetting,
-                        onCompanion = onCompanion,
-                        onCompanionInfo = { onInfo(DialogKind.COMPANION_INFO) },
-                        onRestart = { onInfo(DialogKind.RESTART) },
-                        onUiStyle = onUiStyle,
-                        onIconVisibility = onIconVisibility,
-                        onAbout = onAbout,
-                        onRefresh = onRefresh,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MaterialHomeTab(
-    modifier: Modifier,
-    state: CoogleState,
-    onGrantMissingScopes: (List<String>) -> Unit,
-    onAssistant: () -> Unit,
-    onCompanion: () -> Unit,
-    onCompanionInfo: () -> Unit,
-    onOpenFeatures: () -> Unit,
-    onRefresh: () -> Unit = {},
-) {
-    val canInteract = state.canInteract
-    val missingAll = state.allMissingEnabledScopes
-    val companionSummary = companionSummaryText(state)
-    val featuresSummary = featuresSummaryText(state)
-
-    com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
-        isRefreshing = state.refreshing,
-        onRefresh = onRefresh,
-        modifier = modifier,
-    ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        val (statusTitle, statusSummary) = statusTexts(state)
-        val statusIcon = when (state.connected) {
-            true -> ControlIcons.CheckCircle
-            false -> ControlIcons.HighlightOff
-            null -> ControlIcons.Extension
-        }
-        val statusColor = when (state.connected) {
-            true -> MaterialTheme.colorScheme.secondaryContainer
-            false -> MaterialTheme.colorScheme.errorContainer
-            null -> MaterialTheme.colorScheme.surfaceContainerHigh
-        }
-        val statusContentColor = MaterialTheme.colorScheme.contentColorFor(statusColor)
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = statusColor,
-            contentColor = statusContentColor,
-            shape = MaterialTheme.shapes.large,
-        ) {
-            ListItem(
-                leadingContent = { Icon(statusIcon, contentDescription = null) },
-                trailingContent = {
-                    Box(Modifier.padding(end = 4.dp).background(
-                        MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))) {
-                        Text("API 102", Modifier.padding(vertical = 2.dp, horizontal = 4.dp),
-                            style = MaterialTheme.typography.labelSmallEmphasized,
-                            color = MaterialTheme.colorScheme.onPrimary)
-                    }
-                },
-                supportingContent = { Text(statusSummary, style = MaterialTheme.typography.bodyMedium) },
-                verticalAlignment = Alignment.CenterVertically,
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    contentColor = statusContentColor,
-                    leadingContentColor = statusContentColor,
-                    trailingContentColor = statusContentColor,
-                    supportingContentColor = statusContentColor.copy(alpha = 0.7f),
-                ),
-                elevation = ListItemDefaults.elevation(),
-                content = { Text(statusTitle, style = MaterialTheme.typography.titleMediumEmphasized) },
-            )
-        }
-
-        if (state.connected == true && missingAll.isNotEmpty()) {
-            MaterialSettingRow(
-                index = 0,
-                count = 1,
-                icon = ControlIcons.OutlinedExtension,
-                title = stringResource(R.string.cg_summary_missing_scopes, formatScopeList(missingAll)),
-                summary = stringResource(R.string.cg_action_grant_scopes),
-                onClick = { onGrantMissingScopes(missingAll) },
-                enabled = canInteract,
-            )
-        }
-
-        MaterialSystemInfoCard()
-
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            MaterialSettingRow(
-                index = 0,
-                count = 3,
-                icon = ControlIcons.RecordVoiceOver,
-                title = stringResource(R.string.cg_pref_default_assistant_title),
-                summary = state.assistant ?: stringResource(R.string.cg_assistant_loading),
-                onClick = onAssistant,
-            )
-            MaterialSettingRow(
-                index = 1,
-                count = 3,
-                icon = ControlIcons.DashboardCustomize,
-                title = stringResource(R.string.cg_home_features_overview_title),
-                summary = featuresSummary,
-                onClick = onOpenFeatures,
-            )
-            MaterialSettingRow(
-                index = 2,
-                count = 3,
-                icon = ControlIcons.OutlinedExtension,
-                title = stringResource(R.string.cg_pref_companion_title),
-                summary = companionSummary,
-                onClick = onCompanion,
-                enabled = canInteract,
-                onInfo = onCompanionInfo,
-                infoGuide = stringResource(R.string.cg_info_companion_message),
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-    }
-    }
-}
-
-@Composable
-private fun MaterialSystemInfoCard() {
-    val sys = rememberSystemSummary()
-    val systemInfo = listOf(
-        stringResource(R.string.cg_home_system) to sys.systemVersion,
-        stringResource(R.string.cg_home_device) to sys.device,
-        stringResource(R.string.cg_home_architecture) to sys.architecture,
-    )
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceBright,
-        shape = MaterialTheme.shapes.large,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            systemInfo.forEach { (title, value) ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        value,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MaterialFeaturesTab(
-    modifier: Modifier,
-    state: CoogleState,
-    onSetting: (String, Boolean) -> Unit,
-    onHeyGoogleInfo: () -> Unit,
-    onLiveCaptionInfo: () -> Unit,
-    onLiveCaptionSettings: () -> Unit,
-    onGrantMissingScopes: (List<String>) -> Unit,
-    onRefresh: () -> Unit = {},
-) {
-    val canGrant = state.canInteract
-    val missingAll = state.allMissingEnabledScopes
-
-    com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
-        isRefreshing = state.refreshing,
-        onRefresh = onRefresh,
-        modifier = modifier,
-    ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-    ) {
-        if (state.connected == true && missingAll.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            MaterialSettingRow(
-                index = 0,
-                count = 1,
-                icon = ControlIcons.OutlinedExtension,
-                title = stringResource(R.string.cg_summary_missing_scopes, formatScopeList(missingAll)),
-                summary = stringResource(R.string.cg_action_grant_scopes),
-                onClick = { onGrantMissingScopes(missingAll) },
-                enabled = canGrant,
-            )
-        }
-        MaterialGroup(stringResource(R.string.cg_group_assistant_search)) {
-            assistantSearchRows(state, onSetting, onHeyGoogleInfo)
-        }
-        MaterialGroup(stringResource(R.string.cg_lens_settings_title)) {
-            lensRows(state, onSetting)
-        }
-        MaterialGroup(stringResource(R.string.cg_group_other_features)) {
-            otherFeatureRows(state, onSetting, onLiveCaptionInfo, onLiveCaptionSettings)
-        }
-        Spacer(Modifier.height(24.dp))
-    }
-    }
-}
-
-@Composable
-private fun MaterialSettingsTab(
-    modifier: Modifier,
-    state: CoogleState,
-    onSetting: (String, Boolean) -> Unit,
-    onCompanion: () -> Unit,
-    onCompanionInfo: () -> Unit,
-    onRestart: () -> Unit,
-    onUiStyle: (UiStyle) -> Unit,
-    onIconVisibility: (Boolean) -> Unit,
-    onAbout: () -> Unit,
-    onRefresh: () -> Unit = {},
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-    ) {
-        MaterialGroup(stringResource(R.string.cg_group_other_settings)) {
-            otherSettingsRows(state, onSetting, onCompanion, onCompanionInfo, onRestart)
-        }
-        MaterialGroup(stringResource(R.string.cg_group_appearance)) {
-            appearanceRows(state, onUiStyle, onIconVisibility, onAbout)
-        }
-        Spacer(Modifier.height(24.dp))
-    }
-}
-
 private fun SettingsGroupBuilder.assistantSearchRows(
     state: CoogleState,
     onSetting: (String, Boolean) -> Unit,
     onHeyGoogleInfo: () -> Unit,
 ) {
     item(FeaturePolicy.HEY_GOOGLE) { index, count ->
-        val icon = if (LocalUiStyle.current.isCouiLike) COUIIcons.Mic else ControlIcons.Mic
+        val icon = COUIIcons.Mic
         FeatureToggle(index, count, FeaturePolicy.HEY_GOOGLE, icon,
             "Hey Google", stringResource(state.heySummaryRes),
             state, onSetting, onHeyGoogleInfo,
             infoGuide = stringResource(R.string.cg_info_hey_google_message))
     }
     item(FeaturePolicy.NAVIGATION) { index, count ->
-        val icon = if (LocalUiStyle.current.isCouiLike) ImageVector.vectorResource(R.drawable.ic_navigation_coui) else ControlIcons.TouchApp
+        val icon = ImageVector.vectorResource(R.drawable.ic_navigation_coui)
         FeatureToggle(index, count, FeaturePolicy.NAVIGATION, icon,
             stringResource(R.string.cg_pref_navigation_title), stringResource(R.string.cg_pref_navigation_summary),
             state, onSetting)
     }
     item(FeaturePolicy.SEARCH_BAR) { index, count ->
-        val icon = if (LocalUiStyle.current.isCouiLike) COUIIcons.Search else ControlIcons.Search
+        val icon = COUIIcons.Search
         FeatureToggle(index, count, FeaturePolicy.SEARCH_BAR, icon,
             stringResource(R.string.cg_pref_search_bar_title), stringResource(R.string.cg_pref_search_bar_summary),
             state, onSetting)
@@ -1215,7 +795,7 @@ private fun SettingsGroupBuilder.lensRows(
             state, onSetting)
     }
     item(FeaturePolicy.GALLERY_LENS) { index, count ->
-        val icon = if (LocalUiStyle.current.isCouiLike) COUIIcons.Photos else ControlIcons.PhotoLibrary
+        val icon = COUIIcons.Photos
         FeatureToggle(index, count, FeaturePolicy.GALLERY_LENS, icon,
             stringResource(R.string.cg_pref_gallery_lens_title), stringResource(R.string.cg_pref_gallery_lens_summary),
             state, onSetting)
@@ -1229,13 +809,13 @@ private fun SettingsGroupBuilder.otherFeatureRows(
     onLiveCaptionSettings: () -> Unit,
 ) {
     item(FeaturePolicy.WALLET) { index, count ->
-        val icon = if (LocalUiStyle.current.isCouiLike) ImageVector.vectorResource(R.drawable.ic_wallet_coui) else ControlIcons.AccountBalanceWallet
+        val icon = ImageVector.vectorResource(R.drawable.ic_wallet_coui)
         FeatureToggle(index, count, FeaturePolicy.WALLET, icon,
             stringResource(R.string.cg_pref_wallet_title), stringResource(R.string.cg_pref_wallet_summary),
             state, onSetting)
     }
     item(FeaturePolicy.ANDROID_AUTO) { index, count ->
-        val icon = if (LocalUiStyle.current.isCouiLike) ImageVector.vectorResource(R.drawable.ic_auto_coui) else ControlIcons.DirectionsCar
+        val icon = ImageVector.vectorResource(R.drawable.ic_auto_coui)
         FeatureToggle(index, count, FeaturePolicy.ANDROID_AUTO, icon,
             stringResource(R.string.cg_pref_android_auto_title), stringResource(state.autoSummaryRes),
             state, onSetting)
@@ -1244,7 +824,7 @@ private fun SettingsGroupBuilder.otherFeatureRows(
         LiveCaptionFeatureRow(index, count, state, onSetting, onLiveCaptionInfo, onLiveCaptionSettings)
     }
     item(FeaturePolicy.QUICK_ENTRIES) { index, count ->
-        val icon = if (LocalUiStyle.current.isCouiLike) COUIIcons.GridView else ControlIcons.DashboardCustomize
+        val icon = COUIIcons.GridView
         FeatureToggle(index, count, FeaturePolicy.QUICK_ENTRIES, icon,
             stringResource(R.string.cg_pref_quick_entries_title), stringResource(R.string.cg_pref_quick_entries_summary),
             state, onSetting)
@@ -1260,19 +840,19 @@ private fun SettingsGroupBuilder.otherSettingsRows(
 ) {
     val available = state.controlsEnabled
     item(FeaturePolicy.GMS) { index, count ->
-        val icon = if (LocalUiStyle.current.isCouiLike) COUIIcons.Unlock else ControlIcons.LockOpen
+        val icon = COUIIcons.Unlock
         FeatureToggle(index, count, FeaturePolicy.GMS, icon,
             stringResource(R.string.cg_pref_gms_title), stringResource(R.string.cg_pref_gms_summary),
             state, onSetting)
     }
     item(FeaturePolicy.GOOGLE_ENTRY) { index, count ->
-        val icon = if (LocalUiStyle.current.isCouiLike) COUIIcons.Settings else ControlIcons.SettingsSuggest
+        val icon = COUIIcons.Settings
         FeatureToggle(index, count, FeaturePolicy.GOOGLE_ENTRY, icon,
             stringResource(R.string.cg_pref_google_entry_title), stringResource(R.string.cg_pref_google_entry_summary),
             state, onSetting)
     }
     item("companion_manage") { index, count ->
-        val icon = if (LocalUiStyle.current.isCouiLike) COUIIcons.Layers else ControlIcons.OutlinedExtension
+        val icon = COUIIcons.Layers
         SettingRow(index, count, icon,
             stringResource(R.string.cg_pref_companion_title),
             companionSummaryText(state),
@@ -1282,7 +862,7 @@ private fun SettingsGroupBuilder.otherSettingsRows(
             infoGuide = stringResource(R.string.cg_info_companion_message))
     }
     item("restart_scopes") { index, count ->
-        val icon = if (LocalUiStyle.current.isCouiLike) COUIIcons.Refresh else ControlIcons.Restart
+        val icon = COUIIcons.Refresh
         SettingRow(index, count, icon,
             stringResource(R.string.cg_action_restart_scopes),
             stringResource(R.string.cg_pref_restart_scopes_summary),
@@ -1293,15 +873,11 @@ private fun SettingsGroupBuilder.otherSettingsRows(
 
 private fun SettingsGroupBuilder.appearanceRows(
     state: CoogleState,
-    onUiStyle: (UiStyle) -> Unit,
     onIconVisibility: (Boolean) -> Unit,
     onAbout: () -> Unit,
 ) {
-    item("ui_style") { index, count ->
-        UiStyleRow(index, count, onUiStyle)
-    }
     item("hide_icon") { index, count ->
-        val icon = if (LocalUiStyle.current.isCouiLike) COUIIcons.Hide else ControlIcons.VisibilityOff
+        val icon = COUIIcons.Hide
         ToggleRow(index, count, icon,
             stringResource(R.string.cg_pref_hide_icon_title),
             stringResource(R.string.cg_pref_hide_icon_summary),
@@ -1357,102 +933,47 @@ private fun LiveCaptionFeatureRow(
     val canChange = state.canChangeFeature(key, checked != true)
     val entryEnabled = !state.busy && !state.restarting
 
-    if (LocalUiStyle.current == UiStyle.COUI) {
-        val colors = COUITheme.colorScheme
-        val layoutDirection = LocalLayoutDirection.current
-        val insideMargin = BasicComponentDefaults.InsideMargin
-        val startInset = insideMargin.calculateStartPadding(layoutDirection) + 24.dp + BasicComponentDefaults.StartActionSpacing
-        val endInset = insideMargin.calculateEndPadding(layoutDirection)
-        Column(Modifier.fillMaxWidth()) {
-            ToggleRow(
-                index = index,
-                count = count,
-                icon = ImageVector.vectorResource(R.drawable.ic_caption_coui),
-                title = title,
-                summary = summary,
-                checked = checked,
-                enabled = canChange,
-                onChange = { onSetting(key, it) },
-                saving = saving,
-                onInfo = onInfo,
-                infoGuide = stringResource(R.string.cg_info_live_caption_message),
+    val colors = COUITheme.colorScheme
+    val layoutDirection = LocalLayoutDirection.current
+    val insideMargin = BasicComponentDefaults.InsideMargin
+    val startInset = insideMargin.calculateStartPadding(layoutDirection) + 24.dp + BasicComponentDefaults.StartActionSpacing
+    val endInset = insideMargin.calculateEndPadding(layoutDirection)
+    Column(Modifier.fillMaxWidth()) {
+        ToggleRow(
+            index = index,
+            count = count,
+            icon = ImageVector.vectorResource(R.drawable.ic_caption_coui),
+            title = title,
+            summary = summary,
+            checked = checked,
+            enabled = canChange,
+            onChange = { onSetting(key, it) },
+            saving = saving,
+            onInfo = onInfo,
+            infoGuide = stringResource(R.string.cg_info_live_caption_message),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = startInset, end = endInset, bottom = 14.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.fillSolid)
+                .clickable(enabled = entryEnabled, role = Role.Button, onClick = onOpenSettings)
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CouiText(
+                text = settingsTitle,
+                modifier = Modifier.weight(1f),
+                fontSize = 13.5.sp,
+                color = if (entryEnabled) colors.labelPrimary else colors.disabledNeutral,
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = startInset, end = endInset, bottom = 14.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.fillSolid)
-                    .clickable(enabled = entryEnabled, role = Role.Button, onClick = onOpenSettings)
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CouiText(
-                    text = settingsTitle,
-                    modifier = Modifier.weight(1f),
-                    fontSize = 13.5.sp,
-                    color = if (entryEnabled) colors.labelPrimary else colors.disabledNeutral,
-                )
-                CouiIcon(
-                    ControlIcons.CouiChevronRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(15.dp),
-                    tint = if (entryEnabled) colors.labelTertiary else colors.disabledNeutral,
-                )
-            }
-        }
-        return
-    }
-
-    val cardShape = ListItemDefaults.segmentedShapes(index, count).let {
-        if (count == 1) it.copy(shape = MaterialTheme.shapes.large) else it
-    }.shape
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceBright,
-    ) {
-        Column {
-            ToggleRow(
-                index = index,
-                count = count,
-                icon = ControlIcons.ClosedCaption,
-                title = title,
-                summary = summary,
-                checked = checked,
-                enabled = canChange,
-                onChange = { onSetting(key, it) },
-                saving = saving,
-                onInfo = onInfo,
-                infoGuide = stringResource(R.string.cg_info_live_caption_message),
+            CouiIcon(
+                ControlIcons.CouiChevronRight,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+                tint = if (entryEnabled) colors.labelTertiary else colors.disabledNeutral,
             )
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                enabled = entryEnabled,
-                onClick = onOpenSettings,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = settingsTitle,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (entryEnabled) 1f else 0.38f),
-                    )
-                    Icon(
-                        ControlIcons.KeyboardArrowRight,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = if (entryEnabled) MaterialTheme.colorScheme.onSurfaceVariant
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                    )
-                }
-            }
         }
     }
 }
@@ -1490,64 +1011,10 @@ internal fun formatScopeList(packages: List<String>): String {
     }.joinToString(separator)
 }
 
-@Composable
-internal fun CoogleMaterialTopAppBar(
-    title: String,
-    subtitle: String = "",
-    containerColor: Color,
-    scrollBehavior: TopAppBarScrollBehavior,
-    navigationIcon: @Composable () -> Unit = {},
-    actions: @Composable RowScope.() -> Unit = {},
-) {
-    TwoRowsTopAppBar(
-        title = { expanded ->
-            Text(
-                title,
-                style = if (expanded) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge,
-            )
-        },
-        subtitle = if (subtitle.isEmpty()) null else { expanded ->
-            if (expanded) Text(subtitle, style = MaterialTheme.typography.titleMedium)
-        },
-        navigationIcon = navigationIcon,
-        actions = actions,
-        collapsedHeight = TopAppBarDefaults.LargeAppBarCollapsedHeight,
-        expandedHeight = if (subtitle.isNotEmpty())
-            TopAppBarDefaults.LargeFlexibleAppBarWithSubtitleExpandedHeight
-        else TopAppBarDefaults.LargeAppBarExpandedHeight,
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = containerColor,
-            scrolledContainerColor = containerColor,
-        ),
-        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-        scrollBehavior = scrollBehavior,
-    )
-}
-
-@Composable
-internal fun MaterialControlIcon(vector: ImageVector, description: String? = null, enabled: Boolean = true) {
-    Icon(vector, contentDescription = description, modifier = Modifier.size(24.dp),
-        tint = MaterialTheme.colorScheme.secondary.copy(alpha = if (enabled) 1f else 0.38f))
-}
-
 internal class SettingsGroupBuilder {
     val rows = ArrayList<Pair<Any?, @Composable (Int, Int) -> Unit>>()
     fun item(key: Any? = null, content: @Composable (index: Int, count: Int) -> Unit) {
         rows += key to content
-    }
-}
-
-@Composable
-internal fun MaterialGroup(title: String?, build: SettingsGroupBuilder.() -> Unit) {
-    val rows = SettingsGroupBuilder().apply(build).rows
-    Column(Modifier.padding(top = 20.dp)) {
-        if (title != null) Text(title, Modifier.padding(start = 16.dp, bottom = 8.dp),
-            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            rows.forEachIndexed { index, (_, row) ->
-                row(index, rows.size)
-            }
-        }
     }
 }
 
@@ -1635,51 +1102,6 @@ private fun CouiTitleInfoIcon(
 }
 
 @Composable
-private fun MaterialTitleInfoIcon(
-    topicTitle: String,
-    onClick: () -> Unit,
-    guide: String? = null,
-) {
-    if (guide != null) {
-        com.quicktoolbox.kt.guard.ui.components.AppInfoTooltip(
-            title = topicTitle,
-            guide = guide,
-        ) { toggle ->
-            Box(
-                Modifier
-                    .width(34.dp)
-                    .height(22.dp)
-                    .interceptInfoTap(topicTitle, toggle),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Icon(
-                    ControlIcons.OutlinedInfo,
-                    contentDescription = stringResource(R.string.cg_action_view_info, topicTitle),
-                    modifier = Modifier.size(17.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        return
-    }
-    val label = stringResource(R.string.cg_action_view_info, topicTitle)
-    Box(
-        modifier = Modifier
-            .width(34.dp)
-            .height(22.dp)
-            .interceptInfoTap(label, onClick),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Icon(
-            ControlIcons.OutlinedInfo,
-            contentDescription = null,
-            modifier = Modifier.padding(start = 5.dp).size(17.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
 private fun CouiInfoArrowPreference(
     icon: ImageVector,
     title: String,
@@ -1731,52 +1153,16 @@ private fun SettingRow(
     onInfo: (() -> Unit)? = null,
     infoGuide: String? = null,
 ) {
-    if (LocalUiStyle.current.isCouiLike) {
-        if (onInfo != null) {
-            CouiInfoArrowPreference(icon, title, summary, enabled, onClick, onInfo, infoGuide)
-        } else {
-            ArrowPreference(
-                title = title, summary = summary,
-                startAction = { CouiRowIcon(icon, enabled) },
-                enabled = enabled,
-                onClick = onClick
-            )
-        }
+    if (onInfo != null) {
+        CouiInfoArrowPreference(icon, title, summary, enabled, onClick, onInfo, infoGuide)
     } else {
-        MaterialSettingRow(index, count, icon, title, summary, onClick, enabled = enabled, onInfo = onInfo, infoGuide = infoGuide)
+        ArrowPreference(
+            title = title, summary = summary,
+            startAction = { CouiRowIcon(icon, enabled) },
+            enabled = enabled,
+            onClick = onClick
+        )
     }
-}
-
-@Composable
-internal fun MaterialSettingRow(index: Int, count: Int, icon: ImageVector, title: String, summary: String?,
-    onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
-    onInfo: (() -> Unit)? = null, infoGuide: String? = null,
-    trailing: @Composable () -> Unit = { Icon(ControlIcons.KeyboardArrowRight, null) }) {
-    SegmentedListItem(
-        modifier = modifier.fillMaxWidth(),
-        shapes = ListItemDefaults.segmentedShapes(index, count).let {
-            if (count == 1) it.copy(shape = MaterialTheme.shapes.large) else it
-        },
-        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceBright,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceBright,
-            supportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant),
-        enabled = enabled,
-        onClick = onClick,
-        verticalAlignment = Alignment.CenterVertically,
-        leadingContent = { Icon(icon, null, Modifier.size(24.dp), tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)) },
-        trailingContent = trailing,
-        supportingContent = summary?.let { text -> { Text(text) } },
-        content = {
-            if (onInfo == null) {
-                Text(title)
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title)
-                    MaterialTitleInfoIcon(title, onInfo, infoGuide)
-                }
-            }
-        }
-    )
 }
 
 @Composable
@@ -1808,75 +1194,54 @@ internal fun ToggleRow(index: Int, count: Int, icon: ImageVector, title: String,
         if (checked != null) toggleableState = ToggleableState(checked)
         stateDescription = stateLabel
     }
-    if (LocalUiStyle.current.isCouiLike) {
-        if (onInfo == null) {
-            SwitchPreference(
-                checked = checked ?: false,
-                onCheckedChange = change,
-                modifier = Modifier.clearAndSetSemantics {
-                    switchState()
-                    contentDescription = combinedDescription
-                    if (toggleEnabled && !saving) onClick { toggle(); true }
-                },
-                title = title,
-                summary = summary,
-                startAction = { CouiRowIcon(icon, toggleEnabled) },
-                enabled = toggleEnabled,
-            )
-        } else {
-            val colors = COUITheme.colorScheme
-            BasicComponent(
-                modifier = Modifier.semantics {
-                    switchState()
-                    contentDescription = combinedDescription
-                    if (toggleEnabled && !saving) onClick { toggle(); true }
-                },
-                startAction = { CouiRowIcon(icon, toggleEnabled) },
-                endActions = {
-                    CouiSwitch(
-                        checked = checked ?: false,
-                        onCheckedChange = change,
-                        enabled = toggleEnabled,
-                    )
-                },
-                enabled = toggleEnabled,
-                onClick = toggle,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CouiText(
-                        text = title,
-                        fontSize = 16.sp,
-                        color = if (toggleEnabled) colors.labelPrimary else colors.disabledNeutral,
-                    )
-                    CouiTitleInfoIcon(title, onInfo, infoGuide)
-                }
-                if (summary != null) {
-                    CouiText(
-                        text = summary,
-                        fontSize = 13.5.sp,
-                        color = if (toggleEnabled) colors.labelSecondary else colors.disabledNeutral,
-                    )
-                }
+    if (onInfo == null) {
+        SwitchPreference(
+            checked = checked ?: false,
+            onCheckedChange = change,
+            modifier = Modifier.clearAndSetSemantics {
+                switchState()
+                contentDescription = combinedDescription
+                if (toggleEnabled && !saving) onClick { toggle(); true }
+            },
+            title = title,
+            summary = summary,
+            startAction = { CouiRowIcon(icon, toggleEnabled) },
+            enabled = toggleEnabled,
+        )
+    } else {
+        val colors = COUITheme.colorScheme
+        BasicComponent(
+            modifier = Modifier.semantics {
+                switchState()
+                contentDescription = combinedDescription
+                if (toggleEnabled && !saving) onClick { toggle(); true }
+            },
+            startAction = { CouiRowIcon(icon, toggleEnabled) },
+            endActions = {
+                CouiSwitch(
+                    checked = checked ?: false,
+                    onCheckedChange = change,
+                    enabled = toggleEnabled,
+                )
+            },
+            enabled = toggleEnabled,
+            onClick = toggle,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CouiText(
+                    text = title,
+                    fontSize = 16.sp,
+                    color = if (toggleEnabled) colors.labelPrimary else colors.disabledNeutral,
+                )
+                CouiTitleInfoIcon(title, onInfo, infoGuide)
+            }
+            if (summary != null) {
+                CouiText(
+                    text = summary,
+                    fontSize = 13.5.sp,
+                    color = if (toggleEnabled) colors.labelSecondary else colors.disabledNeutral,
+                )
             }
         }
-        return
-    }
-    MaterialSettingRow(index, count, icon, title, summary, toggle, Modifier.semantics(properties = switchState), toggleEnabled, onInfo = onInfo, infoGuide = infoGuide) {
-        if (checked == null) {
-            Box(Modifier.size(width = 52.dp, height = 32.dp).background(
-                MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(16.dp)))
-            return@MaterialSettingRow
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            enabled = toggleEnabled,
-            thumbContent = if (checked || enabled) {
-                { Icon(if (checked) ControlIcons.Check else ControlIcons.Close, null, Modifier.size(SwitchDefaults.IconSize)) }
-            } else null,
-            colors = SwitchDefaults.colors(
-                checkedIconColor = MaterialTheme.colorScheme.primary,
-                uncheckedIconColor = MaterialTheme.colorScheme.surfaceContainerHighest)
-        )
     }
 }

@@ -76,8 +76,6 @@
     <string name="cg_group_other_settings">Cài đặt khác</string>
     <string name="cg_group_appearance">Giao diện &amp; lối vào</string>
     <string name="cg_pref_restart_scopes_summary">Đóng ứng dụng trong phạm vi để tải lại cài đặt module</string>
-    <string name="cg_pref_ui_style_title">Kiểu giao diện</string>
-    <string name="cg_pref_ui_style_summary">Chọn kiểu giao diện ứng dụng</string>
     <string name="cg_pref_hide_icon_title">Ẩn biểu tượng khởi chạy</string>
     <string name="cg_pref_hide_icon_summary">Mở từ LSPosed sau khi ẩn</string>
     <string name="cg_pref_about_title">Giới thiệu Coogle</string>

@@ -1,6 +1,5 @@
 package com.kooritea.fcmfix.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,23 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,20 +24,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.quicktoolbox.kt.R
 import com.kooritea.fcmfix.ui.model.Page
 import com.kooritea.fcmfix.ui.model.Row
 import com.kooritea.fcmfix.ui.model.RowKind
 import com.kooritea.fcmfix.ui.model.Summary
-import com.kooritea.fcmfix.ui.theme.levelColor
-import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.Card as CouiCard
 import io.github.suqi8.coui.kmp.basic.TextButton as CouiTextButton
@@ -89,13 +69,11 @@ fun blocks(rows: List<Row>): List<Block> {
     return blocks
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatusTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: Modifier = Modifier) {
     val report = state.report
     var systemExpanded by rememberSaveable { mutableStateOf(false) }
     TabScaffold(
-        title = { Text("FCMFix") },
         titleText = "FCMFix",
         modifier = modifier,
         actions = {
@@ -116,7 +94,7 @@ fun StatusTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier:
             topAppBarScrollBehavior = scrollBehavior,
             indicatorTopPadding = padding.calculateTopPadding(),
         ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = if (AquamorphicTheme.colors.isCoui) 128.dp else 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = 128.dp)) {
                 item { SummaryCard(if (state.loading) null else report?.summary()) }
                 if (report == null || state.loading) return@LazyColumn
                 item { StatusMetrics(state) }
@@ -125,26 +103,13 @@ fun StatusTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier:
                         is Block.Header -> item { SectionHeader(block.title) }
                         is Block.Note -> item { NoteText(block.text) }
                         is Block.Checks -> item {
-                            if (AquamorphicTheme.colors.isCoui) {
-                                CouiRowCard {
-                                    block.rows.forEach { row ->
-                                        item {
-                                            val action = row.action
-                                            CheckRowItem(
-                                                row,
-                                                onClick = action?.let { { nav.run(it) } },
-                                            )
-                                        }
-                                    }
-                                }
-                            } else {
-                                GroupCard {
-                                    block.rows.forEachIndexed { index, row ->
-                                        if (index > 0) RowDivider()
+                            CouiRowCard {
+                                block.rows.forEach { row ->
+                                    item {
                                         val action = row.action
                                         CheckRowItem(
                                             row,
-                                            if (action != null) Modifier.clickable { nav.run(action) } else Modifier,
+                                            onClick = action?.let { { nav.run(it) } },
                                         )
                                     }
                                 }
@@ -155,44 +120,23 @@ fun StatusTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier:
                 if (report.rows.any { it.technical }) {
                     item { SectionHeader(stringResource(R.string.system_details)) }
                     item {
-                        if (AquamorphicTheme.colors.isCoui) {
-                            CouiRowCard {
-                                item {
-                                    BasicComponent(
-                                        title = stringResource(R.string.system_details_hint),
-                                        endActions = {
-                                            Text(
-                                                stringResource(if (systemExpanded) R.string.collapse else R.string.expand),
-                                                style = COUITheme.textStyles.bodyS,
-                                                color = COUITheme.colorScheme.primary,
-                                            )
-                                        },
-                                        onClick = { systemExpanded = !systemExpanded },
-                                    )
-                                }
-                                if (systemExpanded) {
-                                    report.rows.filter { it.technical && it.kind == RowKind.CHECK }
-                                        .forEach { row -> item { CheckRowItem(row) } }
-                                }
-                            }
-                        } else {
-                            GroupCard {
-                                ListItem(
-                                    modifier = Modifier.clickable { systemExpanded = !systemExpanded },
-                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                    headlineContent = { Text(stringResource(R.string.system_details_hint)) },
-                                    trailingContent = {
-                                        com.quicktoolbox.kt.guard.ui.components.AppButton(
-    label = stringResource(if (systemExpanded) R.string.collapse else R.string.expand),
-    onClick = { systemExpanded = !systemExpanded },
-    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.TRANSPARENT,
-    small = true,
-)
+                        CouiRowCard {
+                            item {
+                                BasicComponent(
+                                    title = stringResource(R.string.system_details_hint),
+                                    endActions = {
+                                        Text(
+                                            stringResource(if (systemExpanded) R.string.collapse else R.string.expand),
+                                            style = COUITheme.textStyles.bodyS,
+                                            color = COUITheme.colorScheme.primary,
+                                        )
                                     },
+                                    onClick = { systemExpanded = !systemExpanded },
                                 )
-                                if (systemExpanded) {
-                                    report.rows.filter { it.technical && it.kind == RowKind.CHECK }.forEach { CheckRowItem(it) }
-                                }
+                            }
+                            if (systemExpanded) {
+                                report.rows.filter { it.technical && it.kind == RowKind.CHECK }
+                                    .forEach { row -> item { CheckRowItem(row) } }
                             }
                         }
                     }
@@ -208,58 +152,11 @@ fun StatusTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier:
 @Composable
 fun SummaryCard(summary: Summary?, modifier: Modifier = Modifier) {
     val level = summary?.level ?: Level.UNKNOWN
-    if (AquamorphicTheme.colors.isCoui) {
-        CouiCard(
-            modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .padding(top = 16.dp, bottom = 16.dp),
-        ) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
-                if (summary == null) {
-                    com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(modifier = Modifier.size(48.dp).padding(6.dp))
-                } else {
-                    LevelIcon(level, size = 48.dp)
-                }
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.status_overview),
-                        style = COUITheme.textStyles.bodyS,
-                        color = COUITheme.colorScheme.labelSecondary,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        summary?.title ?: stringResource(R.string.checking),
-                        style = COUITheme.textStyles.headlineM,
-                        color = COUITheme.colorScheme.labelPrimary,
-                    )
-                    summary?.detail?.let {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            it.substringBefore('\n'),
-                            style = COUITheme.textStyles.bodyM,
-                            color = COUITheme.colorScheme.labelSecondary,
-                        )
-                    }
-                    summary?.footer?.let {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            it,
-                            style = COUITheme.textStyles.bodyS,
-                            color = COUITheme.colorScheme.labelSecondary,
-                        )
-                    }
-                }
-            }
-        }
-        return
-    }
-    val tint = levelColor(level).copy(alpha = if (summary == null) 0f else 0.12f)
-    Card(
-        modifier.fillMaxWidth().padding(16.dp),
-        shape = CardShape,
-        colors = CardDefaults.cardColors(containerColor = tint.compositeOver(MaterialTheme.colorScheme.surfaceBright)),
+    CouiCard(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            .padding(top = 16.dp, bottom = 16.dp),
     ) {
-        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
             if (summary == null) {
                 com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(modifier = Modifier.size(48.dp).padding(6.dp))
             } else {
@@ -268,22 +165,31 @@ fun SummaryCard(summary: Summary?, modifier: Modifier = Modifier) {
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    stringResource(R.string.status_overview), style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    stringResource(R.string.status_overview),
+                    style = COUITheme.textStyles.bodyS,
+                    color = COUITheme.colorScheme.labelSecondary,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     summary?.title ?: stringResource(R.string.checking),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = COUITheme.textStyles.headlineM,
+                    color = COUITheme.colorScheme.labelPrimary,
                 )
                 summary?.detail?.let {
                     Spacer(Modifier.height(4.dp))
-                    Text(it.substringBefore('\n'), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        it.substringBefore('\n'),
+                        style = COUITheme.textStyles.bodyM,
+                        color = COUITheme.colorScheme.labelSecondary,
+                    )
                 }
                 summary?.footer?.let {
                     Spacer(Modifier.height(8.dp))
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        it,
+                        style = COUITheme.textStyles.bodyS,
+                        color = COUITheme.colorScheme.labelSecondary,
+                    )
                 }
             }
         }
@@ -300,52 +206,25 @@ private fun StatusMetrics(state: AppUiState) {
         R.string.metric_hooks to if (status?.answered == true) hooks else null,
         R.string.metric_attention to state.report?.problems?.size,
     )
-    if (AquamorphicTheme.colors.isCoui) {
-        CouiCard(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+    CouiCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                metrics.forEach { (label, value) ->
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            value?.toString() ?: "—",
-                            style = COUITheme.textStyles.headlineM,
-                            color = COUITheme.colorScheme.labelPrimary,
-                        )
-                        Text(
-                            stringResource(label),
-                            style = COUITheme.textStyles.bodyS,
-                            color = COUITheme.colorScheme.labelSecondary,
-                        )
-                    }
-                }
-            }
-        }
-        return
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        if (maxWidth / LocalDensity.current.fontScale < 300.dp) {
-            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceBright, CardShape).padding(16.dp)) {
-                metrics.forEach { (label, value) ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Text(value?.toString() ?: "—", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                metrics.forEach { (label, value) ->
-                    Column(
-                        Modifier.weight(1f).background(MaterialTheme.colorScheme.surfaceBright, RoundedCornerShape(16.dp))
-                            .padding(horizontal = 12.dp, vertical = 16.dp),
-                    ) {
-                        Text(value?.toString() ?: "—", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            metrics.forEach { (label, value) ->
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        value?.toString() ?: "—",
+                        style = COUITheme.textStyles.headlineM,
+                        color = COUITheme.colorScheme.labelPrimary,
+                    )
+                    Text(
+                        stringResource(label),
+                        style = COUITheme.textStyles.bodyS,
+                        color = COUITheme.colorScheme.labelSecondary,
+                    )
                 }
             }
         }
@@ -355,57 +234,26 @@ private fun StatusMetrics(state: AppUiState) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FeedbackCard(onCopy: () -> Unit, onExport: () -> Unit) {
-    if (AquamorphicTheme.colors.isCoui) {
-        GroupCard {
-            Text(
-                stringResource(R.string.feedback_hint),
-                Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
-                style = COUITheme.textStyles.bodyM,
-                color = COUITheme.colorScheme.labelSecondary,
-            )
-            FlowRow(
-                Modifier.fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                CouiTextButton(
-                    text = stringResource(R.string.copy_results),
-                    onClick = onCopy,
-                )
-                CouiTextButton(
-                    text = stringResource(R.string.export_full),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = onExport,
-                )
-            }
-        }
-        return
-    }
     GroupCard {
         Text(
             stringResource(R.string.feedback_hint),
-            Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+            style = COUITheme.textStyles.bodyM,
+            color = COUITheme.colorScheme.labelSecondary,
         )
         FlowRow(
             Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            com.quicktoolbox.kt.guard.ui.components.AppButton(
-                label = stringResource(R.string.copy_results),
+            CouiTextButton(
+                text = stringResource(R.string.copy_results),
                 onClick = onCopy,
-                modifier = Modifier.heightIn(min = 48.dp),
-                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
-                iconPainter = painterResource(R.drawable.ic_copy),
             )
-            com.quicktoolbox.kt.guard.ui.components.AppButton(
-                label = stringResource(R.string.export_full),
+            CouiTextButton(
+                text = stringResource(R.string.export_full),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
                 onClick = onExport,
-                modifier = Modifier.heightIn(min = 48.dp),
-                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
-                iconPainter = painterResource(R.drawable.ic_report),
             )
         }
     }
