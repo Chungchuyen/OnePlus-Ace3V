@@ -2267,7 +2267,6 @@ private fun FirewallScreen(
                 contentPadding = PaddingValues(
                     top = topPadding + 8.dp,
                     bottom = bottomPadding,
-                    end = if (entries.size >= 12) 40.dp else 0.dp,
                 ),
             ) {
                 item(key = "fw_header") {
@@ -2489,17 +2488,9 @@ private fun FirewallScreen(
                 }
             }
         }
-        // Thanh chữ cái phủ trên LazyColumn trang (1 item đầu trang
-        // trước danh sách app), vùng thanh canh danh sách app thật,
-        // đáy chừa thanh tab nổi + nút tìm kiếm.
-        com.quicktoolbox.kt.guard.ui.components.AppAlphabetBarOverlay(
-            entries = entries,
-            listState = listState,
-            modifier = Modifier.fillMaxSize(),
-            indexOffset = 1,
-            topInset = topPadding + 8.dp,
-            bottomInset = bottomPadding,
-        )
+        // Nguyễn chốt 28/12/2026: trang Chặn mạng theo app không
+        // dùng alphabet index bar và không chừa lề phải 40dp (vệt
+        // đen cạnh phải), danh sách tràn đủ chiều rộng.
     }
 
     // Sheet luôn composed + cờ show theo confirm (null = đóng, ruột
