@@ -95,9 +95,11 @@ enum class AppListTrailingMode {
 }
 
 /** Bỏ dấu tiếng Việt để lọc/sắp xếp/chỉ mục không phân biệt dấu. */
+private val DIACRITICS = Regex("\\p{Mn}+")
+
 fun foldAppName(text: String): String =
     Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
-        .replace(Regex("\\p{Mn}+"), "")
+        .replace(DIACRITICS, "")
         .replace('đ', 'd')
 
 /** Chữ cái chỉ mục của một tên app: A–Z theo chữ đầu đã bỏ dấu, còn lại là #. */
@@ -113,11 +115,17 @@ fun appIndexKey(label: String): String {
  * phần chưa chọn như quy tắc chung.
  */
 fun sortAppListEntries(entries: List<AppListEntry>): List<AppListEntry> =
-    entries.sortedWith(
-        compareByDescending<AppListEntry> { it.selected }
-            .thenBy { foldAppName(it.label) }
-            .thenBy { it.pkg },
-    )
+    // Gấp tên một lần cho mỗi app trước khi sắp xếp: comparator gọi
+    // foldAppName theo từng lần so sánh (482 app = hàng nghìn lần
+    // Normalize trên luồng chính) làm dialog chọn app giật lúc mở/lọc.
+    entries
+        .map { it to foldAppName(it.label) }
+        .sortedWith(
+            compareByDescending<Pair<AppListEntry, String>> { it.first.selected }
+                .thenBy { it.second }
+                .thenBy { it.first.pkg },
+        )
+        .map { it.first }
 
 /**
  * Thanh chỉ mục chữ cái dùng chung: ngôi sao (CollectKey) là nhóm app đã
@@ -428,22 +436,28 @@ private fun AppListTrailing(
 }
 
 /** Icon app 24dp như hàng FCMfix; chưa tải được/không có thì chữ cái đầu. */
+// Cache icon app dùng chung: không cache thì mỗi hàng cuộn vào màn hình
+// lại getApplicationIcon + vẽ bitmap 96px trên IO rồi đổi placeholder ->
+// icon, cuộn danh sách chọn app giật và icon nhấp nháy (dialog Liên kết
+// ứng dụng, Nguyễn báo v1.5.6). 128 icon x ~36KB = dưới 5MB.
+private val appIconCache =
+    android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(128)
+
 @Composable
 fun AppListIcon(pkg: String, label: String, modifier: Modifier = Modifier) {
     val colors = AquamorphicTheme.colors
     val context = LocalContext.current
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
-        initialValue = null,
+        initialValue = if (pkg.isBlank()) null else appIconCache.get(pkg),
         pkg,
     ) {
-        value = if (pkg.isBlank()) {
-            null
-        } else {
-            withContext(Dispatchers.IO) {
+        if (value == null && pkg.isNotBlank()) {
+            value = withContext(Dispatchers.IO) {
                 runCatching {
                     context.packageManager.getApplicationIcon(pkg)
                         .toBitmap(96, 96)
                         .asImageBitmap()
+                        .also { appIconCache.put(pkg, it) }
                 }.getOrNull()
             }
         }

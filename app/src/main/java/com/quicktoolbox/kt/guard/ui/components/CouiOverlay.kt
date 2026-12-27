@@ -445,6 +445,12 @@ fun AppDialog(
     neutralEnabled: Boolean = true,
     allowDismiss: Boolean = true,
     show: Boolean = true,
+    // Gọi khi animation đóng chạy hết: nơi gọi giữ dialog luôn composed
+    // + cờ show (Skill COUI) và chỉ gỡ state/dữ liệu ở đây, không gỡ
+    // ngay khi ấn nút kẻo cắt animation, dialog giật/chồng mờ lúc đóng
+    // (dialog Liên kết ứng dụng v1.5.6). Có thể gọi hơn một lần khi đóng
+    // bằng ấn ngoài/Back, nơi gọi gỡ state kiểu idempotent.
+    onDismissFinished: (() -> Unit)? = null,
     customContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = AquamorphicTheme.colors
@@ -466,6 +472,7 @@ fun AppDialog(
                     hideRequested = false
                     onDismiss()
                 }
+                onDismissFinished?.invoke()
             },
             // Lề ngang ruột = lề chữ tiêu đề/tóm tắt của thư viện
             // (insideMargin.width), không để ô nhập/chữ sát cạnh panel.

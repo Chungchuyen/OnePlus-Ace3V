@@ -208,6 +208,10 @@ fun DownloadsScreen(
     var checking by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(DownloadSettings.load(context)) }
     var linkTarget by remember { mutableStateOf<Pair<TrackedApp, ReleaseAsset>?>(null) }
+    // Dialog Liên kết giữ luôn composed + cờ show (Skill COUI): gỡ
+    // linkTarget ngay khi ấn nút/Back cắt animation đóng, dialog giật
+    // chồng mờ; chỉ gỡ dữ liệu ở onDismissFinished.
+    var linkShow by remember { mutableStateOf(false) }
     var removeTarget by remember { mutableStateOf<TrackedApp?>(null) }
     var deleteTaskTarget by remember { mutableStateOf<DownloadTask?>(null) }
     var pendingVideoUrl by rememberSaveable { mutableStateOf("") }
@@ -727,18 +731,20 @@ fun DownloadsScreen(
             LinkAppDialog(
                 tracked = tracked,
                 asset = asset,
-                onDismiss = { linkTarget = null },
+                show = linkShow,
+                onDismiss = { linkShow = false },
+                onDismissFinished = { if (!linkShow) linkTarget = null },
                 onSelect = { app ->
                     DownloadStore.updateTracked(tracked.id) {
                         it.setLinkFor(asset, app.packageName)
                     }
-                    linkTarget = null
+                    linkShow = false
                 },
                 onUnlink = {
                     DownloadStore.updateTracked(tracked.id) {
                         it.setLinkFor(asset, "")
                     }
-                    linkTarget = null
+                    linkShow = false
                 },
             )
         }
@@ -988,7 +994,7 @@ fun DownloadsScreen(
                                         )
                                     },
                                     onLinkAsset = { asset ->
-                                        linkTarget = tracked to asset
+                                        linkTarget = tracked to asset; linkShow = true
                                     },
                                     onRemove = { removeTarget = tracked },
                                     onPrereleaseChange = { enabled ->
@@ -1033,7 +1039,7 @@ fun DownloadsScreen(
                                         )
                                     },
                                     onLinkAsset = { asset ->
-                                        linkTarget = tracked to asset
+                                        linkTarget = tracked to asset; linkShow = true
                                     },
                                     onRemove = { removeTarget = tracked },
                                     onPrereleaseChange = { enabled ->
@@ -2719,7 +2725,9 @@ private fun InputDialog(
 private fun LinkAppDialog(
     tracked: TrackedApp,
     asset: ReleaseAsset,
+    show: Boolean,
     onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit,
     onSelect: (InstalledAppChoice) -> Unit,
     onUnlink: () -> Unit,
 ) {
@@ -2732,6 +2740,8 @@ private fun LinkAppDialog(
         apps = withContext(Dispatchers.IO) { GitHubUpdates.installedApps(context) }
         loading = false
     }
+    // Mở lại dialog (giữ composed) thì xoá từ khoá lọc cũ.
+    LaunchedEffect(show) { if (show) query = "" }
     val currentPackage = tracked.linkFor(asset)?.packageName.orEmpty()
     // Danh sách chọn app dùng chung: app đang liên kết lên đầu, phần còn
     // lại xếp theo tên, AlphabetIndexBar nhảy theo chữ cái đầu; tìm kiếm
@@ -2760,7 +2770,9 @@ private fun LinkAppDialog(
 
     com.quicktoolbox.kt.guard.ui.components.AppDialog(
         title = stringResource(R.string.ct_dl_link_app_title, asset.name),
+        show = show,
         onDismiss = onDismiss,
+        onDismissFinished = onDismissFinished,
         negativeText = stringResource(R.string.ct_common_cancel),
         onNegative = onDismiss,
         neutralText = if (currentPackage.isNotBlank()) {
@@ -2794,7 +2806,10 @@ private fun LinkAppDialog(
                             apps.firstOrNull { it.packageName == entry.key }
                                 ?.let(onSelect)
                         },
-                        maxHeight = 420.dp,
+                        // 380dp: tiêu đề + tìm kiếm + danh sách + hàng
+                        // nút vừa trong panel dialog 600dp, panel không
+                        // tự cuộn lồng với danh sách gây giật cuộn.
+                        maxHeight = 380.dp,
                         trailingMode =
                             com.quicktoolbox.kt.guard.ui.components.AppListTrailingMode.MARK,
                         emptyText = "Không tìm thấy ứng dụng",
