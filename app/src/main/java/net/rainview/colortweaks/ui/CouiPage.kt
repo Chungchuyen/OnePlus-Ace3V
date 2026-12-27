@@ -49,6 +49,7 @@ import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.Scaffold
+import io.github.suqi8.coui.kmp.basic.ScrollBehavior
 import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
 import io.github.suqi8.coui.kmp.basic.SnackbarHost
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
@@ -115,7 +116,16 @@ fun CouiPage(
     // ghi backdrop như cũ.
     isRefreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
-    content: LazyListScope.() -> Unit,
+    // Nội dung pager (v1.5.4, tab Tải xuống): segmented tabs + pager
+    // không lồng được trong LazyColumn của trang (chiều cao vô hạn),
+    // nên trang nhận nguyên khối composable thay cho danh sách chung.
+    // Nhận khoảng chừa trên/dưới (thẻ tên app/thanh tab nổi) để từng
+    // trang con tự cuộn + tự kéo-làm-mới, và scrollBehavior đã ghim
+    // heightOffsetLimit = 0 khi embedded để pull-to-refresh từng trang
+    // không ăn delta cuộn. Backdrop/overlays/snackbar giữ như trang
+    // danh sách; onRefresh cấp trang để null khi dùng pagerContent.
+    pagerContent: (@Composable (PaddingValues, ScrollBehavior) -> Unit)? = null,
+    content: LazyListScope.() -> Unit = {},
 ) {
     val scrollBehavior = COUIScrollBehavior()
     // Không có TopAppBar thật đặt heightOffsetLimit (embedded: header
@@ -193,7 +203,26 @@ fun CouiPage(
                 }
                 }
             }
-            if (onRefresh != null) {
+            if (pagerContent != null) {
+                // Ghi backdrop lên Box bao ngoài pager như danh sách:
+                // thẻ tên app của khung + dialog lấy mẫu nội dung thật,
+                // segmented/pager không tự lấy mẫu chính nó.
+                Box(
+                    Modifier.fillMaxSize()
+                        .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier)
+                ) {
+                    pagerContent(
+                        PaddingValues(
+                            0.dp,
+                            embeddedTopInset +
+                                (if (topBarVisible) headerHeight + 8.dp else 8.dp),
+                            0.dp,
+                            16.dp + embeddedBottomInset,
+                        ),
+                        scrollBehavior,
+                    )
+                }
+            } else if (onRefresh != null) {
                 com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
                     isRefreshing = isRefreshing,
                     onRefresh = onRefresh,
@@ -395,7 +424,14 @@ fun CouiPage(
                     }
                     }
                 }
-                if (onRefresh != null) {
+                if (pagerContent != null) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier)
+                    ) {
+                        pagerContent(padding, scrollBehavior)
+                    }
+                } else if (onRefresh != null) {
                     com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
                         isRefreshing = isRefreshing,
                         onRefresh = onRefresh,

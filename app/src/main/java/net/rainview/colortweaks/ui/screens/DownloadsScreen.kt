@@ -1,12 +1,5 @@
 package net.rainview.colortweaks.ui.screens
 
-import com.quicktoolbox.kt.ui.swipeTabs
-import com.quicktoolbox.kt.guard.ui.components.CouiFloatingTabBar
-import com.quicktoolbox.kt.guard.ui.components.CouiTabItem
-import com.quicktoolbox.kt.guard.ui.icons.rounded.Download
-import com.quicktoolbox.kt.guard.ui.icons.rounded.SystemUpdate
-import com.quicktoolbox.kt.guard.ui.icons.rounded.Verified
-
 import android.Manifest
 import android.app.StatusBarManager
 import android.content.ClipboardManager
@@ -50,13 +43,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Settings
 import io.github.suqi8.coui.kmp.basic.Switch as CouiSwitch
 import androidx.compose.material3.Text as MaterialText
 import androidx.compose.runtime.Composable
@@ -94,6 +90,9 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.SmallTitle
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
+import io.github.suqi8.coui.kmp.basic.TabRowWithContour
+import io.github.suqi8.coui.kmp.utils.overScrollVertical
+import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.Dispatchers
@@ -186,6 +185,22 @@ fun DownloadsScreen(
             },
         )
     }
+    // Segmented tabs with a pager (v1.5.4, Skill COUI): TabRowWithContour
+    // gốc COUI (segmented tabs) + HorizontalPager gốc foundation như
+    // Coogle/docs COUI "Using with Pager". Vuốt ngang chuyển trang, ấn
+    // tab trượt tới trang; tab con giữ qua chuyển tab chính vì Pane của
+    // khung giữ composition + pagerState/tab đều rememberSaveable.
+    val pagerState = rememberPagerState(
+        initialPage = tab.ordinal,
+        pageCount = { DownloadTab.entries.size },
+    )
+    // Vị trí cuộn riêng từng trang con, giữ khi vuốt qua lại.
+    val pageListStates = listOf(
+        rememberLazyListState(),
+        rememberLazyListState(),
+        rememberLazyListState(),
+        rememberLazyListState(),
+    )
     var addDialog by rememberSaveable { mutableStateOf(AddDialog.NONE) }
     var input by rememberSaveable { mutableStateOf("") }
     var includePrerelease by remember { mutableStateOf(false) }
@@ -222,6 +237,27 @@ fun DownloadsScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    // Chuyển tab con: vào Cài đặt thì đọc lại cài đặt + trạng thái Video
+    // Engine như nút bánh răng cũ; pager trượt tới trang đích (ấn tab,
+    // route tìm kiếm/ô nhanh/thông báo/chia sẻ, thêm link xong...).
+    fun selectTab(newTab: DownloadTab) {
+        if (newTab == DownloadTab.SETTINGS && tab != DownloadTab.SETTINGS) {
+            settings = DownloadSettings.load(context)
+            VideoEngineClient.refresh(context, requestStatus = true)
+        }
+        tab = newTab
+        if (pagerState.targetPage != newTab.ordinal) {
+            scope.launch { pagerState.animateScrollToPage(newTab.ordinal) }
+        }
+    }
+    // Vuốt pager tới trang mới thì đồng bộ tab + tác dụng phụ vào
+    // Cài đặt như ấn tab; settledPage chỉ đổi khi trang đã yên nên
+    // không vòng lặp với animateScrollToPage ở selectTab.
+    LaunchedEffect(pagerState.settledPage) {
+        val settled = DownloadTab.entries[pagerState.settledPage]
+        if (settled != tab) selectTab(settled)
+    }
+
     var handledInitialNonce by rememberSaveable { mutableStateOf(0) }
     LaunchedEffect(initialNonce) {
         if (initialNonce <= 0 || initialNonce == handledInitialNonce) return@LaunchedEffect
@@ -229,17 +265,15 @@ fun DownloadsScreen(
         // Route cũ (tìm kiếm/ô nhanh/thông báo/chia sẻ) vẫn truyền
         // initialTab + initialSettings: settings vào thẳng tab con
         // Cài đặt, còn lại vào đúng tab con như trước.
-        tab = when {
-            initialSettings -> DownloadTab.SETTINGS
-            initialTab.lowercase(Locale.ROOT) == "updates" -> DownloadTab.UPDATES
-            initialTab.lowercase(Locale.ROOT) == "done" -> DownloadTab.DONE
-            initialTab.lowercase(Locale.ROOT) == "settings" -> DownloadTab.SETTINGS
-            else -> DownloadTab.DOWNLOADS
-        }
-        if (tab == DownloadTab.SETTINGS) {
-            settings = DownloadSettings.load(context)
-            VideoEngineClient.refresh(context, requestStatus = true)
-        }
+        selectTab(
+            when {
+                initialSettings -> DownloadTab.SETTINGS
+                initialTab.lowercase(Locale.ROOT) == "updates" -> DownloadTab.UPDATES
+                initialTab.lowercase(Locale.ROOT) == "done" -> DownloadTab.DONE
+                initialTab.lowercase(Locale.ROOT) == "settings" -> DownloadTab.SETTINGS
+                else -> DownloadTab.DOWNLOADS
+            },
+        )
     }
 
     LaunchedEffect(Unit) {
@@ -288,16 +322,6 @@ fun DownloadsScreen(
         socialSessionVersion = socialSessionVersion,
     )
 
-    // Chuyển tab con: vào Cài đặt thì đọc lại cài đặt + trạng thái Video
-    // Engine như nút bánh răng cũ, các tab khác giữ nguyên trạng thái.
-    fun selectTab(newTab: DownloadTab) {
-        if (newTab == DownloadTab.SETTINGS && tab != DownloadTab.SETTINGS) {
-            settings = DownloadSettings.load(context)
-            VideoEngineClient.refresh(context, requestStatus = true)
-        }
-        tab = newTab
-    }
-
     fun enqueueDownload(
         url: String,
         fileName: String = "",
@@ -316,7 +340,7 @@ fun DownloadsScreen(
             sourceLabel = sourceLabel,
             expectedSha256 = expectedSha256,
         )
-        tab = DownloadTab.DOWNLOADS
+        selectTab(DownloadTab.DOWNLOADS)
     }
 
     fun openVideoQuality(url: String) {
@@ -417,7 +441,7 @@ fun DownloadsScreen(
         if (sharedNonce <= 0 || sharedText.isBlank()) return@LaunchedEffect
         val url = DownloadEngine.extractUrl(sharedText) ?: return@LaunchedEffect
         input = url
-        tab = DownloadTab.DOWNLOADS
+        selectTab(DownloadTab.DOWNLOADS)
         addDialog = AddDialog.LINK
     }
 
@@ -524,21 +548,16 @@ fun DownloadsScreen(
                 // khung. Không nhúng (mở độc lập) giữ thanh tiêu đề +
                 // nút quay lại, vẫn không nút +/bánh răng.
                 title = stringResource(R.string.ct_dl_name),
-                modifier = Modifier.fillMaxSize()
-                    .swipeTabs { dir ->
-                        val tabs = DownloadTab.entries
-                        selectTab(
-                            tabs[(tabs.indexOf(tab) + dir).coerceIn(0, tabs.lastIndex)],
-                        )
-                    },
+                modifier = Modifier.fillMaxSize(),
                 onBack = onBack,
                 topBarVisible = !embedded,
                 embedded = embedded,
                 embeddedTopInset = topPadding,
                 embeddedBottomInset = bottomPadding,
                 snackbarHostState = snackbarHostState,
-                isRefreshing = refreshState.isRefreshing || checking,
-                onRefresh = { scope.launch { refreshState.run { doRefresh() } } },
+                // Kéo-làm-mới nằm ở từng trang con của pager (dưới),
+                // không gắn ở cấp trang nữa: một PullToRefresh bao cả
+                // pager sẽ giành delta dọc của trang con.
                 overlays = {
         when (addDialog) {
             AddDialog.NONE -> Unit
@@ -635,7 +654,7 @@ fun DownloadsScreen(
                             url = url,
                             quality = selectedVideoQuality,
                         )
-                        tab = DownloadTab.DOWNLOADS
+                        selectTab(DownloadTab.DOWNLOADS)
                     }
                     addDialog = AddDialog.NONE
                     pendingVideoUrl = ""
@@ -691,7 +710,7 @@ fun DownloadsScreen(
                             result.onSuccess {
                                 addDialog = AddDialog.NONE
                                 input = ""
-                                tab = DownloadTab.UPDATES
+                                selectTab(DownloadTab.UPDATES)
                                 showMessage(
                                     context.getString(R.string.ct_dl_github_added, it.name),
                                 )
@@ -776,12 +795,45 @@ fun DownloadsScreen(
             )
         }
                 },
-            ) {
-                item(key = "tabs") {
-                    DownloadTabs(tab = tab, onTabChange = { selectTab(it) })
-                }
-
-                when (tab) {
+                pagerContent = { insets, pageScrollBehavior ->
+                    // Segmented tabs cố định ngay dưới thẻ tên app của
+                    // khung (mẫu segmented tabs + pager của COUI), pager
+                    // chiếm phần còn lại; từng trang con là LazyColumn
+                    // riêng cuộn toàn bộ, đáy chừa qua thanh tab nổi +
+                    // nút tìm kiếm nên nút cuối luôn cuộn lên ấn được.
+                    // Chỉ thẻ tên app cố định kính mờ phía trên.
+                    Column(
+                        Modifier.fillMaxSize()
+                            .padding(top = insets.calculateTopPadding()),
+                    ) {
+                        DownloadSegmentedTabs(
+                            selectedIndex = pagerState.targetPage,
+                            onSelect = { selectTab(DownloadTab.entries[it]) },
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        HorizontalPager(
+                            state = pagerState,
+                            beyondViewportPageCount = 1,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        ) { page ->
+                            com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
+                                isRefreshing = refreshState.isRefreshing || checking,
+                                onRefresh = {
+                                    scope.launch { refreshState.run { doRefresh() } }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                                topAppBarScrollBehavior = pageScrollBehavior,
+                            ) {
+                                LazyColumn(
+                                    state = pageListStates[page],
+                                    modifier = Modifier.fillMaxSize()
+                                        .scrollEndHaptic()
+                                        .overScrollVertical(),
+                                    contentPadding = PaddingValues(
+                                        bottom = insets.calculateBottomPadding(),
+                                    ),
+                                ) {
+                when (DownloadTab.entries[page]) {
                     DownloadTab.DOWNLOADS -> {
                         val activeTasks = tasks.filter {
                             it.status != DownloadStatus.COMPLETED
@@ -1113,7 +1165,15 @@ fun DownloadsScreen(
                         },
                     )
                 }
-            }
+                                    item(key = "dl_page_tail") {
+                                        Spacer(Modifier.height(16.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+            )
 
         loginPlatform?.let { platform ->
             SocialLoginPage(
@@ -1145,18 +1205,22 @@ fun DownloadsScreen(
 }
 
 @Composable
-private fun DownloadTabs(tab: DownloadTab, onTabChange: (DownloadTab) -> Unit) {
-    // Thanh tab con COUI chuẩn Coogle (FloatingNavigationBar gốc).
-    val tabs = listOf(
-        DownloadTab.DOWNLOADS to CouiTabItem(stringResource(R.string.ct_dl_tab_downloads), Icons.Rounded.Download),
-        DownloadTab.UPDATES to CouiTabItem(stringResource(R.string.ct_dl_tab_updates), Icons.Rounded.SystemUpdate),
-        DownloadTab.DONE to CouiTabItem(stringResource(R.string.ct_dl_tab_done), Icons.Rounded.Verified),
-        DownloadTab.SETTINGS to CouiTabItem(stringResource(R.string.ct_dl_tab_settings), Icons.Rounded.Settings),
-    )
-    CouiFloatingTabBar(
-        items = tabs.map { it.second },
-        selectedIndex = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0),
-        onSelect = { onTabChange(tabs[it].first) }
+private fun DownloadSegmentedTabs(selectedIndex: Int, onSelect: (Int) -> Unit) {
+    // Segmented tabs gốc COUI (TabRowWithContour: viên nang + chỉ báo
+    // trượt của COUISegmentButtonLayout, Skill COUI mục Tabs), thay
+    // FloatingNavigationBar dùng làm tab con trước đây. Chỉ báo theo
+    // targetPage của pager nên vuốt ngang là viên chọn trượt theo;
+    // ấn tab thì pager animateScrollToPage ở selectTab.
+    TabRowWithContour(
+        tabs = listOf(
+            stringResource(R.string.ct_dl_tab_downloads),
+            stringResource(R.string.ct_dl_tab_updates),
+            stringResource(R.string.ct_dl_tab_done),
+            stringResource(R.string.ct_dl_tab_settings),
+        ),
+        selectedTabIndex = selectedIndex,
+        onTabSelected = onSelect,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
     )
 }
 
