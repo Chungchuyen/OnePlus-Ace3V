@@ -80,6 +80,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -1514,12 +1516,28 @@ private fun SocialLoginPage(
     val context = LocalContext.current
     var finished by remember(platform) { mutableStateOf(false) }
     var loading by remember(platform) { mutableStateOf(true) }
+    // Chỉ báo tải chỉ hiện lần đầu: redirect/checkpoint sau đó bật
+    // tắt overlay liên tục làm màn nháy; trang tự hiện tiến trình.
+    var firstLoadDone by remember(platform) { mutableStateOf(false) }
     var loadError by remember(platform) { mutableStateOf<String?>(null) }
     var webView by remember(platform) { mutableStateOf<WebView?>(null) }
-    BackHandler(enabled = active) {
-        val view = webView
-        if (view != null && view.canGoBack()) view.goBack() else onClose()
-    }
+    // Toàn màn hình bằng cửa sổ Dialog riêng (Nguyễn báo v1.5.7:
+    // trang đăng nhập nằm trong pane Tải xuống nên thẻ tên app/thanh
+    // tab nổi/nút tìm kiếm của khung chồng lên, và WebView nằm trong
+    // vùng ghi backdrop kính mờ của khung nên màn nháy chớp/trắng
+    // khi vẽ lại). Cửa sổ riêng phủ toàn màn hình, ngoài bản ghi
+    // backdrop, WebView vẽ ổn định; cơ chế đăng nhập/cookie giữ
+    // nguyên. Back: WebView lùi trang trước, hết lịch sử mới đóng.
+    Dialog(
+        onDismissRequest = {
+            val view = webView
+            if (view != null && view.canGoBack()) view.goBack() else onClose()
+        },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
     Column(
         Modifier
             .fillMaxSize()
@@ -1564,6 +1582,7 @@ private fun SocialLoginPage(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        setBackgroundColor(android.graphics.Color.WHITE)
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1606,7 +1625,10 @@ private fun SocialLoginPage(
                                 view: WebView?,
                                 newProgress: Int,
                             ) {
-                                if (newProgress >= 100) loading = false
+                                if (newProgress >= 100) {
+                                    loading = false
+                                    firstLoadDone = true
+                                }
                             }
                         }
                         webViewClient = object : WebViewClient() {
@@ -1652,6 +1674,7 @@ private fun SocialLoginPage(
                                 url: String?,
                             ) {
                                 loading = false
+                                firstLoadDone = true
                                 checkLoggedIn()
                             }
 
@@ -1701,7 +1724,7 @@ private fun SocialLoginPage(
                     if (webView === view) webView = null
                 },
             )
-            if (loading && loadError == null) {
+            if (loading && !firstLoadDone && loadError == null) {
                 com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress(
                     modifier = Modifier.align(Alignment.Center),
                     text = stringResource(R.string.ct_dl_account_login_loading),
@@ -1751,6 +1774,7 @@ private fun SocialLoginPage(
                 }
             }
         }
+    }
     }
 }
 
