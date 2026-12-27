@@ -164,7 +164,7 @@ fun AppAlphabetBar(
                 scope.launch { listState.scrollToItem(indexOffset + target) }
             }
         },
-        modifier = modifier.fillMaxHeight(),
+        modifier = modifier,
         selectedKey = selectedKey,
         availableKeys = availableKeys,
         showCollectKey = true,

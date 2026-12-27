@@ -12,7 +12,6 @@ import com.quicktoolbox.kt.ConfigBackup
 import com.quicktoolbox.kt.RootShell
 import com.quicktoolbox.kt.ScriptInstaller
 import com.quicktoolbox.kt.UiPrefs
-import com.quicktoolbox.kt.UpdateManager
 import com.quicktoolbox.kt.guard.GuardActivity
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,7 +34,6 @@ import org.json.JSONObject
  * Cách dùng ở Activity chủ (ComposeMainActivity):
  *  - tạo một lần: `private val actions by lazy { NativeActions(this) { /* đọc lại UiPrefs/trạng thái */ } }`
  *  - onCreate: [startScriptInstall] (thay đoạn beginInstall/ensure hiện tại),
- *    rồi [handleIntent] với intent mở app; onNewIntent cũng gọi [handleIntent].
  *  - onActivityResult: chuyển cho [handleActivityResult] trước; hàm trả true
  *    nếu đã xử lý (đúng một trong ba mã REQ_*), false nếu không phải của lớp này.
  *
@@ -390,35 +388,6 @@ class NativeActions(
         }.start()
     }
 
-    // ---------- Cập nhật giao diện/scripts (UpdateManager) ----------
-
-    /** Dòng trạng thái bản cập nhật đang dùng, như Bridge.updateInfo. */
-    fun updateInfo(): String = UpdateManager.info(act)
-
-    /** Thư mục scripts root, như Bridge.modDir. */
-    fun modDir(): String = ScriptInstaller.DIR
-
-    /** Chọn file zip cập nhật (lối tắt IMPORT và nút trong Cài đặt dùng chung). */
-    fun pickUpdate() {
-        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
-        try { @Suppress("DEPRECATION") act.startActivityForResult(i, REQ_UPDATE) }
-        catch (_: Exception) { Toast.makeText(act, "Không mở được trình chọn file", Toast.LENGTH_LONG).show() }
-    }
-
-    /** Quay về bản đóng gói sẵn: xoá bản cập nhật, cài lại scripts, [onReload]. */
-    fun resetUpdate() {
-        Thread {
-            UpdateManager.reset(act)
-            try { ScriptInstaller.ensure(act) } catch (_: Exception) {}
-            ActivityLog.record(act, ActivityLog.SRC_APP, "Đã quay về bản đóng gói sẵn (bỏ bản cập nhật scripts/giao diện)")
-            act.runOnUiThread {
-                Toast.makeText(act, "Đã quay về bản đóng gói sẵn", Toast.LENGTH_SHORT).show()
-                onReload()
-            }
-        }.start()
-    }
-
     // ---------- Xuất/nhập/khôi phục cấu hình toàn app (ConfigBackup) ----------
 
     private var pendingExportJson: String? = null
@@ -487,26 +456,13 @@ class NativeActions(
     // ---------- Lối tắt giữ icon + kết quả chọn file ----------
 
     /**
-     * Lối tắt giữ icon: nhập bản cập nhật / quay về bản gốc. Gọi từ onCreate
-     * và onNewIntent của Activity chủ. Trả true nếu intent là một trong hai
-     * action lối tắt (chuỗi action giữ nguyên như MainActivity/shortcuts.xml).
-     */
-    fun handleIntent(i: Intent?): Boolean {
-        return when (i?.action) {
-            ACTION_IMPORT -> { pickUpdate(); true }
-            ACTION_RESET -> { resetUpdate(); true }
-            else -> false
-        }
-    }
-
-    /**
-     * Xử lý kết quả chọn file cho [pickUpdate]/[exportConfig]/[importConfig]
+     * Xử lý kết quả chọn file cho [exportConfig]/[importConfig]
      * (chép từ MainActivity.onActivityResult, loadUrl thành [onReload]).
      * Activity chủ chuyển mọi onActivityResult vào đây trước; trả false nếu
      * requestCode không thuộc lớp này để Activity tự xử lý tiếp.
      */
     fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (requestCode != REQ_UPDATE && requestCode != REQ_EXPORT && requestCode != REQ_IMPORT) return false
+        if (requestCode != REQ_EXPORT && requestCode != REQ_IMPORT) return false
         val uri = data?.data
         if (resultCode != Activity.RESULT_OK || uri == null) return true
         if (requestCode == REQ_EXPORT) {
@@ -564,17 +520,6 @@ class NativeActions(
             }.start()
             return true
         }
-        // REQ_UPDATE
-        Toast.makeText(act, "Đang nhập bản cập nhật…", Toast.LENGTH_SHORT).show()
-        Thread {
-            val r = UpdateManager.import(act, uri)
-            if (r.ok) try { ScriptInstaller.ensure(act) } catch (_: Exception) {}
-            ActivityLog.record(act, ActivityLog.SRC_APP, "Nhập bản cập nhật — " + r.msg, !r.ok)
-            act.runOnUiThread {
-                Toast.makeText(act, r.msg, Toast.LENGTH_LONG).show()
-                if (r.ok) onReload()
-            }
-        }.start()
         return true
     }
 
@@ -598,12 +543,7 @@ class NativeActions(
     }
 
     companion object {
-        // Chuỗi action giữ nguyên như MainActivity để shortcuts.xml không đổi
-        // nội dung, chỉ cần đổi targetClass sang Activity Compose khi gỡ WebView.
-        const val ACTION_IMPORT = "com.quicktoolbox.kt.IMPORT"
-        const val ACTION_RESET = "com.quicktoolbox.kt.RESET"
-        // Cùng mã với MainActivity cũ; Activity chủ tránh dùng trùng ba mã này.
-        const val REQ_UPDATE = 77
+        // Mã kết quả chọn file cấu hình; Activity chủ tránh dùng trùng.
         const val REQ_EXPORT = 78
         const val REQ_IMPORT = 79
     }

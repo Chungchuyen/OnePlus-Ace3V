@@ -1502,18 +1502,20 @@ fun OverviewSection(
     val rooted: Boolean? = if (!infoLoaded) null else info["root"] == "0"
     LaunchedEffect(rooted) { onRootStatus(rooted) }
 
-    fun loadState() {
-        actions.exec(ovTb("state")) { _, out, _ ->
-            state = ovKv(out)
-            stateLoaded = true
-        }
-    }
+    var lastUnplugAt by remember { mutableStateOf(0L) }
 
     fun loadAll(fromRetry: Boolean) {
-        actions.exec(ovTb("info")) { _, out, err ->
+        // Một tiến trình root cho info + keepon (lệnh overview), bỏ
+        // tb.sh state thừa (settings/launcher/DNS/du backup) và bỏ
+        // chờ info xong mới đọc unplug: unplug chạy song song, cache
+        // 45 giây vì lịch sử pin đổi chậm (v1.5.1, Tổng quan làm mới
+        // quá lâu).
+        actions.exec(ovTb("overview")) { _, out, err ->
             val parsed = ovKv(out)
             info = parsed
             infoLoaded = true
+            state = parsed
+            stateLoaded = true
             rootError = err
             val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
             teleNote = "Cập nhật " + time + when {
@@ -1527,6 +1529,10 @@ fun OverviewSection(
                 retrying = false
                 if (parsed["root"] != "0") ovToast(ctx, "Vẫn chưa có quyền root")
             }
+        }
+        val now = System.currentTimeMillis()
+        if (unplug == null || now - lastUnplugAt > 45_000L) {
+            lastUnplugAt = now
             actions.exec(ovTb("unplug")) { _, uOut, uErr ->
                 val k = ovKv(uOut)
                 unplug = if (k.containsKey("plugged") || !k["err"].isNullOrEmpty()) k
@@ -1536,7 +1542,6 @@ fun OverviewSection(
                 )
             }
         }
-        loadState()
     }
 
     LaunchedEffect(refreshKey, reloadTick) {

@@ -116,7 +116,6 @@ fun CouiPage(
     val scrollBehavior = COUIScrollBehavior()
     val colors = COUITheme.colorScheme
     val backdrop = rememberPageBackdrop()
-    val scrollOffsetPx = maxOf(scrollBehavior.glowScrollOffsetPx(), com.quicktoolbox.kt.guard.ui.components.glowFloorPx())
     val showGlow = backdrop != null
     val popupBlur = rememberPopupMaterialBlur(if (showGlow) backdrop else null)
 
@@ -136,18 +135,31 @@ fun CouiPage(
         Box(
             modifier
                 .fillMaxSize()
-                .background(colors.background)
+                .background(colors.backgroundWithCard)
                 .padding(top = embeddedTopInset),
         ) {
             val embeddedList: @Composable () -> Unit = {
+                // Ghi backdrop lên Box bao ngoài danh sách (mẫu Skill
+                // COUI/Coogle), không ghi thẳng lên LazyColumn: ghi trên
+                // scrollable làm bản ghi lệch nội dung thấy được khi
+                // cuộn/overscroll, đầu trang chồng chữ/mất kính (v1.5.1).
+                Box(
+                    Modifier.fillMaxSize()
+                        .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier)
+                ) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
                         .scrollEndHaptic()
                         .overScrollVertical()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection)
-                        .fillMaxSize()
-                        .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier),
+                        .then(
+                            if (onRefresh == null) {
+                                Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .fillMaxSize(),
                     contentPadding = PaddingValues(
                         top = if (topBarVisible) headerHeight + 8.dp else 8.dp,
                         bottom = 16.dp + embeddedBottomInset,
@@ -155,6 +167,7 @@ fun CouiPage(
                 ) {
                     content()
                     item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
+                }
                 }
             }
             if (onRefresh != null) {
@@ -261,7 +274,12 @@ fun CouiPage(
                         {
                             TopAppBarGlow(
                                 backdrop = backdrop,
-                                scrollOffsetPx = scrollOffsetPx,
+                                scrollOffsetPx = {
+                                    maxOf(
+                                        scrollBehavior.glowScrollOffsetPx(),
+                                        com.quicktoolbox.kt.guard.ui.components.glowFloorPx(),
+                                    )
+                                },
                                 isDark = colors.isDark,
                                 baseColor = colors.backgroundWithCard,
                                 enabled = true,
@@ -325,18 +343,28 @@ fun CouiPage(
                 // nằm ngoài vùng ghi (sibling bên dưới) để blur vật liệu
                 // không tự lấy mẫu chính dialog.
                 val pageList: @Composable () -> Unit = {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier)
+                    ) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .scrollEndHaptic()
                             .overScrollVertical()
-                            .nestedScroll(scrollBehavior.nestedScrollConnection)
-                            .fillMaxSize()
-                            .then(if (showGlow) Modifier.layerBackdrop(backdrop) else Modifier),
+                            .then(
+                                if (onRefresh == null) {
+                                    Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .fillMaxSize(),
                         contentPadding = padding,
                     ) {
                         content()
                         item(key = "coui_page_tail") { Spacer(Modifier.height(32.dp)) }
+                    }
                     }
                 }
                 if (onRefresh != null) {

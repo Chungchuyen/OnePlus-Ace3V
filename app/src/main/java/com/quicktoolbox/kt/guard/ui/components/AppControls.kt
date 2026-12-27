@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -917,13 +918,58 @@ fun AppPullToRefresh(
     // đẩy vòng chỉ báo xuống dưới header, nội dung vẫn tràn lên dưới
     // header như cũ.
     indicatorTopPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    // false = màn tĩnh không có dữ liệu làm mới: không gắn giả.
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    if (!enabled) {
+        Box(modifier) { content() }
+        return
+    }
     val colors = AquamorphicTheme.colors
+    // Chốt trạng thái (v1.5.1): COUI PullToRefresh tự vào Refreshing rồi
+    // mới gọi onRefresh, và chỉ thoát khi thấy isRefreshing true -> false
+    // sau đó. Việc đồng bộ bật/tắt cờ cùng frame (hoặc không bật cờ) làm
+    // nó kẹt "Đang làm mới…" và nuốt cuộn vĩnh viễn. Wrapper tự giữ cờ
+    // tối thiểu 700ms, tắt khi việc thật xong, timeout cứng 20 giây.
+    var latched by remember { mutableStateOf(false) }
+    var sawTrue by remember { mutableStateOf(false) }
+    val currentRefreshing by rememberUpdatedState(isRefreshing)
+    LaunchedEffect(isRefreshing) {
+        if (isRefreshing) {
+            sawTrue = true
+        } else if (latched && sawTrue) {
+            kotlinx.coroutines.delay(350L)
+            latched = false
+            sawTrue = false
+        }
+    }
+    LaunchedEffect(latched) {
+        if (latched) {
+            kotlinx.coroutines.delay(700L)
+            if (!currentRefreshing) {
+                latched = false
+                sawTrue = false
+            }
+        }
+    }
+    LaunchedEffect(latched) {
+        if (latched) {
+            kotlinx.coroutines.delay(20_000L)
+            latched = false
+            sawTrue = false
+        }
+    }
+    val effectiveRefreshing = isRefreshing || latched
+    val latchedRefresh: () -> Unit = {
+        latched = true
+        sawTrue = isRefreshing
+        onRefresh()
+    }
     if (colors.isCoui) {
         io.github.suqi8.coui.kmp.basic.PullToRefresh(
-            isRefreshing = isRefreshing,
-            onRefresh = onRefresh,
+            isRefreshing = effectiveRefreshing,
+            onRefresh = latchedRefresh,
             modifier = modifier,
             contentPadding = PaddingValues(
                 top = contentPadding.calculateTopPadding() + indicatorTopPadding,
@@ -940,14 +986,14 @@ fun AppPullToRefresh(
     }
     val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
+        isRefreshing = effectiveRefreshing,
+        onRefresh = latchedRefresh,
         modifier = modifier,
         state = pullState,
         indicator = {
             androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
                 state = pullState,
-                isRefreshing = isRefreshing,
+                isRefreshing = effectiveRefreshing,
                 modifier = Modifier.align(Alignment.TopCenter)
                     .padding(top = indicatorTopPadding),
             )

@@ -59,7 +59,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
@@ -72,7 +71,6 @@ import com.quicktoolbox.kt.ConfigBackup
 import com.quicktoolbox.kt.RootShell
 import com.quicktoolbox.kt.ScriptInstaller
 import com.quicktoolbox.kt.UiPrefs
-import com.quicktoolbox.kt.UpdateManager
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import java.io.File
@@ -100,7 +98,7 @@ import com.quicktoolbox.kt.guard.ui.theme.SharedCouiThemeBridge
  *    (tối đa 6) ở Tổng quan; dùng chung [FavoritesRecentsState] với ô tìm
  *    để ghim/bỏ ghim thấy ngay ở cả hai nơi.
  *  - [SettingsScreen]: Cài đặt đầy đủ (chủ đề/kiểu/màu nút nổi bật + bộ chọn
- *    ngôn ngữ, nhập zip giao diện-scripts, xuất/nhập cấu
+ *    ngôn ngữ, xuất/nhập cấu
  *    hình + khôi phục sao lưu gần nhất, kiểm tra sức khỏe + dọn cache lời).
  *
  * Đích mở của kết quả tìm kiếm: module (Guard/Fluid/FCMfix/Coogle/ColorTweaks
@@ -1165,7 +1163,7 @@ private data class HealthRow(val label: String, val status: String, val detail: 
  *
  * [onUiPrefsChanged] gọi ngay khi chủ đề/kiểu/ngôn ngữ đổi để khung đọc
  * lại [UiPrefs] và dựng lại theme; [onConfigImported] sau nhập/khôi phục cấu
- * hình thành công; [onScriptsUpdated] sau nhập zip/dùng bản gốc.
+ * hình thành công.
  * [favoritesState] truyền vào để nhập cấu hình xong thẻ Yêu thích đọc lại ngay.
  */
 @Composable
@@ -1184,7 +1182,6 @@ fun SettingsScreen(
     favoritesState: FavoritesRecentsState? = null,
     onUiPrefsChanged: () -> Unit = {},
     onConfigImported: () -> Unit = {},
-    onScriptsUpdated: () -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1225,6 +1222,7 @@ fun SettingsScreen(
                 modifier = modifier,
                 embedded = true,
                 topPadding = topPadding,
+                bottomPadding = bottomPadding,
             )
         }
         if (colors.isCoui) {
@@ -1276,32 +1274,6 @@ fun SettingsScreen(
         scope.launch(Dispatchers.IO) { UiPrefs.syncWithRootFiles(ctx) }
     }
 
-
-    // ----- Giao diện/scripts từ file zip (pickUpdate/resetUpdate của MainActivity) -----
-    fun updateInfoText(): String = UpdateManager.info(ctx)
-        .replace("Đang dùng bản đóng gói sẵn trong app", "bản gốc")
-        .replace(Regex("^Đang dùng bản cập nhật"), "bản cập nhật")
-        .replace(Regex("^Bản cập nhật cũ( \\([^)]+\\))? đã hết hạn.*$"), "bản cập nhật cũ đã hết hạn")
-    var updateInfo by remember { mutableStateOf(updateInfoText()) }
-    var updateBusy by remember { mutableStateOf(false) }
-    val zipPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        updateBusy = true
-        Toast.makeText(ctx, "Đang nhập bản cập nhật…", Toast.LENGTH_SHORT).show()
-        scope.launch {
-            val msg = withContext(Dispatchers.IO) {
-                val r = UpdateManager.import(ctx, uri)
-                if (r.ok) runCatching { ScriptInstaller.ensure(ctx) }
-                r.msg
-            }
-            updateBusy = false
-            updateInfo = updateInfoText()
-            Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
-            onScriptsUpdated()
-        }
-    }
 
     // ----- Xuất/nhập cấu hình + khôi phục sao lưu gần nhất (ConfigBackup) -----
     var configBusy by remember { mutableStateOf(false) }
@@ -1406,26 +1378,16 @@ fun SettingsScreen(
     // Làm mới Cài đặt (nút header/kéo xuống): đọc lại giao diện, thông
     // tin scripts và yêu thích/gần đây; cờ tắt chắc chắn qua
     // AppRefreshingState kể cả lỗi/timeout.
-    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
     fun doRefresh() {
-        scope.launch {
-            refreshState.run {
-                reloadUiState()
-                updateInfo = updateInfoText()
-                favoritesState?.reload()
-            }
-        }
+        reloadUiState()
+        favoritesState?.reload()
     }
     LaunchedEffect(refreshKey) {
         if (refreshKey > 0) doRefresh()
     }
 
-    com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
-        isRefreshing = refreshState.isRefreshing,
-        onRefresh = { doRefresh() },
-        modifier = modifier.fillMaxWidth(),
-        indicatorTopPadding = topPadding,
-    ) {
+    // Cài đặt là màn cấu hình tĩnh: không pull to refresh giả (v1.5.1),
+    // nút Làm mới ở header vẫn nạp lại qua refreshKey.
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp).padding(top = topPadding + 16.dp, bottom = bottomPadding),
@@ -1498,48 +1460,6 @@ fun SettingsScreen(
                 selected = setOf(style),
                 modifier = Modifier.fillMaxWidth()
             ) { applyUiPref("style", it) }
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "Giao diện/scripts: $updateInfo",
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                color = colors.textSecondary
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-                    label = "Nhập file zip cập nhật",
-                    onClick = {
-                        zipPicker.launch(
-                            arrayOf(
-                                "application/zip",
-                                "application/x-zip-compressed",
-                                "application/octet-stream"
-                            )
-                        )
-                    },
-                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
-                    enabled = !updateBusy,
-                )
-                com.quicktoolbox.kt.guard.ui.components.AppButton(
-                    label = "Dùng bản gốc",
-                    onClick = {
-                        updateBusy = true
-                        scope.launch {
-                            withContext(Dispatchers.IO) {
-                                UpdateManager.reset(ctx)
-                                runCatching { ScriptInstaller.ensure(ctx) }
-                            }
-                            updateBusy = false
-                            updateInfo = updateInfoText()
-                            Toast.makeText(ctx, "Đã quay về bản đóng gói sẵn", Toast.LENGTH_SHORT).show()
-                            onScriptsUpdated()
-                        }
-                    },
-                    kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
-                    enabled = !updateBusy,
-                )
-            }
         }
 
         SettingsCard {
@@ -1810,7 +1730,6 @@ fun SettingsScreen(
             neutralText = "Khôi phục",
             onNeutral = doRestore,
         )
-    }
     }
 }
 

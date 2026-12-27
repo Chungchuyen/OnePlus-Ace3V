@@ -90,8 +90,6 @@ fun HomeScreen(
         stringResource(R.string.ct_home_status_inactive_subtitle)
     }
 
-    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
-    val refreshScope = androidx.compose.runtime.rememberCoroutineScope()
     CouiPage(
         title = stringResource(R.string.ct_home_title),
         modifier = modifier,
@@ -99,12 +97,6 @@ fun HomeScreen(
         onBack = onBack,
         useLargeTitle = onBack == null,
         listState = listState,
-        isRefreshing = refreshState.isRefreshing,
-        onRefresh = {
-            refreshScope.launch {
-                refreshState.run { XposedBridgeState.refreshActiveScopes() }
-            }
-        },
         actions = {
             if (onBack == null) {
                 HomeToMainButton(tint = COUITheme.colorScheme.labelPrimary)

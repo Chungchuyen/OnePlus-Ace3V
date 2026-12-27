@@ -2045,8 +2045,6 @@ private fun DownloadSettingsPage(
         val power = context.getSystemService(PowerManager::class.java)
         power?.isIgnoringBatteryOptimizations(context.packageName) == true
     }
-    val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
-
     CouiPage(
         title = stringResource(R.string.ct_dl_settings_title),
         onBack = onBack,
@@ -2054,18 +2052,6 @@ private fun DownloadSettingsPage(
         embeddedTopInset = topPadding,
         embeddedBottomInset = bottomPadding,
         snackbarHostState = snackbarHostState,
-        isRefreshing = refreshState.isRefreshing || videoEngineState.checking,
-        onRefresh = {
-            scope.launch {
-                refreshState.run {
-                    onSettingsChange(DownloadSettings.load(context))
-                    socialLoggedIn = SocialPlatform.entries.associateWith {
-                        SocialSession.isLoggedIn(context, it)
-                    }
-                    VideoEngineClient.refresh(context, requestStatus = true)
-                }
-            }
-        },
     ) {
         item(key = "download_settings_title") {
             SmallTitle(text = stringResource(R.string.ct_dl_settings_downloads))

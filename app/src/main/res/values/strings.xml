@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="sc_import">Nhập bản cập nhật</string>
-    <string name="sc_import_long">Nhập file zip cập nhật giao diện/scripts</string>
-    <string name="sc_reset">Dùng bản gốc</string>
-    <string name="sc_reset_long">Xoá bản cập nhật, quay về bản đóng gói sẵn</string>
     <string name="sc_guard">OnePlus Guard</string>
     <string name="sc_guard_long">Mở OnePlus Guard: OTA, phân vùng, flash sau OTA</string>
     <string name="sc_fcmfix">FCMfix ColorOS</string>

@@ -782,7 +782,7 @@ private fun CouiSettingsTab(
     CouiPageScaffold(
         title = stringResource(R.string.cg_tab_settings),
     ) { pagePadding, scrollBehavior, horizontalPadding ->
-        CouiPageList(listState, pagePadding.withBottomBar(bottomBarPadding), scrollBehavior, isRefreshing = state.refreshing, onRefresh = onRefresh) {
+        CouiPageList(listState, pagePadding.withBottomBar(bottomBarPadding), scrollBehavior) {
             couiGroup("group_other_settings", R.string.cg_group_other_settings, horizontalPadding) {
                 otherSettingsRows(state, onSetting, onCompanion, onCompanionInfo, onRestart)
             }
@@ -1158,13 +1158,8 @@ private fun MaterialSettingsTab(
     onAbout: () -> Unit,
     onRefresh: () -> Unit = {},
 ) {
-    com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
-        isRefreshing = state.refreshing,
-        onRefresh = onRefresh,
-        modifier = modifier,
-    ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
@@ -1176,7 +1171,6 @@ private fun MaterialSettingsTab(
             appearanceRows(state, onUiStyle, onIconVisibility, onAbout)
         }
         Spacer(Modifier.height(24.dp))
-    }
     }
 }
 

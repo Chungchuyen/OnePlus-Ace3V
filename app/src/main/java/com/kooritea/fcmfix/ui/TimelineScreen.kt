@@ -122,7 +122,7 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
             topAppBarScrollBehavior = scrollBehavior,
             indicatorTopPadding = padding.calculateTopPadding(),
         ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = if (AquamorphicTheme.colors.isCoui) 104.dp else 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = if (AquamorphicTheme.colors.isCoui) 128.dp else 24.dp)) {
                 item {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())

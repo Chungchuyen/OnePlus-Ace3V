@@ -431,7 +431,6 @@ private fun ClockSlider(
         valueLabel = value.toString(),
         range = range,
         summary = stringResource(hintRes),
-        steps = (range.last - range.first - 1).coerceAtLeast(0),
         insideMargin = io.github.suqi8.coui.kmp.basic.BasicComponentDefaults.InsideMargin,
         onValueChange = { onChange(it.coerceIn(range.first, range.last)) },
     )

@@ -1,7 +1,7 @@
 # Quy tắc OnePlus Ace3V — đọc trước khi sửa
 
 ## Trả file
-- App chính Compose 100% (không WebView/Bridge/webroot; ngoại lệ duy nhất WebView đăng nhập Facebook). Chỉ sửa scripts: zip cập nhật (`scripts/`, luôn kèm `scripts/module.prop`) + project zip đầy đủ.
+- App chính Compose 100% (không WebView/Bridge/webroot; ngoại lệ duy nhất WebView đăng nhập Facebook). Cập nhật qua GitHub Release/tab Tải xuống; nhập file zip cập nhật đã bỏ hẳn v1.5.1 (Nguyễn chốt), không còn overlay scripts.
 - Đụng Kotlin/Manifest/res/Gradle: project zip đầy đủ, đẩy GitHub build APK cài đè. Nguyễn đã chốt Muse tự đẩy, tự build, tự sửa lỗi tới xanh, không hỏi lại (thẻ phê duyệt hệ thống thì chờ Nguyễn bấm).
 - Zip không chứa `build/`, `.gradle/`, `__pycache__`, `.git`; giữ `gradlew` +x, wrapper jar, `app/keystore/qt.p12`, `.github/`, ngày giờ sửa thật của file.
 
@@ -42,3 +42,5 @@
 - Sheet/dialog dùng chung (icon i, AppButton) đọc AquamorphicTheme: module tự bọc COUITheme riêng (ColorTweaks, Coogle) PHẢI bọc thêm SharedCouiThemeBridge (nhánh M3: ProvideAquamorphicM3), thiếu là LocalAquamorphicColors rơi về mặc định sáng M3, sheet trắng nút tím lệch theme tối (v1.4.3 ColorTweaks, sửa v1.4.4). Phân loại phụ đề: chỉ hướng dẫn/phụ lục ẩn sau icon i, trạng thái/số liệu giữ hiện không icon thừa (Nguyễn chốt 2026-12-26).
 - Đừng ẩn trạng thái (v1.4.5, Nguyễn chốt cứng): trạng thái/giá trị đang chọn/số liệu luôn hiện trên hàng, không bao giờ sau icon i; `splitGuideSummary` fail-visible, chỉ hướng dẫn dài nhiều câu không dấu hiệu trạng thái mới ẩn, câu lẫn thì hiện câu trạng thái đầu + hướng dẫn vào i. Hàng chọn một-trong-vài-mục dùng OverlayDropdownPreference/AppDropdownButton menu con thả xuống tại chỗ có dấu tích, không ấn xoay vòng, không hộp thoại chọn cho ít mục.
 - Hàng chọn một-trong-vài-mục KHÔNG nhét icon i vào bottomAction (v1.4.5 lỗi: i rơi hàng riêng, khoảng trống lớn giữa Chế độ chặn và Áp dụng ngay — Nguyễn báo "Gì thế này"): GuideOverlayDropdownPreference tự dựng một hàng, tên trái, i + giá trị + mũi chọn phải cùng hàng, menu OverlayDropdownPopup đủ tham số bắt buộc gồm onDismissFinished.
+
+- Vòng sửa lỗi giao diện v1.5.1 (Nguyễn báo trên máy 27/12/2026): ghi backdrop kính mờ lên Box bao ngoài danh sách, không ghi thẳng LazyColumn; root Scaffold COUI (popup host) ngoài Scaffold chứa thanh tab để sheet/dialog phủ thanh tab; AppPullToRefresh tự chốt cờ tối thiểu 700ms + timeout 20s (COUI kẹt Đang làm mới nếu cờ bật/tắt cùng frame), màn tĩnh không gắn pull to refresh; AlphabetIndexBar chiều cao do nơi gọi quyết định, canh vùng danh sách, padding đáy list dưới thanh tab nổi đủ hàng cuối cuộn qua.

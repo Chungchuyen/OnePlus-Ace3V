@@ -94,7 +94,7 @@ object ScriptInstaller {
 
     private fun ensureInner(ctx: Context): Outcome {
         val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-        val mark = "${BuildConfig.VERSION_CODE}-${pi.lastUpdateTime}-${UpdateManager.stamp(ctx)}"
+        val mark = "${BuildConfig.VERSION_CODE}-${pi.lastUpdateTime}"
         // Một lệnh su duy nhất cho đường thường (scripts đã cài + kiểm tra/tạo
         // module boot helper), thay cho hai lệnh su nối tiếp như trước.
         val chk = RootShell.run(
@@ -115,8 +115,9 @@ object ScriptInstaller {
             val stage = File(ctx.cacheDir, "stage")
             stage.deleteRecursively(); stage.mkdirs()
             copyAssets(ctx, "scripts", stage)
-            if (!UpdateManager.isStale(ctx)) // bản cập nhật (chưa hết hạn) đè lên bản đóng gói
-                UpdateManager.scripts(ctx).takeIf { it.isDirectory }?.copyRecursively(stage, overwrite = true)
+            // Dọn overlay zip cập nhật cũ (tính năng đã bỏ v1.5.1).
+            File(ctx.filesDir, "update").deleteRecursively()
+            File(ctx.filesDir, "update_new").deleteRecursively()
             val r = RootShell.run(
                 "rm -rf $DIR && mkdir -p $DIR && cp -a '${stage.absolutePath}'/. $DIR/ && " +
                     "chmod -R 755 $DIR && { restorecon -R $DIR 2>/dev/null; true; } && echo '$mark' > $DIR/.mark && echo ok", 60000)
@@ -148,7 +149,7 @@ object ScriptInstaller {
      * app, giữ nguyên cấu hình Hey Google/Android Auto của Coogle), module
      * cập nhật xong chờ khởi động lại máy mới áp dụng. Module nào người dùng
      * đã xoá thì không tự tạo lại/cập nhật. Chạy trên luồng nền của ensure()
-     * (mở app / nhập zip / quay về bản gốc). Trả về tên các module vừa cập nhật.
+     * (mở app). Trả về tên các module vừa cập nhật.
      */
     fun ensureCompanionModules(ctx: Context): List<String> {
         val updated = mutableListOf<String>()

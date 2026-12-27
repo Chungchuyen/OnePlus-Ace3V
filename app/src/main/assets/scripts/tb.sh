@@ -1179,6 +1179,7 @@ $ABLOG" ;;
 
 case "$1" in
   info)   do_info ;;
+  overview) do_info; echo "keepon=$(keepon_state)" ;;
   report) do_report ;;
   unplug) do_unplug ;;
   state)  do_state ;;

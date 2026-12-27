@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -217,7 +218,7 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                     .then(if (searchState != null) Modifier.topAppBarSearchContent(searchState) else Modifier),
                 contentPadding = PaddingValues(
                     top = padding.calculateTopPadding() + 12.dp,
-                    bottom = if (AquamorphicTheme.colors.isCoui) 104.dp else 24.dp,
+                    bottom = if (AquamorphicTheme.colors.isCoui) 128.dp else 24.dp,
                     end = if (shown.size >= 12) 40.dp else 0.dp,
                 ),
             ) {
@@ -279,8 +280,14 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                 )
             },
             listState = listState,
+            // Thanh chữ cái chỉ canh vùng danh sách app: dưới thẻ Tự
+            // động cho phép + chip lọc + dòng đếm, trên thanh tab nổi.
             modifier = Modifier.align(Alignment.CenterEnd)
-                .padding(top = padding.calculateTopPadding()),
+                .fillMaxHeight()
+                .padding(
+                    top = padding.calculateTopPadding() + 196.dp,
+                    bottom = if (AquamorphicTheme.colors.isCoui) 112.dp else 0.dp,
+                ),
             indexOffset = 2 + if (state.apps != null && shown.isNotEmpty()) 1 else 0,
         )
         }

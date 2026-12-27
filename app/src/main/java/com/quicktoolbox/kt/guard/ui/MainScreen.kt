@@ -277,6 +277,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                     modifier = Modifier.fillMaxSize(),
                     topAppBarScrollBehavior = headerScrollBehavior,
                     indicatorTopPadding = headerHeight,
+                    enabled = tab != MainTab.MANUAL,
                 ) {
                 if (tab == MainTab.BACKUP) {
                         Box(

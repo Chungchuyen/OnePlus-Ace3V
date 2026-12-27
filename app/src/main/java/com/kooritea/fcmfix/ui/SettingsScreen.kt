@@ -79,22 +79,18 @@ fun SettingsScreen(
     // thanh trên trong suốt + TopAppBarGlow khi đã cuộn.
     val couiScrollBehavior = COUIScrollBehavior()
     val glowBackdrop = rememberCouiBackdrop()
-    val scrollOffsetPx = maxOf(couiScrollBehavior.glowScrollOffsetPx(), com.quicktoolbox.kt.guard.ui.components.glowFloorPx())
     val showGlow = glowBackdrop != null
     val content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit = { padding ->
-        // Kéo xuống làm mới theo Skill COUI: đọc lại trạng thái/cấu hình
-        // FCMfix đúng hàm hiện có.
-        com.quicktoolbox.kt.guard.ui.components.AppPullToRefresh(
-            isRefreshing = state.refreshing,
-            onRefresh = actions::refreshStatus,
-            modifier = Modifier.fillMaxSize(),
-            topAppBarScrollBehavior = if (isCoui) couiScrollBehavior else null,
-            indicatorTopPadding = padding.calculateTopPadding(),
+        // Màn công tắc cấu hình tĩnh: không gắn pull to refresh giả
+        // (v1.5.1). Ghi backdrop lên Box bao ngoài, không ghi thẳng
+        // LazyColumn (chồng chữ/mất kính đầu trang).
+        Box(
+            Modifier.fillMaxSize()
+                .couiRecord(if (showGlow) glowBackdrop else backdrop)
         ) {
         LazyColumn(
             Modifier.fillMaxSize()
-                .then(if (isCoui) Modifier.nestedScroll(couiScrollBehavior.nestedScrollConnection) else Modifier)
-                .couiRecord(if (showGlow) glowBackdrop else backdrop),
+                .then(if (isCoui) Modifier.nestedScroll(couiScrollBehavior.nestedScrollConnection) else Modifier),
             contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = 24.dp),
         ) {
             item { SectionHeader(stringResource(R.string.push)) }
@@ -211,7 +207,12 @@ fun SettingsScreen(
                         {
                             TopAppBarGlow(
                                 backdrop = glowBackdrop,
-                                scrollOffsetPx = scrollOffsetPx,
+                                scrollOffsetPx = {
+                                    maxOf(
+                                        couiScrollBehavior.glowScrollOffsetPx(),
+                                        com.quicktoolbox.kt.guard.ui.components.glowFloorPx(),
+                                    )
+                                },
                                 isDark = COUITheme.colorScheme.isDark,
                                 baseColor = COUITheme.colorScheme.backgroundWithCard,
                                 enabled = true,

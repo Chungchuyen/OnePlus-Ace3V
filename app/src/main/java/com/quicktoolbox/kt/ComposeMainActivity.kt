@@ -208,7 +208,6 @@ class ComposeMainActivity : ComponentActivity() {
         )
         enableEdgeToEdge()
         actions.startScriptInstall()
-        actions.handleIntent(intent)
         parseNavIntent(intent)?.let { navRequest = it; navNonce++ }
         setContent {
             val tick = uiTick
@@ -242,7 +241,6 @@ class ComposeMainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        actions.handleIntent(intent)
         parseNavIntent(intent)?.let { navRequest = it; navNonce++ }
     }
 
@@ -307,7 +305,7 @@ private fun MainShell(
     fun refreshPane(key: String) { refreshKeys = refreshKeys + (key to refreshKeyFor(key) + 1) }
     // Đang làm mới (nút header/kéo xuống): hiện CompProgressIndicator ở
     // nút Làm mới + vòng kéo-làm-mới của pane; tắt chắc chắn sau tối đa
-    // 3 giây kể cả lệnh root bên dưới chậm/lỗi (không chạy nền/polling,
+    // 1,2 giây kể cả lệnh root bên dưới chậm/lỗi (không chạy nền/polling,
     // dữ liệu vẫn nạp tiếp theo refreshKey như cũ).
     var refreshingPane by remember { mutableStateOf<String?>(null) }
     var refreshNonce by remember { mutableIntStateOf(0) }
@@ -319,7 +317,7 @@ private fun MainShell(
     }
     LaunchedEffect(refreshNonce) {
         if (refreshingPane != null) {
-            kotlinx.coroutines.delay(3_000L)
+            kotlinx.coroutines.delay(1_200L)
             refreshingPane = null
         }
     }
@@ -508,6 +506,10 @@ private fun MainShell(
     val headerScrollBehavior = COUIScrollBehavior()
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(96.dp) }
+    // Root Scaffold COUI (popup host Overlay*) phải NGOÀI Scaffold M3
+    // chứa thanh tab: để trong content thì sheet/dialog render dưới
+    // slot bottomBar, thanh tab + nút tìm kiếm đè đáy sheet (v1.5.1).
+    CouiOverlayHost(backdrop = tabBackdrop) {
     Scaffold(
         bottomBar = {
             // Thanh tab dưới: Tổng quan/Mạng/Tải xuống + nút tìm kiếm bên
@@ -616,7 +618,6 @@ private fun MainShell(
         // COUI phải giữ vỏ ModalBottomSheet/WindowDialog). Nhánh M3
         // CouiOverlayHost không bọc gì thêm. Backdrop ghi nội dung vẫn
         // ở Box trong, header/sheet ngoài vùng ghi.
-        CouiOverlayHost(backdrop = tabBackdrop) {
         Box(Modifier.fillMaxSize()) {
         Box(
             Modifier.fillMaxSize()
@@ -786,13 +787,7 @@ private fun MainShell(
                 )
             }
             Pane("search") {
-                AppPullToRefresh(
-                    isRefreshing = refreshingPane == "search",
-                    onRefresh = { triggerRefresh("search") },
-                    modifier = Modifier.fillMaxSize(),
-                    topAppBarScrollBehavior = headerScrollBehavior,
-                    indicatorTopPadding = headerHeight,
-                ) {
+                // Chỉ mục tìm kiếm tĩnh: không pull to refresh giả.
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp)
@@ -833,7 +828,6 @@ private fun MainShell(
                     )
                     Spacer(Modifier.height(bottomInset + 16.dp))
                 }
-                }
             }
             Pane("settings") {
                 SettingsScreen(
@@ -846,7 +840,6 @@ private fun MainShell(
                     favoritesState = favState,
                     onUiPrefsChanged = onUiPrefsChanged,
                     onConfigImported = { favState.reload(); refreshAllPanes(); onUiPrefsChanged() },
-                    onScriptsUpdated = { refreshAllPanes() }
                 )
             }
             }

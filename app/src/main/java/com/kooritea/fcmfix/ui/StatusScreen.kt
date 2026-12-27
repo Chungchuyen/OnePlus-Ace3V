@@ -116,7 +116,7 @@ fun StatusTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier:
             topAppBarScrollBehavior = scrollBehavior,
             indicatorTopPadding = padding.calculateTopPadding(),
         ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = if (AquamorphicTheme.colors.isCoui) 104.dp else 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = if (AquamorphicTheme.colors.isCoui) 128.dp else 24.dp)) {
                 item { SummaryCard(if (state.loading) null else report?.summary()) }
                 if (report == null || state.loading) return@LazyColumn
                 item { StatusMetrics(state) }
