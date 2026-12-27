@@ -57,6 +57,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -96,6 +97,7 @@ import shop.terramoor.github.io.settings.FluidLyricsUiState
 import shop.terramoor.github.io.settings.ManualLyricCandidate
 import shop.terramoor.github.io.settings.XposedConnectionState
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * Viewport-fitted "Customize / Tùy biến" hub pinned cleanly above the Floating NavBar.

@@ -1615,9 +1615,9 @@ private fun CouiTitleInfoIcon(
             ) {
                 CouiIcon(
                     COUIIcons.Info,
-                    contentDescription = stringResource(R.string.cg_action_more_info),
+                    contentDescription = stringResource(R.string.cg_action_view_info, topicTitle),
                     modifier = Modifier.size(16.5.dp),
-                    tint = COUITheme.colorScheme.onSurfaceVariantSummary,
+                    tint = COUITheme.colorScheme.labelSecondary,
                 )
             }
         }
@@ -1660,7 +1660,7 @@ private fun MaterialTitleInfoIcon(
             ) {
                 Icon(
                     ControlIcons.OutlinedInfo,
-                    contentDescription = stringResource(R.string.cg_action_more_info),
+                    contentDescription = stringResource(R.string.cg_action_view_info, topicTitle),
                     modifier = Modifier.size(17.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1693,6 +1693,7 @@ private fun CouiInfoArrowPreference(
     enabled: Boolean,
     onClick: () -> Unit,
     onInfo: () -> Unit,
+    infoGuide: String? = null,
 ) {
     val colors = COUITheme.colorScheme
     BasicComponent(
@@ -1714,7 +1715,7 @@ private fun CouiInfoArrowPreference(
                 fontSize = 16.sp,
                 color = if (enabled) colors.labelPrimary else colors.disabledNeutral,
             )
-            CouiTitleInfoIcon(title, onInfo)
+            CouiTitleInfoIcon(title, onInfo, infoGuide)
         }
         CouiText(
             text = summary,
@@ -1734,6 +1735,7 @@ private fun SettingRow(
     enabled: Boolean = true,
     onClick: () -> Unit,
     onInfo: (() -> Unit)? = null,
+    infoGuide: String? = null,
 ) {
     if (LocalUiStyle.current.isCouiLike) {
         if (onInfo != null) {
@@ -1754,7 +1756,7 @@ private fun SettingRow(
 @Composable
 internal fun MaterialSettingRow(index: Int, count: Int, icon: ImageVector, title: String, summary: String?,
     onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
-    onInfo: (() -> Unit)? = null,
+    onInfo: (() -> Unit)? = null, infoGuide: String? = null,
     trailing: @Composable () -> Unit = { Icon(ControlIcons.KeyboardArrowRight, null) }) {
     SegmentedListItem(
         modifier = modifier.fillMaxWidth(),
@@ -1792,7 +1794,7 @@ internal fun CouiRowIcon(icon: ImageVector, enabled: Boolean = true) {
 @Composable
 internal fun ToggleRow(index: Int, count: Int, icon: ImageVector, title: String, summary: String?,
     checked: Boolean?, enabled: Boolean, onChange: (Boolean) -> Unit, saving: Boolean = false,
-    onInfo: (() -> Unit)? = null) {
+    onInfo: (() -> Unit)? = null, infoGuide: String? = null) {
     val stateLabel = stringResource(if (saving) R.string.cg_a11y_state_saving else when (checked) {
         true -> R.string.cg_a11y_state_on
         false -> R.string.cg_a11y_state_off
@@ -1852,7 +1854,7 @@ internal fun ToggleRow(index: Int, count: Int, icon: ImageVector, title: String,
                         fontSize = 16.sp,
                         color = if (toggleEnabled) colors.labelPrimary else colors.disabledNeutral,
                     )
-                    CouiTitleInfoIcon(title, onInfo)
+                    CouiTitleInfoIcon(title, onInfo, infoGuide)
                 }
                 if (summary != null) {
                     CouiText(
@@ -1865,7 +1867,7 @@ internal fun ToggleRow(index: Int, count: Int, icon: ImageVector, title: String,
         }
         return
     }
-    MaterialSettingRow(index, count, icon, title, summary, toggle, Modifier.semantics(properties = switchState), toggleEnabled, onInfo = onInfo) {
+    MaterialSettingRow(index, count, icon, title, summary, toggle, Modifier.semantics(properties = switchState), toggleEnabled, onInfo = onInfo, infoGuide = infoGuide) {
         if (checked == null) {
             Box(Modifier.size(width = 52.dp, height = 32.dp).background(
                 MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(16.dp)))

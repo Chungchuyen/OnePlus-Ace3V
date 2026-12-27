@@ -1,5 +1,6 @@
 package com.quicktoolbox.kt.guard.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -159,7 +160,7 @@ fun CouiGlowHeader(
             // (lỗi kính mờ Companion đi kèm). Có backdrop thì nền trong
             // suốt để TopAppBarGlow lấy mẫu nội dung như Skill COUI.
             if (backdrop == null && colors.isCoui) {
-                androidx.compose.foundation.background(
+                Modifier.background(
                     COUITheme.colorScheme.backgroundWithCard
                 )
             } else {
