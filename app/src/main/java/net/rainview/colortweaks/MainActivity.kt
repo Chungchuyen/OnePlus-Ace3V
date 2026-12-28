@@ -22,6 +22,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -42,6 +44,7 @@ import net.rainview.colortweaks.config.UiSettingsState
 import net.rainview.colortweaks.download.DownloadEngine
 import net.rainview.colortweaks.download.DownloadStore
 import net.rainview.colortweaks.config.XposedBridgeState
+import net.rainview.colortweaks.ui.LocalCouiBackdropEnabled
 import net.rainview.colortweaks.ui.Route
 import net.rainview.colortweaks.ui.screens.LuckyToolScreen
 import net.rainview.colortweaks.ui.screens.MaintenanceScreen
@@ -489,6 +492,14 @@ class MainActivity : ComponentActivity() {
                         }
                         }
                         if (currentRoute in pagerRoutes) {
+                            // Trong lúc pager trượt, tắt ghi backdrop/kính
+                            // mờ từng trang: bản ghi nằm trong vùng đang
+                            // dịch chuyển vẽ lệch vị trí, nội dung chồng
+                            // bóng/nhân đôi (video v1.6.4). Yên vị bật lại.
+                            CompositionLocalProvider(
+                                LocalCouiBackdropEnabled provides
+                                    !pagerState.isScrollInProgress
+                            ) {
                             HorizontalPager(
                                 state = pagerState,
                                 // Giữ trang kề đã mở trong viewport như tab
@@ -500,18 +511,24 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxSize(),
                             ) { page ->
                                 val route = pagerRoutes[page]
-                                if (route in visitedRoutes ||
-                                    page == pagerState.targetPage ||
-                                    page == pagerState.currentPage
-                                ) {
-                                    routeContent(route)
-                                } else {
-                                    Box(
-                                        Modifier.fillMaxSize().background(
-                                            COUITheme.colorScheme.background
+                                // Nền đặc + cắt đúng khung trang: trang kề
+                                // giữ sẵn không lộ qua khoảng trống của
+                                // trang đang trượt.
+                                Box(
+                                    Modifier.fillMaxSize()
+                                        .clipToBounds()
+                                        .background(
+                                            COUITheme.colorScheme.backgroundWithCard
                                         )
-                                    )
+                                ) {
+                                    if (route in visitedRoutes ||
+                                        page == pagerState.targetPage ||
+                                        page == pagerState.currentPage
+                                    ) {
+                                        routeContent(route)
+                                    }
                                 }
+                            }
                             }
                         } else {
                             routeContent(currentRoute)

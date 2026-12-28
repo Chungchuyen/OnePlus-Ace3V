@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +70,18 @@ import io.github.suqi8.coui.kmp.icon.extended.Back
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.overScrollVertical
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
+
+/**
+ * Bật/tắt ghi backdrop + kính mờ đầu trang của [CouiPage]. Pager
+ * ColorTweaks tắt trong lúc trượt trang: mỗi trang tự ghi backdrop
+ * trong vùng đang bị pager dịch chuyển, bản ghi vẽ lệch vị trí so
+ * với nội dung thật nên chữ chồng bóng/nhân đôi trong lúc trượt
+ * (Nguyễn báo video v1.6.4). Tab chính không bị vì khung chính ghi
+ * một bản cố định bao ngoài pager, bản ghi không dịch chuyển.
+ * Trang yên vị thì bật lại, kính mờ đầu trang như cũ; trong lúc
+ * trượt thanh tiêu đề dùng nền đặc.
+ */
+val LocalCouiBackdropEnabled = compositionLocalOf { true }
 
 /**
  * Khung trang COUI. Mặc định là trang độc lập: Scaffold COUI + thanh tiêu đề
@@ -160,8 +173,13 @@ fun CouiPage(
     // (thanh đó nằm trong pane, lấy mẫu bản ghi khung là tự lấy mẫu).
     val shellBackdrop = LocalPageBackdrop.current
     val ownBackdrop = rememberPageBackdrop()
+    val backdropEnabled = LocalCouiBackdropEnabled.current
     val reuseShellBackdrop = embedded && !topBarVisible && shellBackdrop != null
-    val backdrop = if (reuseShellBackdrop) shellBackdrop else ownBackdrop
+    val backdrop = when {
+        !backdropEnabled -> null
+        reuseShellBackdrop -> shellBackdrop
+        else -> ownBackdrop
+    }
     val showGlow = backdrop != null
     // Chỉ ghi khi backdrop là của chính trang; dùng chung của khung thì
     // khung đã ghi pane này rồi, ghi lại là lồng hai lớp như lỗi trên.
