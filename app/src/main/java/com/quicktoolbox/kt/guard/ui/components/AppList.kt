@@ -278,7 +278,11 @@ fun AppListRow(
             AppListTrailingMode.NONE -> Role.Button
         },
         enabled = entry.enabled,
-        selected = entry.selected,
+        // Nền xám "đã chọn" của BasicComponent chỉ dùng khi hàng tự nó
+        // là lựa chọn (tick/radio/ấn để chọn). Hàng công tắc thì công
+        // tắc đã thể hiện trạng thái, bật lên mà hàng vẫn xám thì sai
+        // (AdBlock/Ẩn thanh trạng thái, Nguyễn báo 28/12).
+        selected = entry.selected && trailingMode != AppListTrailingMode.SWITCH,
     )
 }
 

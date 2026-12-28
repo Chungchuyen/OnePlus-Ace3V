@@ -51,6 +51,7 @@ import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.Chip as CouiChip
 import io.github.suqi8.coui.kmp.basic.TextButton as CouiTextButton
 import io.github.suqi8.coui.kmp.basic.topAppBarSearchContent
+import io.github.suqi8.coui.kmp.basic.topAppBarSearchResults
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import com.kooritea.fcmfix.util.SelfCheck.Level
 import java.util.Locale
@@ -97,8 +98,11 @@ enum class AppFilter(val labelRes: Int) {
 
 fun AppItem.matches(query: String): Boolean {
     if (query.isBlank()) return true
-    val q = query.trim().lowercase(Locale.ROOT)
-    return app.label.lowercase(Locale.ROOT).contains(q) || app.packageName.lowercase(Locale.ROOT).contains(q)
+    // Tìm không phân biệt dấu như danh sách chọn app (AppPicker):
+    // gõ "anh" vẫn thấy "Ảnh", gõ "coc coc" vẫn thấy "Cốc Cốc".
+    val q = com.quicktoolbox.kt.guard.ui.components.foldAppName(query.trim())
+    return com.quicktoolbox.kt.guard.ui.components.foldAppName(app.label).contains(q) ||
+        app.packageName.lowercase(Locale.ROOT).contains(q)
 }
 
 /** "Push received 5 min ago". */
@@ -198,6 +202,49 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                                 onToggle = { actions.setAllowed(item.app, it) },
                                 onClick = { nav.openApp(item.app.packageName) },
                             )
+                        }
+                    }
+                }
+            }
+        }
+        // Kết quả tìm kiếm phải có list riêng (Skill COUI: trang mờ đi
+        // bằng topAppBarSearchContent thì kết quả hiện bằng
+        // topAppBarSearchResults — trước đây thiếu nên bấm tìm là đen màn).
+        if (searchState != null && searchState.isResultsVisible) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().topAppBarSearchResults(searchState),
+                contentPadding = PaddingValues(
+                    top = padding.calculateTopPadding() + 12.dp,
+                    bottom = 128.dp,
+                ),
+            ) {
+                when {
+                    state.apps == null -> item {
+                        Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
+                            com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress()
+                        }
+                    }
+                    shown.isEmpty() -> item {
+                        Text(
+                            stringResource(R.string.apps_no_matches),
+                            Modifier.fillMaxWidth().padding(48.dp),
+                            style = COUITheme.textStyles.bodyM,
+                            color = COUITheme.colorScheme.labelSecondary,
+                        )
+                    }
+                    else -> {
+                        item { NoteText(stringResource(R.string.apps_count, shown.size, items.size)) }
+                        itemsIndexed(shown, key = { _, item -> item.app.packageName }) { index, item ->
+                            Column(Modifier.groupItem(index, shown.size)) {
+                                AppRowItem(
+                                    item,
+                                    index = index,
+                                    count = shown.size,
+                                    enabled = editable,
+                                    onToggle = { actions.setAllowed(item.app, it) },
+                                    onClick = { nav.openApp(item.app.packageName) },
+                                )
+                            }
                         }
                     }
                 }
