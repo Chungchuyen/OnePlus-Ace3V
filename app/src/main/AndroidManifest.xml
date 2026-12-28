@@ -261,11 +261,6 @@
             android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.Dialog.Alert" />
 
-        <activity
-            android:name=".DownloadClipboardActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:theme="@style/DownloadTileTheme" />
 
         <activity
             android:name=".TilePrefsActivity"

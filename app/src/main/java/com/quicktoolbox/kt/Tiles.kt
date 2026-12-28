@@ -3,9 +3,7 @@ package com.quicktoolbox.kt
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.PendingIntent
-import android.content.ClipboardManager
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
@@ -369,10 +367,15 @@ class FluidLyricsTile : TileService() {
 
 /**
  * Ô Cài đặt nhanh "Tải xuống" (v1.4.8, Nguyễn yêu cầu): ấn ô là tải theo
- * link vừa copy. Android 10+ không cho app nền đọc clipboard nên ô mở
- * DownloadClipboardActivity trong suốt một thoáng để lấy link, rồi dùng
- * đúng cơ chế nhận diện/tải của màn Tải xuống & Cập nhật. Không chạy nền
- * chờ link, không đọc clipboard khi không ấn ô.
+ * link vừa copy. Android 10+ không cho app nền đọc clipboard nên app
+ * chính phải lên tiền cảnh rồi tự đọc clipboard (cờ qt_tile_clipboard,
+ * ComposeMainActivity xử lý khi cửa sổ có focus). Trước v1.6.3 ô mở một
+ * activity trong suốt trung gian rồi activity đó mới mở app chính: thêm
+ * một cửa sổ chuyển cảnh làm nảy lớp phủ ở thanh trạng thái khi mở
+ * nguội, và intent thứ hai vào app đang nóng có thể không tới được
+ * onNewIntent nên chỉ hiện tab đang mở, không vào Tải xuống/không tải
+ * (Nguyễn báo v1.6.2). Nay một intent duy nhất vào thẳng app chính.
+ * Không chạy nền chờ link, không đọc clipboard khi không ấn ô.
  */
 class DownloadTile : TileService() {
     override fun onStartListening() {
@@ -382,8 +385,14 @@ class DownloadTile : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val intent = Intent(this, DownloadClipboardActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = Intent(this, ComposeMainActivity::class.java)
+            .addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION
+            )
+            .putExtra("qt_tab", "dl")
+            .putExtra("qt_downloads_tab", "downloads")
+            .putExtra("qt_tile_clipboard", true)
         if (Build.VERSION.SDK_INT >= 34) {
             val pending = PendingIntent.getActivity(
                 this, 1, intent,
@@ -404,174 +413,4 @@ class DownloadTile : TileService() {
         if (Build.VERSION.SDK_INT >= 29) t.subtitle = "Tải link vừa copy"
         t.updateTile()
     }
-}
-
-/** Màn trong suốt lấy clipboard sau khi ấn ô Tải xuống (exported=false). */
-class DownloadClipboardActivity : Activity() {
-    private var handled = false
-    private var pendingStart: (() -> Unit)? = null
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        noWindowAnimation(opening = true)
-    }
-
-    override fun finish() {
-        super.finish()
-        noWindowAnimation(opening = false)
-    }
-
-    /**
-     * Không animation cửa sổ cho activity trung gian này: theme gốc
-     * Translucent + chuyển cảnh mặc định làm màn hình nảy lớp phủ đen
-     * ở thanh trạng thái một cái rồi mới vào Tải xuống (Nguyễn báo
-     * v1.6.1). Theme DownloadTileTheme đã trong suốt/không animation,
-     * đây là chốt chặn phía code cho cả mở lẫn đóng.
-     */
-    private fun noWindowAnimation(opening: Boolean) {
-        if (Build.VERSION.SDK_INT >= 34) {
-            overrideActivityTransition(
-                if (opening) OVERRIDE_TRANSITION_OPEN else OVERRIDE_TRANSITION_CLOSE,
-                0, 0,
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
-        }
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        // Chỉ khi cửa sổ có focus app mới được đọc clipboard (Android 10+).
-        if (hasFocus && !handled) {
-            handled = true
-            handleClipboard()
-        }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray,
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        pendingStart?.invoke()
-        pendingStart = null
-        finish()
-    }
-
-    private fun handleClipboard() {
-        val clipboard = getSystemService(ClipboardManager::class.java)
-        val text = clipboard?.primaryClip
-            ?.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)
-            ?.coerceToText(this)
-            ?.toString()
-            .orEmpty()
-            .trim()
-        if (text.isBlank()) {
-            toast("Clipboard trống, hãy copy link rồi ấn lại ô Tải xuống")
-            openDownloads(sharedText = "")
-            finish()
-            return
-        }
-        val url = net.rainview.colortweaks.download.DownloadEngine.extractUrl(text)
-        when {
-            url == null &&
-                net.rainview.colortweaks.download.GitHubUpdates.parseRepo(text) == null -> {
-                toast("Nội dung vừa copy không phải link tải được")
-                openDownloads(sharedText = "")
-                finish()
-            }
-            // Repo GitHub cần chọn theo dõi trong giao diện như Thêm link.
-            url == null ||
-                net.rainview.colortweaks.download.GitHubUpdates.isRepoUrl(url) -> {
-                openDownloads(sharedText = text)
-                finish()
-            }
-            net.rainview.colortweaks.download.VideoEngineClient.isVideoUrl(url) -> {
-                val engine = net.rainview.colortweaks.download.VideoEngineClient
-                    .refresh(this, requestStatus = true)
-                if (engine.installed && engine.signatureMatches) {
-                    startWithNotificationPermission {
-                        net.rainview.colortweaks.download.VideoEngineClient.enqueue(
-                            context = this,
-                            url = url,
-                            quality = net.rainview.colortweaks.download.VideoQuality.BEST,
-                        )
-                        toast("Đã bắt đầu tải video")
-                        logTile(url)
-                        // Vào thẳng tab Đang tải để thấy tiến độ ngay.
-                        openDownloads(sharedText = "")
-                    }
-                } else {
-                    // Chưa có companion: mở màn Tải xuống để cài như Thêm link.
-                    openDownloads(sharedText = url)
-                    finish()
-                }
-            }
-            else -> startWithNotificationPermission {
-                val task = net.rainview.colortweaks.download.DownloadEngine
-                    .enqueue(context = this, url = url)
-                if (task.status ==
-                    net.rainview.colortweaks.download.DownloadStatus.FAILED
-                ) {
-                    toast("Link này không tải trực tiếp được")
-                    openDownloads(sharedText = url)
-                } else {
-                    toast("Đã bắt đầu tải xuống")
-                    logTile(url)
-                    // Vào thẳng tab Đang tải để thấy tiến độ ngay.
-                    openDownloads(sharedText = "")
-                }
-            }
-        }
-    }
-
-    /** Xin quyền thông báo như màn Tải xuống rồi mới bắt đầu tải. */
-    private fun startWithNotificationPermission(start: () -> Unit) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            pendingStart = start
-            requestPermissions(
-                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7
-            )
-        } else {
-            start()
-            finish()
-        }
-    }
-
-    private fun openDownloads(sharedText: String) {
-        // Vào thẳng tab Tải xuống chính -> tab con Đang tải như v1.4.9
-        // (trước đây mở màn Tải xuống trong ColorTweaks). Luôn chỉ rõ
-        // tab + tab con để app đang mở ở màn khác vẫn vào đúng chỗ.
-        val intent = Intent(this, ComposeMainActivity::class.java)
-            .addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_NO_ANIMATION
-            )
-        intent.putExtra("qt_tab", "dl")
-        intent.putExtra("qt_downloads_tab", "downloads")
-        if (sharedText.isNotBlank()) {
-            intent.putExtra("qt_shared_text", sharedText)
-        }
-        runCatching { startActivity(intent) }
-    }
-
-    private fun logTile(url: String) {
-        val host = runCatching { android.net.Uri.parse(url).host.orEmpty() }
-            .getOrDefault("")
-        ActivityLog.record(
-            applicationContext, ActivityLog.SRC_APP,
-            "Tải xuống link vừa copy (ô nhanh)" +
-                if (host.isNotBlank()) " — $host" else "",
-            false
-        )
-    }
-
-    private fun toast(m: String) =
-        Toast.makeText(applicationContext, m, Toast.LENGTH_LONG).show()
 }

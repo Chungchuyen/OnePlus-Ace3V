@@ -3,4 +3,12 @@
     <style name="FcmFixTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/fcm_screen_background</item>
     </style>
+    <style name="GuardTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#16181A</item>
+        <item name="android:windowSplashScreenBackground">#16181A</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
 </resources>

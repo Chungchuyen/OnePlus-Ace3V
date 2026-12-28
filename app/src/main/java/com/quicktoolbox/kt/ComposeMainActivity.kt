@@ -1,6 +1,10 @@
 package com.quicktoolbox.kt
 
+import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -110,7 +114,9 @@ private data class MainNavRequest(
     val downloadsSettings: Boolean = false,
     val sharedText: String = "",
     val backupPart: String = "",
-    val backupMode: String = ""
+    val backupMode: String = "",
+    // Ô nhanh Tải xuống: app chính tự đọc clipboard khi có focus.
+    val tileClipboard: Boolean = false
 )
 class ComposeMainActivity : ComponentActivity() {
 
@@ -118,6 +124,10 @@ class ComposeMainActivity : ComponentActivity() {
     private var navRequest by mutableStateOf<MainNavRequest?>(null)
     private var navNonce by mutableIntStateOf(0)
     private val actions by lazy { NativeActions(this) { uiTick++ } }
+    // Ô nhanh Tải xuống chờ cửa sổ có focus mới đọc clipboard được
+    // (Android 10+); mỗi lần ấn ô đặt lại cờ, xử lý đúng một lần.
+    private var pendingTileClipboard = false
+    private var pendingTileStart: (() -> Unit)? = null
 
     /** Đọc intent điều hướng (xem doc đầu file), tiêu thụ extra đã dùng. */
     private fun parseNavIntent(intent: Intent?): MainNavRequest? {
@@ -153,7 +163,8 @@ class ComposeMainActivity : ComponentActivity() {
                     else -> ""
                 }
             }
-        if (tab.isBlank() && shared.isBlank()) return null
+        val tileClipboard = intent.getBooleanExtra("qt_tile_clipboard", false)
+        if (tab.isBlank() && shared.isBlank() && !tileClipboard) return null
         val request = MainNavRequest(
             tab = tab.ifBlank { "dl" },
             downloadsTab = intent.getStringExtra("qt_downloads_tab").orEmpty()
@@ -165,7 +176,8 @@ class ComposeMainActivity : ComponentActivity() {
             backupPart = intent.getStringExtra("qt_backup_part").orEmpty()
                 .trim().lowercase(),
             backupMode = intent.getStringExtra("qt_backup_mode").orEmpty()
-                .trim().lowercase()
+                .trim().lowercase(),
+            tileClipboard = tileClipboard
         )
         intent.removeExtra("qt_tab")
         intent.removeExtra("qt_downloads_tab")
@@ -176,6 +188,7 @@ class ComposeMainActivity : ComponentActivity() {
         intent.removeExtra("qt_colortweaks_route")
         intent.removeExtra("qt_colortweaks_tab")
         intent.removeExtra("ct_open_downloads")
+        intent.removeExtra("qt_tile_clipboard")
         if (intent.action == Intent.ACTION_SEND) {
             intent.action = Intent.ACTION_MAIN
             intent.removeExtra(Intent.EXTRA_TEXT)
@@ -193,7 +206,10 @@ class ComposeMainActivity : ComponentActivity() {
         )
         enableEdgeToEdge()
         actions.startScriptInstall()
-        parseNavIntent(intent)?.let { navRequest = it; navNonce++ }
+        parseNavIntent(intent)?.let {
+            navRequest = it; navNonce++
+            if (it.tileClipboard) pendingTileClipboard = true
+        }
         setContent {
             val tick = uiTick
             val ui = remember(tick) { UiPrefs.read(this) }
@@ -221,12 +237,143 @@ class ComposeMainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        parseNavIntent(intent)?.let { navRequest = it; navNonce++ }
+        parseNavIntent(intent)?.let {
+            navRequest = it; navNonce++
+            if (it.tileClipboard) pendingTileClipboard = true
+        }
+        // App đang nóng và cửa sổ đã có focus: onWindowFocusChanged
+        // không bắn lại nên xử lý ngay tại đây; chưa có focus thì
+        // callback focus bên dưới lo (QS thu lại xong mới có focus).
+        maybeHandleTileClipboard()
     }
 
     override fun onResume() {
         super.onResume()
         uiTick++
+        maybeHandleTileClipboard()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) maybeHandleTileClipboard()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7) {
+            pendingTileStart?.invoke()
+            pendingTileStart = null
+        }
+    }
+
+    private fun maybeHandleTileClipboard() {
+        if (!pendingTileClipboard || !hasWindowFocus()) return
+        pendingTileClipboard = false
+        handleTileClipboard()
+    }
+
+    /** Link cần chọn trong giao diện (repo GitHub/chưa có companion). */
+    private fun openDownloadsShared(text: String) {
+        navRequest = MainNavRequest(
+            tab = "dl", downloadsTab = "downloads", sharedText = text
+        )
+        navNonce++
+    }
+
+    private fun tileToast(m: String) =
+        Toast.makeText(applicationContext, m, Toast.LENGTH_LONG).show()
+
+    private fun logTile(url: String) {
+        val host = runCatching { android.net.Uri.parse(url).host.orEmpty() }
+            .getOrDefault("")
+        ActivityLog.record(
+            applicationContext, ActivityLog.SRC_APP,
+            "Tải xuống link vừa copy (ô nhanh)" +
+                if (host.isNotBlank()) " — $host" else "",
+            false
+        )
+    }
+
+    /** Xin quyền thông báo như màn Tải xuống rồi mới bắt đầu tải. */
+    private fun startTileDownload(start: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingTileStart = start
+            requestPermissions(
+                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7
+            )
+        } else {
+            start()
+        }
+    }
+
+    /**
+     * Ô nhanh Tải xuống: đọc clipboard khi app chính đã có focus, dùng
+     * đúng cơ chế nhận diện/tải của màn Tải xuống. Tab Đang tải đã được
+     * mở bởi chính intent của ô (qt_tab=dl) cả nguội lẫn nóng.
+     */
+    private fun handleTileClipboard() {
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        val text = clipboard?.primaryClip
+            ?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)
+            ?.coerceToText(this)
+            ?.toString()
+            .orEmpty()
+            .trim()
+        if (text.isBlank()) {
+            tileToast("Clipboard trống, hãy copy link rồi ấn lại ô Tải xuống")
+            return
+        }
+        val url = net.rainview.colortweaks.download.DownloadEngine.extractUrl(text)
+        when {
+            url == null &&
+                net.rainview.colortweaks.download.GitHubUpdates.parseRepo(text) == null -> {
+                tileToast("Nội dung vừa copy không phải link tải được")
+            }
+            // Repo GitHub cần chọn theo dõi trong giao diện như Thêm link.
+            url == null ||
+                net.rainview.colortweaks.download.GitHubUpdates.isRepoUrl(url) -> {
+                openDownloadsShared(text)
+            }
+            net.rainview.colortweaks.download.VideoEngineClient.isVideoUrl(url) -> {
+                val engine = net.rainview.colortweaks.download.VideoEngineClient
+                    .refresh(this, requestStatus = true)
+                if (engine.installed && engine.signatureMatches) {
+                    startTileDownload {
+                        net.rainview.colortweaks.download.VideoEngineClient.enqueue(
+                            context = this,
+                            url = url,
+                            quality = net.rainview.colortweaks.download.VideoQuality.BEST,
+                        )
+                        tileToast("Đã bắt đầu tải video")
+                        logTile(url)
+                    }
+                } else {
+                    // Chưa có companion: mở màn Tải xuống để cài như Thêm link.
+                    openDownloadsShared(url)
+                }
+            }
+            else -> startTileDownload {
+                val task = net.rainview.colortweaks.download.DownloadEngine
+                    .enqueue(context = this, url = url)
+                if (task.status ==
+                    net.rainview.colortweaks.download.DownloadStatus.FAILED
+                ) {
+                    tileToast("Link này không tải trực tiếp được")
+                    openDownloadsShared(url)
+                } else {
+                    tileToast("Đã bắt đầu tải xuống")
+                    logTile(url)
+                }
+            }
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -257,7 +404,14 @@ private fun MainShell(
 ) {
     // Điều hướng giữ qua process death (xoay máy đã có configChanges, nhưng
     // process bị giết khi picker/sheet đang mở thì remember thường mất hết).
-    var tab by rememberSaveable { mutableStateOf("home") }
+    // Mở nguội bằng intent điều hướng (ô nhanh/thông báo/chia sẻ): tab
+    // đích là trạng thái đầu tiên, không hiện Tổng quan một nhịp rồi
+    // mới nhảy/trượt qua tab khác.
+    var tab by rememberSaveable {
+        mutableStateOf(
+            navRequest?.tab?.takeIf { t -> TABS.any { it.key == t } } ?: "home"
+        )
+    }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var powerOpen by rememberSaveable { mutableStateOf(false) }
     var premiumOpen by rememberSaveable { mutableStateOf(false) }
@@ -268,11 +422,25 @@ private fun MainShell(
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchExpandNonce by rememberSaveable { mutableIntStateOf(0) }
     // Đích tab Tải xuống truyền tab con/cài đặt/link chia sẻ qua nonce.
-    var downloadsTabRequest by rememberSaveable { mutableStateOf("") }
-    var downloadsSettingsRequest by rememberSaveable { mutableStateOf(false) }
-    var downloadsSharedText by rememberSaveable { mutableStateOf("") }
-    var downloadsNonce by rememberSaveable { mutableIntStateOf(0) }
-    var handledNavNonce by rememberSaveable { mutableIntStateOf(0) }
+    var downloadsTabRequest by rememberSaveable {
+        mutableStateOf(navRequest?.downloadsTab.orEmpty())
+    }
+    var downloadsSettingsRequest by rememberSaveable {
+        mutableStateOf(navRequest?.downloadsSettings ?: false)
+    }
+    var downloadsSharedText by rememberSaveable {
+        mutableStateOf(navRequest?.sharedText.orEmpty())
+    }
+    var downloadsNonce by rememberSaveable {
+        mutableIntStateOf(if (navRequest != null) 1 else 0)
+    }
+    // Không rememberSaveable: navNonce của activity reset khi process
+    // chết, nonce đã xử lý khôi phục từ saved state có thể trùng đúng
+    // nonce mới và nuốt mất intent vào app (chỉ hiện tab đang mở).
+    var handledNavNonce by remember { mutableIntStateOf(0) }
+    // Intent điều hướng nhảy thẳng tới tab đích, không trượt qua tab
+    // giữa (Tổng quan -> Tải xuống từng trượt qua Mạng).
+    var instantPager by remember { mutableStateOf(false) }
     var companionsNonce by rememberSaveable { mutableIntStateOf(0) }
     val favState = rememberFavoritesRecentsState()
     // Làm mới chỉ nạp lại tab đang hiện, không chạy lệnh root ở mọi pane ẩn.
@@ -319,7 +487,14 @@ private fun MainShell(
     // lại, không nạp lại dữ liệu root, giữ nguyên cuộn/trạng thái.
     var visited by rememberSaveable(
         stateSaver = listSaver(save = { it.toList() }, restore = { it.toSet() })
-    ) { mutableStateOf(setOf("home")) }
+    ) {
+        mutableStateOf(
+            setOf(
+                navRequest?.tab?.takeIf { t -> TABS.any { it.key == t } }
+                    ?: "home"
+            )
+        )
+    }
     fun visit(key: String) { if (key !in visited) visited = visited + key }
     fun openBackup(part: String) {
         // Tab lưu từ bản cũ (ab/mr) không còn tồn tại: nền dưới pane sao
@@ -390,6 +565,7 @@ private fun MainShell(
             return@LaunchedEffect
         }
         handledNavNonce = navNonce
+        instantPager = true
         when (request.tab) {
             "dl", "downloads" -> openDownloads(
                 request.downloadsTab, request.downloadsSettings, request.sharedText
@@ -487,7 +663,14 @@ private fun MainShell(
         if (target >= 0 && pagerState.settledPage != target &&
             !pagerState.isScrollInProgress
         ) {
-            pagerState.animateScrollToPage(target)
+            if (instantPager) {
+                pagerState.scrollToPage(target)
+                instantPager = false
+            } else {
+                pagerState.animateScrollToPage(target)
+            }
+        } else if (target >= 0 && pagerState.settledPage == target) {
+            instantPager = false
         }
     }
     // Vuốt lần đầu: dựng trang đích ngay khi pager bắt đầu hướng tới nó
