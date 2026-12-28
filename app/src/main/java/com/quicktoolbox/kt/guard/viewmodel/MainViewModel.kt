@@ -176,11 +176,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(themeMode = mode, amoledDark = mode == ThemeMode.AMOLED) }
     }
 
-    fun setLanguage(language: AppLanguage) {
-        prefs.setLanguage(language)
-        _uiState.update { it.copy(language = language) }
-    }
-
     fun setAmoledDark(enabled: Boolean) {
         prefs.setAmoledDark(enabled)
         reloadSharedUi()

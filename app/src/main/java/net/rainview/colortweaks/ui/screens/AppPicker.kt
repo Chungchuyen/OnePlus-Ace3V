@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import java.text.Normalizer
 import kotlinx.coroutines.Dispatchers
@@ -151,7 +152,7 @@ fun AppSearchCard(
     onShowSystemChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
+    Column(modifier = modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
         // Ô tìm kiếm theo Skill COUI: InputField gốc dạng viên + nút Huỷ
         // khi đã ấn vào thanh tìm kiếm, đứng riêng như mẫu Coogle, không
         // nằm trong thẻ khung viền chữ nhật (Nguyễn báo v1.4.3).
@@ -162,12 +163,16 @@ fun AppSearchCard(
             modifier = Modifier.fillMaxWidth(),
         )
         Card(modifier = Modifier.padding(top = 12.dp)) {
-            SwitchPreference(
-                title = "Hiện ứng dụng hệ thống",
-                summary = "Hiện cả app hệ thống trong danh sách chọn",
-                checked = showSystem,
-                onCheckedChange = onShowSystemChange,
-            )
+            CardListGroup {
+                item {
+                    SwitchPreference(
+                        title = "Hiện ứng dụng hệ thống",
+                        summary = "Hiện cả app hệ thống trong danh sách chọn",
+                        checked = showSystem,
+                        onCheckedChange = onShowSystemChange,
+                    )
+                }
+            }
         }
     }
 }

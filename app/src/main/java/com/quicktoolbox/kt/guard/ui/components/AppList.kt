@@ -13,8 +13,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -367,7 +366,7 @@ fun AppListIcon(pkg: String, label: String, modifier: Modifier = Modifier) {
             Text(
                 label.trim().take(1).uppercase(),
                 color = colors.textPrimary,
-                style = MaterialTheme.typography.labelMedium,
+                style = COUITheme.textStyles.buttonS,
             )
         }
     }

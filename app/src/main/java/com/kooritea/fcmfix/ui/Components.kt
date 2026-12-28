@@ -11,9 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -168,7 +167,7 @@ fun AppIcon(packageName: String, label: String, modifier: Modifier = Modifier, s
         ) {
             Text(
                 label.trim().take(1).uppercase(),
-                style = MaterialTheme.typography.titleMedium,
+                style = COUITheme.textStyles.headlineXS,
                 color = COUITheme.colorScheme.labelPrimary,
             )
         }

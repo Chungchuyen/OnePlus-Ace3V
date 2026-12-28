@@ -1,5 +1,6 @@
 @file:OptIn(ExperimentalLayoutApi::class)
 
+import androidx.compose.ui.state.ToggleableState
 package com.quicktoolbox.kt.ui
 
 import android.content.ClipData
@@ -40,11 +41,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import io.github.suqi8.coui.kmp.basic.Checkbox
+import io.github.suqi8.coui.kmp.basic.CheckboxDefaults
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -1131,11 +1132,15 @@ private fun ToolsRow(countText: String, onAll: () -> Unit, onNone: () -> Unit) {
 @Composable
 private fun CheckBox(checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     val colors = AquamorphicTheme.colors
+    // Checkbox gốc COUI (state/onClick) thay Material 3: ấn thì đảo
+    // trạng thái hiện tại, màu nền đã chọn theo primary như cũ.
     Checkbox(
-        checked = checked,
-        onCheckedChange = onChange,
+        state = if (checked) ToggleableState.On else ToggleableState.Off,
+        onClick = { onChange(!checked) },
         enabled = enabled,
-        colors = CheckboxDefaults.colors(checkedColor = colors.primary)
+        colors = CheckboxDefaults.checkboxColors(
+            checkedBackgroundColor = colors.primary,
+        ),
     )
 }
 

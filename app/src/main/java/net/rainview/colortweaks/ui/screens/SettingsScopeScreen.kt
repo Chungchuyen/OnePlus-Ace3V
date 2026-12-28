@@ -9,7 +9,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.SmallTitle
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import kotlinx.coroutines.launch
 import com.quicktoolbox.kt.R
@@ -59,111 +61,133 @@ fun SettingsScopeScreen(
             item(key = "service_notice") {
                 Card(
                     modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 16.dp),
                 ) {
-                    BasicComponent(
-                        title = stringResource(R.string.ct_home_status_inactive),
-                        summary = unavailableMsg,
-                    )
+                    CardListGroup {
+                        item {
+                            BasicComponent(
+                                title = stringResource(R.string.ct_home_status_inactive),
+                                summary = unavailableMsg,
+                            )
+                        }
+                    }
                 }
             }
         }
 
         item(key = "app_manager") {
-            SmallTitle(text = stringResource(R.string.ct_scope_settings_category_app_manager))
+            PreferenceCategory(title = stringResource(R.string.ct_scope_settings_category_app_manager), marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
-                SwitchPreference(
-                    title = stringResource(R.string.ct_scope_settings_show_system_title),
-                    summary = stringResource(R.string.ct_scope_settings_show_system_summary),
-                    checked = defaultShowSystemApps,
-                    onCheckedChange = { checked ->
-                        val saved = XposedBridgeState.setSettingsDefaultShowSystemApps(checked)
-                        if (!saved) {
-                            scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
-                        }
-                    },
-                )
-                SwitchPreference(
-                    title = stringResource(R.string.ct_scope_settings_show_app_size_title),
-                    summary = stringResource(R.string.ct_scope_settings_show_app_size_summary),
-                    checked = showAppSize,
-                    onCheckedChange = { checked ->
-                        val saved = XposedBridgeState.setSettingsShowAppSize(checked)
-                        if (!saved) {
-                            scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
-                        }
-                    },
-                )
+                CardListGroup {
+                    item {
+                        SwitchPreference(
+                            title = stringResource(R.string.ct_scope_settings_show_system_title),
+                            summary = stringResource(R.string.ct_scope_settings_show_system_summary),
+                            checked = defaultShowSystemApps,
+                            onCheckedChange = { checked ->
+                                val saved = XposedBridgeState.setSettingsDefaultShowSystemApps(checked)
+                                if (!saved) {
+                                    scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                }
+                            },
+                        )
+                    }
+                    item {
+                        SwitchPreference(
+                            title = stringResource(R.string.ct_scope_settings_show_app_size_title),
+                            summary = stringResource(R.string.ct_scope_settings_show_app_size_summary),
+                            checked = showAppSize,
+                            onCheckedChange = { checked ->
+                                val saved = XposedBridgeState.setSettingsShowAppSize(checked)
+                                if (!saved) {
+                                    scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
 
         item(key = "app_details") {
-            SmallTitle(text = stringResource(R.string.ct_scope_settings_category_app_details))
+            PreferenceCategory(title = stringResource(R.string.ct_scope_settings_category_app_details), marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
-                SwitchPreference(
-                    title = stringResource(R.string.ct_scope_settings_disable_no_pwd_title),
-                    summary = stringResource(R.string.ct_scope_settings_disable_no_pwd_summary),
-                    checked = disableWithoutPassword,
-                    onCheckedChange = { checked ->
-                        val saved = XposedBridgeState.setSettingsDisableAppWithoutPassword(checked)
-                        if (!saved) {
-                            scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
-                        }
-                    },
-                )
+                CardListGroup {
+                    item {
+                        SwitchPreference(
+                            title = stringResource(R.string.ct_scope_settings_disable_no_pwd_title),
+                            summary = stringResource(R.string.ct_scope_settings_disable_no_pwd_summary),
+                            checked = disableWithoutPassword,
+                            onCheckedChange = { checked ->
+                                val saved = XposedBridgeState.setSettingsDisableAppWithoutPassword(checked)
+                                if (!saved) {
+                                    scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
 
         item(key = "system_update") {
-            SmallTitle(text = stringResource(R.string.ct_scope_settings_category_system_update))
+            PreferenceCategory(title = stringResource(R.string.ct_scope_settings_category_system_update), marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
-                OverlayDropdownPreference(
-                    title = stringResource(R.string.ct_scope_settings_system_update_title),
-                    summary = stringResource(R.string.ct_scope_settings_system_update_summary),
-                    items = otaVisibilityItems,
-                    selectedIndex = systemUpdateMode.coerceIn(0, 2),
-                    onSelectedIndexChange = { mode ->
-                        val saved = XposedBridgeState.setSettingsSystemUpdateMode(mode)
-                        if (!saved) {
-                            scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
-                        }
-                    },
-                )
+                CardListGroup {
+                    item {
+                        OverlayDropdownPreference(
+                            title = stringResource(R.string.ct_scope_settings_system_update_title),
+                            summary = stringResource(R.string.ct_scope_settings_system_update_summary),
+                            items = otaVisibilityItems,
+                            selectedIndex = systemUpdateMode.coerceIn(0, 2),
+                            onSelectedIndexChange = { mode ->
+                                val saved = XposedBridgeState.setSettingsSystemUpdateMode(mode)
+                                if (!saved) {
+                                    scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
 
         item(key = "about_device") {
-            SmallTitle(text = stringResource(R.string.ct_scope_settings_category_about_device))
+            PreferenceCategory(title = stringResource(R.string.ct_scope_settings_category_about_device), marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
-                OverlayDropdownPreference(
-                    title = stringResource(R.string.ct_scope_settings_ota_card_title),
-                    summary = stringResource(R.string.ct_scope_settings_ota_card_summary),
-                    items = otaVisibilityItems,
-                    selectedIndex = otaCardMode.coerceIn(0, 2),
-                    onSelectedIndexChange = { mode ->
-                        val saved = XposedBridgeState.setSettingsOtaCardMode(mode)
-                        if (!saved) {
-                            scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
-                        }
-                    },
-                )
+                CardListGroup {
+                    item {
+                        OverlayDropdownPreference(
+                            title = stringResource(R.string.ct_scope_settings_ota_card_title),
+                            summary = stringResource(R.string.ct_scope_settings_ota_card_summary),
+                            items = otaVisibilityItems,
+                            selectedIndex = otaCardMode.coerceIn(0, 2),
+                            onSelectedIndexChange = { mode ->
+                                val saved = XposedBridgeState.setSettingsOtaCardMode(mode)
+                                if (!saved) {
+                                    scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
     }

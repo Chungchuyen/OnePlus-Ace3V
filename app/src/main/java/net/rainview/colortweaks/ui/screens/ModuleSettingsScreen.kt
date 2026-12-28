@@ -14,7 +14,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.SmallTitle
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import kotlinx.coroutines.launch
 import com.quicktoolbox.kt.BuildConfig
@@ -59,80 +61,100 @@ fun ModuleSettingsScreen(
         snackbarHostState = snackbarHostState,
     ) {
         item(key = "appearance") {
-            SmallTitle(text = stringResource(R.string.ct_settings_category_appearance))
+            PreferenceCategory(title = stringResource(R.string.ct_settings_category_appearance), marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
-                OverlayDropdownPreference(
-                    title = stringResource(R.string.ct_settings_theme_mode),
-                    items = listOf(
-                        stringResource(R.string.ct_settings_theme_system),
-                        stringResource(R.string.ct_settings_theme_light),
-                        stringResource(R.string.ct_settings_theme_dark),
-                    ),
-                    selectedIndex = uiSettings.colorModeIndex,
-                    onSelectedIndexChange = uiSettings::updateColorMode,
-                )
+                CardListGroup {
+                    item {
+                        OverlayDropdownPreference(
+                            title = stringResource(R.string.ct_settings_theme_mode),
+                            items = listOf(
+                                stringResource(R.string.ct_settings_theme_system),
+                                stringResource(R.string.ct_settings_theme_light),
+                                stringResource(R.string.ct_settings_theme_dark),
+                            ),
+                            selectedIndex = uiSettings.colorModeIndex,
+                            onSelectedIndexChange = uiSettings::updateColorMode,
+                        )
+                    }
+                }
             }
         }
 
         item(key = "integration") {
-            SmallTitle(text = stringResource(R.string.ct_settings_category_integration))
+            PreferenceCategory(title = stringResource(R.string.ct_settings_category_integration), marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
-                SwitchPreference(
-                    title = stringResource(R.string.ct_settings_module_entry_title),
-                    summary = stringResource(R.string.ct_settings_module_entry_summary),
-                    checked = showModuleEntry,
-                    onCheckedChange = { enabled ->
-                        if (!XposedBridgeState.setSettingsShowModuleEntry(enabled)) {
-                            scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
-                        }
-                    },
-                )
+                CardListGroup {
+                    item {
+                        SwitchPreference(
+                            title = stringResource(R.string.ct_settings_module_entry_title),
+                            summary = stringResource(R.string.ct_settings_module_entry_summary),
+                            checked = showModuleEntry,
+                            onCheckedChange = { enabled ->
+                                if (!XposedBridgeState.setSettingsShowModuleEntry(enabled)) {
+                                    scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
 
         item(key = "about") {
-            SmallTitle(text = stringResource(R.string.ct_settings_category_about))
+            PreferenceCategory(title = stringResource(R.string.ct_settings_category_about), marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
-                BasicComponent(
-                    title = stringResource(R.string.ct_settings_about_version),
-                    summary = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                )
-                BasicComponent(
-                    title = stringResource(R.string.ct_settings_about_developer),
-                    summary = stringResource(R.string.ct_settings_about_developer_value),
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.ct_settings_about_repo_title),
-                    summary = repoUrl,
-                    onClick = {
-                        runCatching {
-                            uriHandler.openUri(repoUrl)
-                        }.onFailure {
-                            scope.launch { snackbarHostState.showSnackbar(openUrlFailedMsg) }
-                        }
-                    },
-                )
-                BasicComponent(
-                    title = stringResource(R.string.ct_settings_about_api),
-                    summary = frameworkSummary,
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.ct_settings_about_credits_title),
-                    summary = stringResource(R.string.ct_settings_about_credits_summary),
-                    onClick = onOpenCredits,
-                )
+                CardListGroup {
+                    item {
+                        BasicComponent(
+                            title = stringResource(R.string.ct_settings_about_version),
+                            summary = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                        )
+                    }
+                    item {
+                        BasicComponent(
+                            title = stringResource(R.string.ct_settings_about_developer),
+                            summary = stringResource(R.string.ct_settings_about_developer_value),
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = stringResource(R.string.ct_settings_about_repo_title),
+                            summary = repoUrl,
+                            onClick = {
+                                runCatching {
+                                    uriHandler.openUri(repoUrl)
+                                }.onFailure {
+                                    scope.launch { snackbarHostState.showSnackbar(openUrlFailedMsg) }
+                                }
+                            },
+                        )
+                    }
+                    item {
+                        BasicComponent(
+                            title = stringResource(R.string.ct_settings_about_api),
+                            summary = frameworkSummary,
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = stringResource(R.string.ct_settings_about_credits_title),
+                            summary = stringResource(R.string.ct_settings_about_credits_summary),
+                            onClick = onOpenCredits,
+                        )
+                    }
+                }
             }
         }
     }

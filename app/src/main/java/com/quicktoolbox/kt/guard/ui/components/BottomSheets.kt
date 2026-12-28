@@ -37,10 +37,10 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.ErrorOutline
 import com.quicktoolbox.kt.guard.ui.icons.rounded.PowerSettingsNew
 import com.quicktoolbox.kt.guard.ui.icons.rounded.RestartAlt
 import com.quicktoolbox.kt.guard.ui.icons.rounded.WarningAmber
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.Surface
+import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect

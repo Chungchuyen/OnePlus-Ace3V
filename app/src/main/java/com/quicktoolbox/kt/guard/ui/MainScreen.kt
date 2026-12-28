@@ -43,10 +43,10 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Shield
 import com.quicktoolbox.kt.guard.ui.icons.rounded.SystemUpdateAlt
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.Scaffold
+import io.github.suqi8.coui.kmp.basic.Surface
+import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue

@@ -1,5 +1,6 @@
 package com.quicktoolbox.kt.guard.ui.components
 
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -36,13 +37,13 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
 import com.quicktoolbox.kt.guard.ui.icons.rounded.SaveAlt
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Shield
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import io.github.suqi8.coui.kmp.basic.Checkbox
+import io.github.suqi8.coui.kmp.basic.CheckboxDefaults
+import io.github.suqi8.coui.kmp.basic.HorizontalDivider
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.Surface
+import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -267,12 +268,12 @@ fun PostOtaFlashCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
-                                checked = isChecked,
-                                onCheckedChange = { onTogglePartition(part, it) },
+                                state = if (isChecked) ToggleableState.On else ToggleableState.Off,
+                                onClick = { onTogglePartition(part, !isChecked) },
                                 enabled = isConfigured && !isBusy,
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = colors.primary,
-                                    checkmarkColor = Color.White
+                                colors = CheckboxDefaults.checkboxColors(
+                                    checkedBackgroundColor = colors.primary,
+                                    checkedForegroundColor = Color.White
                                 ),
                                 modifier = Modifier.size(30.dp)
                             )
@@ -571,12 +572,12 @@ fun BackupScannerCard(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Checkbox(
-                                        checked = item.isSelected,
-                                        onCheckedChange = { onTogglePartition(item.blockPath, it) },
+                                        state = if (item.isSelected) ToggleableState.On else ToggleableState.Off,
+                                        onClick = { onTogglePartition(item.blockPath, !item.isSelected) },
                                         enabled = !isBusy,
-                                        colors = CheckboxDefaults.colors(
-                                            checkedColor = colors.primary,
-                                            checkmarkColor = Color.White
+                                        colors = CheckboxDefaults.checkboxColors(
+                                            checkedBackgroundColor = colors.primary,
+                                            checkedForegroundColor = Color.White
                                         ),
                                         modifier = Modifier.size(30.dp)
                                     )

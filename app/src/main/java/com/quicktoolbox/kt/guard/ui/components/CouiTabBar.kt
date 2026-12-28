@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -319,16 +319,16 @@ fun AppChoiceChip(
 @Composable
 fun HomeToMainButton(tint: Color = Color.Unspecified) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    // Mặc định theo token chữ chính của theme đang áp (MaterialTheme
-    // onSurface, nhánh COUI được suy từ labelPrimary): để Unspecified thì
-    // icon COUI trên thanh trên FCMfix/Coogle M3 ra gần đen trên nền đen,
-    // khó nhìn (Nguyễn báo v1.3.9). Nơi gọi truyền tint riêng giữ nguyên.
+    // Mặc định theo token chữ chính của theme đang áp (Aquamorphic
+    // textPrimary suy từ labelPrimary COUI): để Unspecified thì icon
+    // trên thanh trên FCMfix/Coogle ra gần đen trên nền đen, khó nhìn
+    // (Nguyễn báo v1.3.9). Nơi gọi truyền tint riêng giữ nguyên.
     val iconTint = if (tint == Color.Unspecified) {
-        androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+        com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme.colors.textPrimary
     } else {
         tint
     }
-    androidx.compose.material3.IconButton(onClick = {
+    io.github.suqi8.coui.kmp.basic.IconButton(onClick = {
         val intent = android.content.Intent(
             context, com.quicktoolbox.kt.ComposeMainActivity::class.java
         ).addFlags(
@@ -338,7 +338,7 @@ fun HomeToMainButton(tint: Color = Color.Unspecified) {
         context.startActivity(intent)
         (context as? android.app.Activity)?.finish()
     }) {
-        androidx.compose.material3.Icon(
+        io.github.suqi8.coui.kmp.basic.Icon(
             imageVector = COUIIcons.Home,
             contentDescription = "Về app chính",
             tint = iconTint,

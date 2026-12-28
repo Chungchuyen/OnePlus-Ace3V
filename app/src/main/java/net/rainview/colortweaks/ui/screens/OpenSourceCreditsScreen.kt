@@ -9,7 +9,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.SmallTitle
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import kotlinx.coroutines.launch
 import com.quicktoolbox.kt.R
@@ -78,27 +80,38 @@ fun OpenSourceCreditsScreen(
         snackbarHostState = snackbarHostState,
     ) {
         item(key = "credits_header") {
-            SmallTitle(text = stringResource(R.string.ct_credits_category_libraries))
+            PreferenceCategory(
+                title = stringResource(R.string.ct_credits_category_libraries),
+                marginStartType = PreferenceCategoryMarginStartType.Small,
+            )
         }
-        openSourceCredits.forEach { credit ->
-            item(key = credit.url) {
-                Card(
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 10.dp),
-                ) {
-                    val desc = stringResource(credit.descriptionRes)
-                    ArrowPreference(
-                        title = credit.name,
-                        summary = "${credit.authorAndLicense}\n$desc\n${credit.url}",
-                        onClick = {
-                            runCatching {
-                                uriHandler.openUri(credit.url)
-                            }.onFailure {
-                                scope.launch { snackbarHostState.showSnackbar(openFailedMsg) }
-                            }
-                        },
-                    )
+        // Một Card 16/16 + CardListGroup cho cả danh sách thư viện
+        // (Skill COUI mục 3-4), thay mỗi thư viện một Card trần lề 12.
+        item(key = "credits_list") {
+            Card(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
+            ) {
+                CardListGroup {
+                    openSourceCredits.forEach { credit ->
+                        item {
+                            val desc = stringResource(credit.descriptionRes)
+                            ArrowPreference(
+                                title = credit.name,
+                                summary = "${credit.authorAndLicense}\n$desc\n${credit.url}",
+                                onClick = {
+                                    runCatching {
+                                        uriHandler.openUri(credit.url)
+                                    }.onFailure {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(openFailedMsg)
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }

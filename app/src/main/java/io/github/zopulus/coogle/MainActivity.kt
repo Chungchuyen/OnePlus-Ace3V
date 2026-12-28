@@ -30,6 +30,16 @@ import java.util.ArrayDeque
 import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
+    // Ép tiếng Việt cho resource (values-vi) không cần AppCompat:
+    // bọc base context với locale vi ngay từ đầu, thay
+    // AppCompatDelegate.setApplicationLocales cũ (lang dùng chung đã
+    // chuẩn hoá luôn "vi" ở UiPrefs).
+    override fun attachBaseContext(newBase: android.content.Context) {
+        val config = android.content.res.Configuration(newBase.resources.configuration)
+        config.setLocale(java.util.Locale.forLanguageTag("vi"))
+        super.attachBaseContext(newBase.createConfigurationContext(config))
+    }
+
     companion object {
         // Preserve request order when an Activity is destroyed/recreated with work pending.
         private val worker = Executors.newSingleThreadExecutor()
@@ -147,16 +157,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Đọc lại chủ đề/ngôn ngữ dùng chung với app chính (UiPrefs). */
+    /** Đọc lại chủ đề dùng chung với app chính (UiPrefs); ngôn ngữ ép
+     *  tiếng Việt ở attachBaseContext. */
     private fun refreshSharedUi() {
         val snap = com.quicktoolbox.kt.UiPrefs.read(this)
         sharedTheme = snap["theme"]
-        val lang = snap["lang"]
-        val locales = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales()
-        if (locales.toLanguageTags() != lang) {
-            androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
-                androidx.core.os.LocaleListCompat.forLanguageTags(lang))
-        }
     }
 
     override fun onResume() {

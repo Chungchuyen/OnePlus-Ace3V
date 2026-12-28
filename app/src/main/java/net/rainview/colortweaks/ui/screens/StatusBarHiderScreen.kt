@@ -13,7 +13,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.quicktoolbox.kt.R
 import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.SmallTitle
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import kotlinx.coroutines.launch
 import net.rainview.colortweaks.config.XposedBridgeState
@@ -69,46 +71,56 @@ fun StatusBarHiderScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         item(key = "sb_master") {
             Card(
-                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
             ) {
-                SwitchPreference(
-                    title = "Bật ẩn thanh trạng thái",
-                    summary = "Ẩn ở các app đã chọn bên dưới; vuốt mép trên để hiện tạm. " +
-                        "Tắt hoặc bỏ chọn app: thanh trạng thái khôi phục khi quay lại app đó " +
-                        "(nếu chưa, buộc dừng rồi mở lại app).",
-                    checked = master,
-                    onCheckedChange = { saveBool("sb_enabled", it) { v -> master = v } },
-                )
-                SwitchPreference(
-                    title = "Ẩn luôn thanh điều hướng",
-                    summary = "Vuốt mép dưới để hiện tạm",
-                    checked = hideNav,
-                    onCheckedChange = { saveBool("sb_hide_nav", it) { v -> hideNav = v } },
-                )
-                SwitchPreference(
-                    title = "Tràn viền qua camera",
-                    summary = "Nội dung app tràn vào vùng camera đục lỗ",
-                    checked = edge,
-                    onCheckedChange = { saveBool("sb_edge", it) { v -> edge = v } },
-                )
-                OverlayDropdownPreference(
-                    title = "Tự ẩn lại sau",
-                    items = listOf("1 giây", "3 giây", "5 giây", "10 giây"),
-                    selectedIndex = listOf(1, 3, 5, 10).indexOf(delay).coerceAtLeast(0),
-                    onSelectedIndexChange = { index ->
-                        val next = listOf(1, 3, 5, 10)[index]
-                        val current = XposedBridgeState.remotePrefs
-                        if (current == null) {
-                            scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
-                        } else {
-                            current.edit().putInt("sb_delay", next).apply()
-                            delay = next
-                        }
-                    },
-                )
+                CardListGroup {
+                    item {
+                        SwitchPreference(
+                            title = "Bật ẩn thanh trạng thái",
+                            summary = "Ẩn ở các app đã chọn bên dưới; vuốt mép trên để hiện tạm. " +
+                                "Tắt hoặc bỏ chọn app: thanh trạng thái khôi phục khi quay lại app đó " +
+                                "(nếu chưa, buộc dừng rồi mở lại app).",
+                            checked = master,
+                            onCheckedChange = { saveBool("sb_enabled", it) { v -> master = v } },
+                        )
+                    }
+                    item {
+                        SwitchPreference(
+                            title = "Ẩn luôn thanh điều hướng",
+                            summary = "Vuốt mép dưới để hiện tạm",
+                            checked = hideNav,
+                            onCheckedChange = { saveBool("sb_hide_nav", it) { v -> hideNav = v } },
+                        )
+                    }
+                    item {
+                        SwitchPreference(
+                            title = "Tràn viền qua camera",
+                            summary = "Nội dung app tràn vào vùng camera đục lỗ",
+                            checked = edge,
+                            onCheckedChange = { saveBool("sb_edge", it) { v -> edge = v } },
+                        )
+                    }
+                    item {
+                        OverlayDropdownPreference(
+                            title = "Tự ẩn lại sau",
+                            items = listOf("1 giây", "3 giây", "5 giây", "10 giây"),
+                            selectedIndex = listOf(1, 3, 5, 10).indexOf(delay).coerceAtLeast(0),
+                            onSelectedIndexChange = { index ->
+                                val next = listOf(1, 3, 5, 10)[index]
+                                val current = XposedBridgeState.remotePrefs
+                                if (current == null) {
+                                    scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                } else {
+                                    current.edit().putInt("sb_delay", next).apply()
+                                    delay = next
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
-        item(key = "sb_apps_title") { SmallTitle(text = "CHỌN ỨNG DỤNG") }
+        item(key = "sb_apps_title") { PreferenceCategory(title = "CHỌN ỨNG DỤNG", marginStartType = PreferenceCategoryMarginStartType.Small) }
         item(key = "sb_search") {
             AppSearchCard(
                 query = query,
@@ -119,7 +131,7 @@ fun StatusBarHiderScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
         item(key = "sb_apps") {
             Card(
-                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
             ) {
                 // Danh sách chọn app dùng chung (mẫu FCMfix +
                 // AlphabetIndexBar): đã chọn lên đầu, còn lại theo tên.

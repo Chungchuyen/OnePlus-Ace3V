@@ -119,9 +119,8 @@ dependencies {
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.material3:material3:1.5.0-alpha28")
-    // material3 còn phục vụ Guard/Fluid/FCMfix và một số component nền;
-    // giao diện chính theo COUI, không còn tuỳ chọn Material 3 (v1.6.0).
+    // Không còn Material 3: Guard/Fluid/FCMfix và component nền đều dùng
+    // component COUI gốc (Text/Icon/Surface/Scaffold/Checkbox...).
     // Chỉ material-icons-core (0,8 MB) thay cho material-icons-extended (35,7 MB,
     // hơn 11.000 icon): 35 icon Rounded dùng thật đã chép vào
     // guard/ui/icons (Apache-2.0), phần còn lại nằm sẵn trong core.
@@ -149,7 +148,6 @@ dependencies {
     // hiệu ứng nén); Kotlin 2.4.10 của project khớp badge thư viện, coui-blur
     // minSdk 33 đã có tools:overrideLibrary trong Manifest. DexKit giữ 2.3.0.
     implementation("org.luckypray:dexkit:2.3.0")
-    implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("io.github.suqi8.coui.kmp:coui-ui-android:2.3.0")
     implementation("io.github.suqi8.coui.kmp:coui-preference-android:2.3.0")
     implementation("io.github.suqi8.coui.kmp:coui-blur-android:2.3.0")
