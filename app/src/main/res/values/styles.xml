@@ -14,6 +14,19 @@
     <style name="FcmFixTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/fcm_screen_background</item>
     </style>
+    <!-- Ô Cài đặt nhanh Tải xuống: activity trong suốt chỉ đọc clipboard
+         rồi mở app chính. Theme.Translucent gốc có statusBarColor đen +
+         animation cửa sổ nên ấn ô thấy nảy lớp phủ đen ở thanh trạng
+         thái (Nguyễn báo v1.6.1); theme này trong suốt toàn bộ, không
+         preview, không animation. -->
+    <style name="DownloadTileTheme" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
     <!-- ColorTweaks: COUI Compose tự vẽ -->
     <style name="Theme.ColorTweaks" parent="Theme.AppCompat.DayNight.NoActionBar" />
 </resources>

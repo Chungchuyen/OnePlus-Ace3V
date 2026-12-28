@@ -19,13 +19,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.suqi8.coui.kmp.basic.SmallTitle
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.launch
 import com.quicktoolbox.kt.R
 import net.rainview.colortweaks.config.XposedBridgeState
 import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import net.rainview.colortweaks.ui.CouiPage
 import com.quicktoolbox.kt.guard.ui.components.AppDialog
 
@@ -176,48 +178,68 @@ fun LuckyToolScreen(
             item(key = "service_notice") {
                 Card(
                     modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 16.dp),
                 ) {
-                    BasicComponent(
-                        title = stringResource(R.string.ct_home_status_inactive),
-                        summary = unavailableMsg,
-                    )
+                    CardListGroup {
+                        item {
+                            BasicComponent(
+                                title = stringResource(R.string.ct_home_status_inactive),
+                                summary = unavailableMsg,
+                            )
+                        }
+                    }
                 }
             }
         }
 
         groups.forEach { group ->
             item(key = "group_${group.titleRes}") {
-                SmallTitle(text = stringResource(group.titleRes))
+                PreferenceCategory(
+                    title = stringResource(group.titleRes),
+                    marginStartType = PreferenceCategoryMarginStartType.Small,
+                )
             }
             item(key = "card_${group.titleRes}") {
                 Card(
                     modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 16.dp),
                 ) {
-                    BasicComponent(
-                        title = "Lưu ý khởi động lại",
-                        summary = ltRestartNote(group.titleRes),
-                    )
-                    group.switches.forEach { item ->
-                        SwitchPreference(
-                            title = stringResource(item.titleRes),
-                            summary = if (item.summaryRes != 0) {
-                                stringResource(item.summaryRes)
-                            } else {
-                                ""
-                            },
-                            checked = states[item.key] ?: item.defaultValue,
-                            onCheckedChange = { saveBool(item.key, it) },
-                        )
-                        if (item.key == "lt_clock") {
-                            ArrowPreference(
-                                title = stringResource(R.string.ct_lt_clock_format),
-                                summary = clockFormat.replace("\n", " / "),
-                                onClick = { showClockScreen = true },
+                    // Skill COUI mục 3-4: Card + CardListGroup, hàng
+                    // preference gốc tự nhận vị trí đầu/giữa/cuối,
+                    // divider và bo góc do thư viện vẽ. Trước đây Card
+                    // trần lề 12dp, hàng xếp trực tiếp không nhóm nên
+                    // list item chưa đúng Skill (Nguyễn báo v1.6.1).
+                    CardListGroup {
+                        item {
+                            BasicComponent(
+                                title = "Lưu ý khởi động lại",
+                                summary = ltRestartNote(group.titleRes),
                             )
+                        }
+                        group.switches.forEach { item ->
+                            item {
+                                SwitchPreference(
+                                    title = stringResource(item.titleRes),
+                                    summary = if (item.summaryRes != 0) {
+                                        stringResource(item.summaryRes)
+                                    } else {
+                                        ""
+                                    },
+                                    checked = states[item.key] ?: item.defaultValue,
+                                    onCheckedChange = { saveBool(item.key, it) },
+                                )
+                            }
+                            if (item.key == "lt_clock") {
+                                item {
+                                    ArrowPreference(
+                                        title = stringResource(R.string.ct_lt_clock_format),
+                                        summary = clockFormat.replace("\n", " / "),
+                                        onClick = { showClockScreen = true },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -313,97 +335,127 @@ private fun ClockScreen(
         item(key = "clock_card") {
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
-                OverlayDropdownPreference(
-                    title = stringResource(R.string.ct_lt_clock_mode_title),
-                    items = listOf(
-                        stringResource(R.string.ct_lt_clock_mode_default),
-                        stringResource(R.string.ct_lt_clock_mode_customize),
-                    ),
-                    selectedIndex = mode,
-                    onSelectedIndexChange = { mode = it; saveInt("lt_clock_mode", it) },
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.ct_lt_clock_format),
-                    summary = format,
-                    onClick = { showFormatDialog = true },
-                )
-                OverlayDropdownPreference(
-                    title = stringResource(R.string.ct_lt_clock_align_title),
-                    items = listOf(
-                        stringResource(R.string.ct_lt_clock_align_start),
-                        stringResource(R.string.ct_lt_clock_align_center),
-                        stringResource(R.string.ct_lt_clock_align_end),
-                    ),
-                    selectedIndex = align,
-                    onSelectedIndexChange = { align = it; saveInt("lt_clock_align", it) },
-                )
-                ClockSlider(
-                    titleRes = R.string.ct_lt_clock_fontsize,
-                    value = fontSize,
-                    range = 0..30,
-                ) { fontSize = it; saveInt("lt_clock_fontsize", it) }
-                ClockSlider(
-                    titleRes = R.string.ct_lt_clock_fontsize_line1,
-                    value = fontSizeLine1,
-                    range = 0..30,
-                    hintRes = R.string.ct_lt_clock_line_size_hint,
-                ) { fontSizeLine1 = it; saveInt("lt_clock_fontsize_line1", it) }
-                ClockSlider(
-                    titleRes = R.string.ct_lt_clock_fontsize_line2,
-                    value = fontSizeLine2,
-                    range = 0..30,
-                    hintRes = R.string.ct_lt_clock_line_size_hint,
-                ) { fontSizeLine2 = it; saveInt("lt_clock_fontsize_line2", it) }
-                ClockSlider(
-                    titleRes = R.string.ct_lt_clock_min_width,
-                    value = minWidth,
-                    range = 0..60,
-                ) { minWidth = it; saveInt("lt_clock_min_width", it) }
-                SwitchPreference(
-                    title = stringResource(R.string.ct_lt_clock_custom_padding),
-                    checked = customPadding,
-                    onCheckedChange = {
-                        customPadding = it
-                        saveBool("lt_clock_custom_padding", it)
-                    },
-                )
-                ClockSlider(
-                    titleRes = R.string.ct_lt_clock_pad_top,
-                    value = padTop,
-                    range = -30..30,
-                ) { padTop = it; saveInt("lt_clock_pad_top", it) }
-                ClockSlider(
-                    titleRes = R.string.ct_lt_clock_pad_bottom,
-                    value = padBottom,
-                    range = -30..30,
-                ) { padBottom = it; saveInt("lt_clock_pad_bottom", it) }
-                ClockSlider(
-                    titleRes = R.string.ct_lt_clock_pad_left,
-                    value = padLeft,
-                    range = -30..30,
-                ) { padLeft = it; saveInt("lt_clock_pad_left", it) }
-                ClockSlider(
-                    titleRes = R.string.ct_lt_clock_pad_right,
-                    value = padRight,
-                    range = -30..30,
-                ) { padRight = it; saveInt("lt_clock_pad_right", it) }
-                SwitchPreference(
-                    title = stringResource(R.string.ct_lt_clock_bold),
-                    checked = bold,
-                    onCheckedChange = { bold = it; saveBool("lt_clock_bold", it) },
-                )
-                SwitchPreference(
-                    title = stringResource(R.string.ct_lt_clock_user_typeface),
-                    summary = stringResource(R.string.ct_lt_clock_user_typeface_summary),
-                    checked = userTypeface,
-                    onCheckedChange = {
-                        userTypeface = it
-                        saveBool("lt_clock_user_typeface", it)
-                    },
-                )
+                CardListGroup {
+                    item {
+                    OverlayDropdownPreference(
+                        title = stringResource(R.string.ct_lt_clock_mode_title),
+                        items = listOf(
+                            stringResource(R.string.ct_lt_clock_mode_default),
+                            stringResource(R.string.ct_lt_clock_mode_customize),
+                        ),
+                        selectedIndex = mode,
+                        onSelectedIndexChange = { mode = it; saveInt("lt_clock_mode", it) },
+                    )
+                    }
+                    item {
+                    ArrowPreference(
+                        title = stringResource(R.string.ct_lt_clock_format),
+                        summary = format,
+                        onClick = { showFormatDialog = true },
+                    )
+                    }
+                    item {
+                    OverlayDropdownPreference(
+                        title = stringResource(R.string.ct_lt_clock_align_title),
+                        items = listOf(
+                            stringResource(R.string.ct_lt_clock_align_start),
+                            stringResource(R.string.ct_lt_clock_align_center),
+                            stringResource(R.string.ct_lt_clock_align_end),
+                        ),
+                        selectedIndex = align,
+                        onSelectedIndexChange = { align = it; saveInt("lt_clock_align", it) },
+                    )
+                    }
+                    item {
+                    ClockSlider(
+                        titleRes = R.string.ct_lt_clock_fontsize,
+                        value = fontSize,
+                        range = 0..30,
+                    ) { fontSize = it; saveInt("lt_clock_fontsize", it) }
+                    }
+                    item {
+                    ClockSlider(
+                        titleRes = R.string.ct_lt_clock_fontsize_line1,
+                        value = fontSizeLine1,
+                        range = 0..30,
+                        hintRes = R.string.ct_lt_clock_line_size_hint,
+                    ) { fontSizeLine1 = it; saveInt("lt_clock_fontsize_line1", it) }
+                    }
+                    item {
+                    ClockSlider(
+                        titleRes = R.string.ct_lt_clock_fontsize_line2,
+                        value = fontSizeLine2,
+                        range = 0..30,
+                        hintRes = R.string.ct_lt_clock_line_size_hint,
+                    ) { fontSizeLine2 = it; saveInt("lt_clock_fontsize_line2", it) }
+                    }
+                    item {
+                    ClockSlider(
+                        titleRes = R.string.ct_lt_clock_min_width,
+                        value = minWidth,
+                        range = 0..60,
+                    ) { minWidth = it; saveInt("lt_clock_min_width", it) }
+                    }
+                    item {
+                    SwitchPreference(
+                        title = stringResource(R.string.ct_lt_clock_custom_padding),
+                        checked = customPadding,
+                        onCheckedChange = {
+                            customPadding = it
+                            saveBool("lt_clock_custom_padding", it)
+                        },
+                    )
+                    }
+                    item {
+                    ClockSlider(
+                        titleRes = R.string.ct_lt_clock_pad_top,
+                        value = padTop,
+                        range = -30..30,
+                    ) { padTop = it; saveInt("lt_clock_pad_top", it) }
+                    }
+                    item {
+                    ClockSlider(
+                        titleRes = R.string.ct_lt_clock_pad_bottom,
+                        value = padBottom,
+                        range = -30..30,
+                    ) { padBottom = it; saveInt("lt_clock_pad_bottom", it) }
+                    }
+                    item {
+                    ClockSlider(
+                        titleRes = R.string.ct_lt_clock_pad_left,
+                        value = padLeft,
+                        range = -30..30,
+                    ) { padLeft = it; saveInt("lt_clock_pad_left", it) }
+                    }
+                    item {
+                    ClockSlider(
+                        titleRes = R.string.ct_lt_clock_pad_right,
+                        value = padRight,
+                        range = -30..30,
+                    ) { padRight = it; saveInt("lt_clock_pad_right", it) }
+                    }
+                    item {
+                    SwitchPreference(
+                        title = stringResource(R.string.ct_lt_clock_bold),
+                        checked = bold,
+                        onCheckedChange = { bold = it; saveBool("lt_clock_bold", it) },
+                    )
+                    }
+                    item {
+                    SwitchPreference(
+                        title = stringResource(R.string.ct_lt_clock_user_typeface),
+                        summary = stringResource(R.string.ct_lt_clock_user_typeface_summary),
+                        checked = userTypeface,
+                        onCheckedChange = {
+                            userTypeface = it
+                            saveBool("lt_clock_user_typeface", it)
+                        },
+                    )
+                    }
+                }
             }
         }
     }

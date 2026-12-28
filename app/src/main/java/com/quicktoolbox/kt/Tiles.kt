@@ -411,6 +411,35 @@ class DownloadClipboardActivity : Activity() {
     private var handled = false
     private var pendingStart: (() -> Unit)? = null
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        noWindowAnimation(opening = true)
+    }
+
+    override fun finish() {
+        super.finish()
+        noWindowAnimation(opening = false)
+    }
+
+    /**
+     * Không animation cửa sổ cho activity trung gian này: theme gốc
+     * Translucent + chuyển cảnh mặc định làm màn hình nảy lớp phủ đen
+     * ở thanh trạng thái một cái rồi mới vào Tải xuống (Nguyễn báo
+     * v1.6.1). Theme DownloadTileTheme đã trong suốt/không animation,
+     * đây là chốt chặn phía code cho cả mở lẫn đóng.
+     */
+    private fun noWindowAnimation(opening: Boolean) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(
+                if (opening) OVERRIDE_TRANSITION_OPEN else OVERRIDE_TRANSITION_CLOSE,
+                0, 0,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         // Chỉ khi cửa sổ có focus app mới được đọc clipboard (Android 10+).
@@ -520,7 +549,10 @@ class DownloadClipboardActivity : Activity() {
         // (trước đây mở màn Tải xuống trong ColorTweaks). Luôn chỉ rõ
         // tab + tab con để app đang mở ở màn khác vẫn vào đúng chỗ.
         val intent = Intent(this, ComposeMainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION
+            )
         intent.putExtra("qt_tab", "dl")
         intent.putExtra("qt_downloads_tab", "downloads")
         if (sharedText.isNotBlank()) {
