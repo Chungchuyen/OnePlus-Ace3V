@@ -110,8 +110,7 @@ fun CustomizeTabContent(
     onResetLyricsDefaults: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
-    backdrop: LayerBackdrop? = null,
-    onPagerScrollingChange: (Boolean) -> Unit = {}
+    backdrop: LayerBackdrop? = null
 ) {
     val colors = AquamorphicTheme.colors
     val isVi = true // Tab Tùy biến/Fluid Cloud chỉ dùng tiếng Việt (chốt của Nguyễn)
@@ -150,10 +149,6 @@ fun CustomizeTabContent(
                 .coerceIn(0..3)
         sectionPagerState.isScrollInProgress -> sectionPagerState.targetPage
         else -> activeSection
-    }
-    val sectionPagerScrolling = sectionPagerState.isScrollInProgress
-    LaunchedEffect(sectionPagerScrolling) {
-        onPagerScrollingChange(sectionPagerScrolling)
     }
 
     var showPlayersSheet by remember { mutableStateOf(false) }
@@ -382,7 +377,7 @@ fun CustomizeTabContent(
             .fillMaxWidth()
             .weight(1f)
             .couiRecord(backdrop)
-        CouiCard(modifier = contentModifier.clip(RoundedCornerShape(24.dp))) {
+        CouiCard(modifier = contentModifier) {
             HorizontalPager(
                 state = sectionPagerState,
                 beyondViewportPageCount = 3,
@@ -392,11 +387,6 @@ fun CustomizeTabContent(
                 ),
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
-              Box(
-                Modifier.fillMaxSize()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(colors.cardSurface)
-              ) {
                 CustomizeSectionContent(
                     activeSection = page,
                     isVi = isVi,
@@ -414,7 +404,6 @@ fun CustomizeTabContent(
                     onResetDefaults = onResetLyricsDefaults,
                     onRefreshLspStatus = onRefreshLspStatus,
                 )
-              }
             }
         }
     }
