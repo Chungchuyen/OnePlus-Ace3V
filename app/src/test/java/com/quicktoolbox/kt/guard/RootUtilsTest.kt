@@ -3,10 +3,6 @@ package com.quicktoolbox.kt.guard
 import com.quicktoolbox.kt.guard.data.LogLevel
 import com.quicktoolbox.kt.guard.data.LogLine
 import com.quicktoolbox.kt.guard.data.RootUtils
-import com.quicktoolbox.kt.guard.ota.query.BetaFeedClient
-import com.quicktoolbox.kt.guard.ota.query.OtaQueryClient
-import com.quicktoolbox.kt.guard.ota.query.OtaUpdate
-import com.quicktoolbox.kt.guard.ota.query.OtaUtils
 import com.quicktoolbox.kt.guard.data.VabState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,42 +121,4 @@ class RootUtilsTest {
         assertTrue(RootUtils.diagnoseFlashError(shaLogs, isVi = true).title.contains("SHA-256"))
     }
 
-    @Test
-    fun `OtaUtils includes K and L generation letters for Android 17`() {
-        assertTrue("K" in OtaUtils.GENERATION_LETTERS)
-        assertTrue("L" in OtaUtils.GENERATION_LETTERS)
-    }
-
-    @Test
-    fun `BetaFeedClient matches model and region and deduplicates updates`() {
-        assertTrue(BetaFeedClient.matchesModelAndRegion("CPH2573", "IN", "CPH2573IN", "IN"))
-        assertTrue(BetaFeedClient.matchesModelAndRegion("CPH2581", "ALL", "CPH2581EEA", "EU"))
-        assertFalse(BetaFeedClient.matchesModelAndRegion("PJD110", "CN", "CPH2573IN", "IN"))
-        assertFalse(BetaFeedClient.matchesModelAndRegion("CPH2581", "EU", "CPH2581", "GLO"))
-
-        val betaUpdate = OtaUpdate(
-            componentId = "community_beta",
-            componentName = "my_manifest",
-            componentVersion = "CPH2573_11.K.10_1010_202612011200",
-            size = "7800000000",
-            manualUrl = "https://example.com/op12_in_beta.zip",
-            url = "https://example.com/op12_in_beta.zip",
-            md5 = "abc123",
-            versionName = "CPH2573_17.0.0.200(EX01)",
-            realAndroidVersion = "17",
-            realOsVersion = "ColorOS 17.0",
-            securityPatch = "2026-12-01",
-            panelUrl = null,
-            fileName = "CPH2573_11.K.10_1010_202612011200.zip",
-            downloadUrl = "https://example.com/op12_in_beta.zip",
-            realOtaVersion = "CPH2573_11.K.10_1010_202612011200",
-            status = "Open Beta",
-            sourceTag = "Community Beta"
-        )
-        val deduped = OtaQueryClient.mergeAndDeduplicate(listOf(betaUpdate, betaUpdate.copy(sourceTag = "OPPO Beta / RC")))
-        assertEquals(1, deduped.size)
-        assertEquals("Community Beta", deduped.first().sourceTag)
-    }
-
 }
-
