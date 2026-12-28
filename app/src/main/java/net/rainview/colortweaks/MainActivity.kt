@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
@@ -355,28 +356,68 @@ class MainActivity : ComponentActivity() {
                         // saveable từng trang. Route ngoài pager (Tải xuống
                         // chuyển hướng, Companion, Credits trang con) hiện
                         // riêng như cũ, không đổi hành vi.
+                        // Thứ tự trang vuốt khớp đúng thứ tự mục hiển thị
+                        // trên Home (LuckyTool -> Bảo trì -> Ẩn thanh trạng
+                        // thái -> Chặn quảng cáo -> InxLocker -> Khung hệ
+                        // thống -> Cài đặt hệ thống), Cài đặt mô-đun (bánh
+                        // răng đầu trang) ở cuối. Trước v1.6.4 thứ tự pager
+                        // lệch thứ tự menu nên vuốt sang trang không như
+                        // mắt thấy. Companion chỉ ở Cài đặt app chính
+                        // (Nguyễn chốt 2026-12-27), không vuốt tới từ đây.
                         val pagerRoutes = remember {
                             listOf(
                                 Route.Home,
                                 Route.LuckyTool,
-                                Route.SettingsScope,
-                                Route.InxLocker,
-                                Route.SystemFrameworkSettings,
-                                Route.ModuleSettings,
                                 Route.Maintenance,
                                 Route.StatusBarHider,
                                 Route.AdBlock,
-                                // Companion đi kèm chỉ ở Cài đặt app chính (Nguyễn chốt 2026-12-27), không vuốt tới từ ColorTweaks.
+                                Route.InxLocker,
+                                Route.SystemFrameworkSettings,
+                                Route.SettingsScope,
+                                Route.ModuleSettings,
                             )
+                        }
+                        // Trang đã mở mới dựng nội dung nặng (như tab chính
+                        // v1.6.1): trang kề chưa mở chỉ là nền trống, vuốt
+                        // bắt đầu hướng tới nó (targetPage đổi) mới dựng,
+                        // không chạy việc nặng của trang chưa mở và không
+                        // đen trang đích suốt lúc vuốt.
+                        var visitedRoutes by remember {
+                            mutableStateOf(setOf(currentRoute, Route.Home))
+                        }
+                        fun visit(route: Route) {
+                            if (route !in visitedRoutes) {
+                                visitedRoutes = visitedRoutes + route
+                            }
                         }
                         val pagerState = rememberPagerState(
                             initialPage = pagerRoutes.indexOf(currentRoute).coerceAtLeast(0),
                             pageCount = { pagerRoutes.size },
                         )
-                        // Điều hướng bằng nút/intent/back: trượt pager tới trang đích.
+                        // Vuốt lần đầu: dựng trang đích ngay khi pager bắt
+                        // đầu hướng tới nó, như tab chính.
+                        LaunchedEffect(pagerState) {
+                            snapshotFlow { pagerState.targetPage }.collect { page ->
+                                visit(pagerRoutes[page])
+                            }
+                        }
+                        // Điều hướng bằng nút/intent/back: chỉ animate bước
+                        // cuối như ấn tab ở nơi khác. Trước v1.6.4 ấn mục xa
+                        // animate qua mọi trang trung gian, mỗi trang nặng
+                        // dựng nối tiếp nên giật lag; nay nhảy thẳng tới
+                        // trang kề đích rồi trượt một bước vào đích.
                         LaunchedEffect(currentRoute) {
                             val idx = pagerRoutes.indexOf(currentRoute)
-                            if (idx >= 0 && pagerState.targetPage != idx) {
+                            if (idx >= 0 && pagerState.targetPage != idx &&
+                                !pagerState.isScrollInProgress
+                            ) {
+                                visit(pagerRoutes[idx])
+                                val from = pagerState.settledPage
+                                if (kotlin.math.abs(idx - from) > 1) {
+                                    val neighbor = if (idx > from) idx - 1 else idx + 1
+                                    visit(pagerRoutes[neighbor])
+                                    pagerState.scrollToPage(neighbor)
+                                }
                                 pagerState.animateScrollToPage(idx)
                             }
                         }
@@ -450,11 +491,27 @@ class MainActivity : ComponentActivity() {
                         if (currentRoute in pagerRoutes) {
                             HorizontalPager(
                                 state = pagerState,
+                                // Giữ trang kề đã mở trong viewport như tab
+                                // chính: vuốt ngắn theo ngón tay, không phải
+                                // vuốt dài chờ trang đích dựng giữa chừng.
+                                beyondViewportPageCount = 1,
                                 flingBehavior = PagerDefaults.flingBehavior(
                                     state = pagerState, snapPositionalThreshold = 0.07f),
                                 modifier = Modifier.fillMaxSize(),
                             ) { page ->
-                                routeContent(pagerRoutes[page])
+                                val route = pagerRoutes[page]
+                                if (route in visitedRoutes ||
+                                    page == pagerState.targetPage ||
+                                    page == pagerState.currentPage
+                                ) {
+                                    routeContent(route)
+                                } else {
+                                    Box(
+                                        Modifier.fillMaxSize().background(
+                                            COUITheme.colorScheme.background
+                                        )
+                                    )
+                                }
                             }
                         } else {
                             routeContent(currentRoute)
