@@ -1,7 +1,8 @@
 @file:OptIn(ExperimentalLayoutApi::class)
 
-import androidx.compose.ui.state.ToggleableState
 package com.quicktoolbox.kt.ui
+
+import androidx.compose.ui.state.ToggleableState
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -3352,13 +3353,13 @@ fun AppsTabScreen(
                                         // khẩu TRƯỚC lệnh khôi phục; sai mật
                                         // khẩu thì bỏ qua mục, dữ liệu hiện
                                         // tại không bị chạm tới.
-                                        pre = if (!snap.enc || password == null) null else {
+                                        pre = if (!snap.enc || password == null) null else {{
                                             withContext(Dispatchers.IO) {
                                                 BackupEncryption.decryptAppSnapshot(
                                                     ctx, snap.pkg, snap.ts, password
                                                 )
                                             }
-                                        },
+                                        }},
                                         // Xoá snapshot trần tạm sau khôi phục
                                         // (kể cả lỗi); bản .enc giữ nguyên.
                                         post = if (!snap.enc) null else { _ ->
@@ -3860,11 +3861,11 @@ fun ModuleTabScreen(
                                         // Bản mã hoá: giải mã + xác thực mật
                                         // khẩu trước lệnh khôi phục; sai mật
                                         // khẩu thì không chạm dữ liệu hiện tại.
-                                        pre = if (password == null) null else {
+                                        pre = if (password == null) null else {{
                                             withContext(Dispatchers.IO) {
                                                 BackupEncryption.decryptRootBackup(ctx, sel, password)
                                             }
-                                        },
+                                        }},
                                         // Xoá bản trần tạm sau khôi phục (kể
                                         // cả lỗi); bản .enc giữ nguyên.
                                         post = if (password == null) null else { _ ->
