@@ -33,6 +33,7 @@
     <string name="cg_companion_update_required">Cần cập nhật để dùng tính năng phụ trợ</string>
     <string name="cg_companion_ready">Đã cài &amp; đang hoạt động</string>
     <string name="cg_companion_pending">Đã cài, khởi động lại để áp dụng</string>
+    <string name="cg_companion_unverified">Chưa kiểm tra được trạng thái thành phần. Ấn để thử lại sau.</string>
     <string name="cg_companion_check_failed">Kiểm tra thất bại: %1$s</string>
 
     <string name="cg_home_system">Phiên bản hệ thống</string>
