@@ -88,8 +88,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.quicktoolbox.kt.R
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Download
 import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.SmallTitle
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.basic.TabRowWithContour
 import io.github.suqi8.coui.kmp.utils.overScrollVertical
@@ -188,9 +190,10 @@ fun DownloadsScreen(
     }
     // Segmented tabs with a pager (v1.5.4, Skill COUI): TabRowWithContour
     // gốc COUI (segmented tabs) + HorizontalPager gốc foundation như
-    // Coogle/docs COUI "Using with Pager". Vuốt ngang chuyển trang, ấn
-    // tab trượt tới trang; tab con giữ qua chuyển tab chính vì Pane của
-    // khung giữ composition + pagerState/tab đều rememberSaveable.
+    // Coogle/docs COUI "Using with Pager". Ấn tab phụ hiện ngay trang
+    // đích (scrollToPage, không trượt), vuốt ngang thuộc tab chính nên
+    // pager tắt userScroll; tab con giữ qua chuyển tab chính vì Pane
+    // của khung giữ composition + pagerState/tab đều rememberSaveable.
     val pagerState = rememberPagerState(
         initialPage = tab.ordinal,
         pageCount = { DownloadTab.entries.size },
@@ -243,8 +246,9 @@ fun DownloadsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     // Chuyển tab con: vào Cài đặt thì đọc lại cài đặt + trạng thái Video
-    // Engine như nút bánh răng cũ; pager trượt tới trang đích (ấn tab,
-    // route tìm kiếm/ô nhanh/thông báo/chia sẻ, thêm link xong...).
+    // Engine như nút bánh răng cũ; pager nhảy thẳng tới trang đích,
+    // không trượt (ấn tab, route tìm kiếm/ô nhanh/thông báo/chia sẻ,
+    // thêm link xong...).
     fun selectTab(newTab: DownloadTab) {
         if (newTab == DownloadTab.SETTINGS && tab != DownloadTab.SETTINGS) {
             settings = DownloadSettings.load(context)
@@ -252,12 +256,12 @@ fun DownloadsScreen(
         }
         tab = newTab
         if (pagerState.targetPage != newTab.ordinal) {
-            scope.launch { pagerState.animateScrollToPage(newTab.ordinal) }
+            scope.launch { pagerState.scrollToPage(newTab.ordinal) }
         }
     }
-    // Vuốt pager tới trang mới thì đồng bộ tab + tác dụng phụ vào
-    // Cài đặt như ấn tab; settledPage chỉ đổi khi trang đã yên nên
-    // không vòng lặp với animateScrollToPage ở selectTab.
+    // Pager yên ở trang mới thì đồng bộ tab + tác dụng phụ vào Cài
+    // đặt như ấn tab; settledPage chỉ đổi khi trang đã yên nên không
+    // vòng lặp với scrollToPage ở selectTab.
     LaunchedEffect(pagerState.settledPage) {
         val settled = DownloadTab.entries[pagerState.settledPage]
         if (settled != tab) selectTab(settled)
@@ -1004,8 +1008,9 @@ fun DownloadsScreen(
                         }
                         if (withUpdates.isNotEmpty()) {
                             item(key = "updates_available_title") {
-                                SmallTitle(
-                                    text = stringResource(R.string.ct_dl_updates_available),
+                                PreferenceCategory(
+                                    title = stringResource(R.string.ct_dl_updates_available),
+                                    marginStartType = PreferenceCategoryMarginStartType.Small,
                                 )
                             }
                             items(withUpdates, key = { "tracked_${it.id}" }) { tracked ->
@@ -1051,7 +1056,7 @@ fun DownloadsScreen(
                         }
                         if (others.isNotEmpty()) {
                             item(key = "tracking_title") {
-                                SmallTitle(text = stringResource(R.string.ct_dl_tracking))
+                                PreferenceCategory(title = stringResource(R.string.ct_dl_tracking), marginStartType = PreferenceCategoryMarginStartType.Small)
                             }
                             items(others, key = { "tracked_${it.id}" }) { tracked ->
                                 TrackedAppCard(
@@ -1256,7 +1261,7 @@ private fun DownloadSegmentedTabs(selectedIndex: Int, onSelect: (Int) -> Unit) {
     // trượt của COUISegmentButtonLayout, Skill COUI mục Tabs), thay
     // FloatingNavigationBar dùng làm tab con trước đây. Chỉ báo theo
     // targetPage của pager nên vuốt ngang là viên chọn trượt theo;
-    // ấn tab thì pager animateScrollToPage ở selectTab.
+    // ấn tab thì pager scrollToPage (hiện ngay) ở selectTab.
     TabRowWithContour(
         tabs = listOf(
             stringResource(R.string.ct_dl_tab_downloads),
@@ -1274,8 +1279,8 @@ private fun DownloadSegmentedTabs(selectedIndex: Int, onSelect: (Int) -> Unit) {
 private fun DownloadSummaryCard(activeCount: Int, totalSpeed: Long) {
     Card(
         modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 16.dp),
     ) {
         Row(
             modifier = Modifier
@@ -1330,8 +1335,8 @@ private fun DownloadTaskCard(
     val context = LocalContext.current
     Card(
         modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 10.dp),
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 16.dp),
     ) {
         Column(Modifier.padding(15.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1800,8 +1805,8 @@ private fun TrackedAppCard(
     val context = LocalContext.current
     Card(
         modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 10.dp),
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 16.dp),
     ) {
         Column(Modifier.padding(15.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1995,8 +2000,8 @@ private fun CompletedTaskCard(
     val context = LocalContext.current
     Card(
         modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 10.dp),
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 16.dp),
     ) {
         Column(Modifier.padding(15.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2237,74 +2242,86 @@ private fun LazyListScope.downloadSettingsItems(
             )
         }
         item(key = "download_settings_title") {
-            SmallTitle(text = stringResource(R.string.ct_dl_settings_downloads))
+            PreferenceCategory(title = stringResource(R.string.ct_dl_settings_downloads), marginStartType = PreferenceCategoryMarginStartType.Small)
         }
         item(key = "download_settings") {
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
-                SwitchPreference(
-                    title = stringResource(R.string.ct_dl_wifi_only),
-                    summary = stringResource(R.string.ct_dl_wifi_only_summary),
-                    checked = settings.wifiOnly,
-                    onCheckedChange = {
-                        onSettingsChange(settings.copy(wifiOnly = it))
-                    },
-                )
-                OverlayDropdownPreference(
-                    title = stringResource(R.string.ct_dl_segments),
-                    summary = stringResource(R.string.ct_dl_segments_summary),
-                    items = segmentOptions.map {
-                        stringResource(R.string.ct_dl_segment_count, it)
-                    },
-                    selectedIndex = segmentOptions.indexOf(settings.segmentCount)
-                        .takeIf { it >= 0 } ?: 3,
-                    onSelectedIndexChange = { index ->
-                        onSettingsChange(
-                            settings.copy(segmentCount = segmentOptions[index]),
+                CardListGroup {
+                    item {
+                        SwitchPreference(
+                            title = stringResource(R.string.ct_dl_wifi_only),
+                            summary = stringResource(R.string.ct_dl_wifi_only_summary),
+                            checked = settings.wifiOnly,
+                            onCheckedChange = {
+                                onSettingsChange(settings.copy(wifiOnly = it))
+                            },
                         )
-                    },
-                )
-                BasicComponent(
-                    title = stringResource(R.string.ct_dl_save_folder),
-                    summary = "Download/OnePlusAce3V",
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.ct_dl_tile_title),
-                    summary = stringResource(R.string.ct_dl_tile_summary),
-                    onClick = { requestDownloadTile(context, onShowMessage) },
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.ct_dl_battery_title),
-                    summary = stringResource(
-                        if (uiState.batteryExempt) {
-                            R.string.ct_dl_battery_allowed
-                        } else {
-                            R.string.ct_dl_battery_summary
-                        },
-                    ),
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        }
-                    },
-                )
+                    }
+                    item {
+                        OverlayDropdownPreference(
+                            title = stringResource(R.string.ct_dl_segments),
+                            summary = stringResource(R.string.ct_dl_segments_summary),
+                            items = segmentOptions.map {
+                                stringResource(R.string.ct_dl_segment_count, it)
+                            },
+                            selectedIndex = segmentOptions.indexOf(settings.segmentCount)
+                                .takeIf { it >= 0 } ?: 3,
+                            onSelectedIndexChange = { index ->
+                                onSettingsChange(
+                                    settings.copy(segmentCount = segmentOptions[index]),
+                                )
+                            },
+                        )
+                    }
+                    item {
+                        BasicComponent(
+                            title = stringResource(R.string.ct_dl_save_folder),
+                            summary = "Download/OnePlusAce3V",
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = stringResource(R.string.ct_dl_tile_title),
+                            summary = stringResource(R.string.ct_dl_tile_summary),
+                            onClick = { requestDownloadTile(context, onShowMessage) },
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = stringResource(R.string.ct_dl_battery_title),
+                            summary = stringResource(
+                                if (uiState.batteryExempt) {
+                                    R.string.ct_dl_battery_allowed
+                                } else {
+                                    R.string.ct_dl_battery_summary
+                                },
+                            ),
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
 
         item(key = "video_engine_settings_title") {
-            SmallTitle(text = stringResource(R.string.ct_dl_video_engine_title))
+            PreferenceCategory(title = stringResource(R.string.ct_dl_video_engine_title), marginStartType = PreferenceCategoryMarginStartType.Small)
         }
         item(key = "video_engine_settings") {
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
                 BasicComponent(
                     title = stringResource(R.string.ct_dl_video_engine_title),
@@ -2476,13 +2493,13 @@ private fun LazyListScope.downloadSettingsItems(
         }
 
         item(key = "accounts_title") {
-            SmallTitle(text = stringResource(R.string.ct_dl_accounts))
+            PreferenceCategory(title = stringResource(R.string.ct_dl_accounts), marginStartType = PreferenceCategoryMarginStartType.Small)
         }
         item(key = "accounts") {
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
                 SocialPlatform.entries.forEach { platform ->
                     val loggedIn = uiState.socialLoggedIn[platform] == true
@@ -2536,54 +2553,62 @@ private fun LazyListScope.downloadSettingsItems(
         }
 
         item(key = "after_settings_title") {
-            SmallTitle(text = stringResource(R.string.ct_dl_settings_after))
+            PreferenceCategory(title = stringResource(R.string.ct_dl_settings_after), marginStartType = PreferenceCategoryMarginStartType.Small)
         }
         item(key = "after_settings") {
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
-                SwitchPreference(
-                    title = stringResource(R.string.ct_dl_auto_install),
-                    summary = stringResource(R.string.ct_dl_auto_install_summary),
-                    checked = settings.autoInstallApk,
-                    onCheckedChange = {
-                        onSettingsChange(settings.copy(autoInstallApk = it))
-                    },
-                )
-                SwitchPreference(
-                    title = stringResource(R.string.ct_dl_auto_unzip),
-                    summary = stringResource(R.string.ct_dl_auto_unzip_summary),
-                    checked = settings.autoUnzip,
-                    onCheckedChange = {
-                        onSettingsChange(settings.copy(autoUnzip = it))
-                    },
-                )
-                BasicComponent(
-                    title = stringResource(R.string.ct_dl_installer_title),
-                    summary = if (settings.installerEnabled &&
-                        settings.installerPackage.isNotBlank()
-                    ) {
-                        stringResource(
-                            R.string.ct_dl_installer_selected,
-                            settings.installerPackage,
+                CardListGroup {
+                    item {
+                        SwitchPreference(
+                            title = stringResource(R.string.ct_dl_auto_install),
+                            summary = stringResource(R.string.ct_dl_auto_install_summary),
+                            checked = settings.autoInstallApk,
+                            onCheckedChange = {
+                                onSettingsChange(settings.copy(autoInstallApk = it))
+                            },
                         )
-                    } else {
-                        stringResource(R.string.ct_dl_installer_system)
-                    },
-                )
+                    }
+                    item {
+                        SwitchPreference(
+                            title = stringResource(R.string.ct_dl_auto_unzip),
+                            summary = stringResource(R.string.ct_dl_auto_unzip_summary),
+                            checked = settings.autoUnzip,
+                            onCheckedChange = {
+                                onSettingsChange(settings.copy(autoUnzip = it))
+                            },
+                        )
+                    }
+                    item {
+                        BasicComponent(
+                            title = stringResource(R.string.ct_dl_installer_title),
+                            summary = if (settings.installerEnabled &&
+                                settings.installerPackage.isNotBlank()
+                            ) {
+                                stringResource(
+                                    R.string.ct_dl_installer_selected,
+                                    settings.installerPackage,
+                                )
+                            } else {
+                                stringResource(R.string.ct_dl_installer_system)
+                            },
+                        )
+                    }
+                }
             }
         }
 
         item(key = "update_settings_title") {
-            SmallTitle(text = stringResource(R.string.ct_dl_settings_updates))
+            PreferenceCategory(title = stringResource(R.string.ct_dl_settings_updates), marginStartType = PreferenceCategoryMarginStartType.Small)
         }
         item(key = "update_settings") {
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
                 SwitchPreference(
                     title = stringResource(R.string.ct_dl_check_on_open),
@@ -2901,10 +2926,14 @@ private fun ConfirmDialog(
 private fun EmptyCard(title: String, summary: String) {
     Card(
         modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 16.dp),
     ) {
-        BasicComponent(title = title, summary = summary)
+        CardListGroup {
+            item {
+                BasicComponent(title = title, summary = summary)
+            }
+        }
     }
 }
 
@@ -2912,29 +2941,33 @@ private fun EmptyCard(title: String, summary: String) {
 private fun AddCard(title: String, summary: String, onClick: () -> Unit) {
     Card(
         modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 16.dp),
     ) {
-        ArrowPreference(
-            title = title,
-            summary = summary,
-            startAction = {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(COUITheme.colorScheme.secondaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        tint = COUITheme.colorScheme.primary,
-                    )
-                }
-            },
-            onClick = onClick,
-        )
+        CardListGroup {
+            item {
+                ArrowPreference(
+                    title = title,
+                    summary = summary,
+                    startAction = {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(COUITheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = COUITheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                    onClick = onClick,
+                )
+            }
+        }
     }
 }
 

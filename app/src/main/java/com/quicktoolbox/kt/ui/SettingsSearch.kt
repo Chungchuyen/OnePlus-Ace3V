@@ -31,11 +31,11 @@ import androidx.compose.material.icons.rounded.Close
 import com.quicktoolbox.kt.guard.ui.components.AppSegmentedRow
 import net.rainview.colortweaks.ui.screens.CompanionManagerScreen
 import com.quicktoolbox.kt.guard.ui.components.AppDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.Surface
 import com.quicktoolbox.kt.guard.ui.components.AppSwitch
-import androidx.compose.material3.Text
+import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -824,7 +824,7 @@ private fun SearchItemRow(
         Column(
             Modifier.weight(1f).clickable { onOpen() }.padding(vertical = 4.dp)
         ) {
-            Text(item.title, fontWeight = FontWeight.Medium, color = colors.textPrimary)
+            Text(item.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
             if (descPrefix.isNotBlank()) {
                 Text(
                     descPrefix.trim().trimEnd('·').trim(),
@@ -1060,6 +1060,7 @@ fun GlobalSearchSection(
                 if (results.isEmpty()) {
                     Text(
                         "Không tìm thấy tính năng phù hợp",
+                        fontSize = 16.sp,
                         color = AquamorphicTheme.colors.textSecondary
                     )
                 }
@@ -1591,7 +1592,7 @@ fun SettingsScreen(
                         else -> "•" to colors.textSecondary
                     }
                     Row(Modifier.padding(vertical = 3.dp)) {
-                        Text(mark, color = markColor, fontWeight = FontWeight.Bold)
+                        Text(mark, fontSize = 16.sp, color = markColor, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(10.dp))
                         Text(
                             "${row.label}: ${row.detail}",

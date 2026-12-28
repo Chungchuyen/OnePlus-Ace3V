@@ -16,7 +16,9 @@ import com.quicktoolbox.kt.XposedServiceHub
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.SmallTitle
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -151,111 +153,125 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         item(key = "ad_companion") {
             Card(
-                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
             ) {
-                BasicComponent(
-                    title = "Companion chặn quảng cáo",
-                    summary = "$companionState. Cần một trình Zygisk đang bật " +
-                        "(KernelSU/APatch/Magisk). Cài xong khởi động lại máy. " +
-                        "Không đổi DNS nên giữ miễn phí YouTube của SIM; " +
-                        "không chặn được quảng cáo YouTube.",
-                )
-                ArrowPreference(
-                    title = if (busy) "Đang xử lý…" else "Kiểm tra companion",
-                    summary = "Kiểm tra module root đã cài và đang hoạt động chưa",
-                    endActions = if (busy) {
-                        {
-                            com.quicktoolbox.kt.guard.ui.components
-                                .AppRefreshProgress(small = true)
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = { if (!busy) checkCompanion() },
-                )
-                ArrowPreference(
-                    title = "Cài / cập nhật companion qua root",
-                    summary = "App tự đóng gói và cài thành module root, " +
-                        "xong bạn khởi động lại máy",
-                    onClick = {
-                        if (!busy) {
-                            busy = true
-                            ZygiskBackendInstaller.install(context) { result ->
-                                busy = false
-                                if (result.success) {
-                                    prefs.edit()
-                                        .putBoolean(Common.KEY_COMPANION_INSTALLED, true)
-                                        .apply()
+                CardListGroup {
+                    item {
+                        BasicComponent(
+                            title = "Companion chặn quảng cáo",
+                            summary = "$companionState. Cần một trình Zygisk đang bật " +
+                                "(KernelSU/APatch/Magisk). Cài xong khởi động lại máy. " +
+                                "Không đổi DNS nên giữ miễn phí YouTube của SIM; " +
+                                "không chặn được quảng cáo YouTube.",
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = if (busy) "Đang xử lý…" else "Kiểm tra companion",
+                            summary = "Kiểm tra module root đã cài và đang hoạt động chưa",
+                            endActions = if (busy) {
+                                {
+                                    com.quicktoolbox.kt.guard.ui.components
+                                        .AppRefreshProgress(small = true)
                                 }
-                                companionState = if (result.success) {
-                                    "Đã cài, hãy khởi động lại máy"
-                                } else {
-                                    result.error ?: "Cài thất bại"
+                            } else {
+                                null
+                            },
+                            onClick = { if (!busy) checkCompanion() },
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = "Cài / cập nhật companion qua root",
+                            summary = "App tự đóng gói và cài thành module root, " +
+                                "xong bạn khởi động lại máy",
+                            onClick = {
+                                if (!busy) {
+                                    busy = true
+                                    ZygiskBackendInstaller.install(context) { result ->
+                                        busy = false
+                                        if (result.success) {
+                                            prefs.edit()
+                                                .putBoolean(Common.KEY_COMPANION_INSTALLED, true)
+                                                .apply()
+                                        }
+                                        companionState = if (result.success) {
+                                            "Đã cài, hãy khởi động lại máy"
+                                        } else {
+                                            result.error ?: "Cài thất bại"
+                                        }
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(companionState)
+                                        }
+                                    }
                                 }
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(companionState)
-                                }
-                            }
-                        }
-                    },
-                )
+                            },
+                        )
+                    }
+                }
             }
         }
         item(key = "ad_mode") {
             Card(
-                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
             ) {
-                // Giá trị đang chọn hiện cuối hàng, ấn ra menu con thả
-                // xuống tại chỗ (Nguyễn chốt 2026-12-26: đừng ẩn trạng
-                // thái, không xoay vòng). Summary là hướng dẫn cố định
-                // giải thích cả ba chế độ, dài nên ẩn sau icon i.
-                OverlayDropdownPreference(
-                    title = "Chế độ chặn",
-                    summary = "Danh sách đen: chỉ chặn app bật công tắc bên dưới. " +
-                        "Danh sách trắng: app bật công tắc được hiện quảng cáo, còn lại chặn. " +
-                        "Tự động: chặn mọi app, công tắc từng app không còn tác dụng chọn lọc.",
-                    items = listOf("Danh sách đen", "Danh sách trắng", "Tự động"),
-                    selectedIndex = when (mode) {
-                        Common.VALUE_MODE_WHITELIST -> 1
-                        Common.VALUE_MODE_AUTO -> 2
-                        else -> 0
-                    },
-                    onSelectedIndexChange = { index ->
-                        val next = listOf(
-                            Common.VALUE_MODE_BLACKLIST,
-                            Common.VALUE_MODE_WHITELIST,
-                            Common.VALUE_MODE_AUTO,
-                        )[index]
-                        if (next != mode) {
-                            mode = next
-                            save(prefs.edit().putString(Common.KEY_MODE, next))
-                        }
-                    },
-                )
-                ArrowPreference(
-                    title = "Áp dụng ngay",
-                    summary = "Buộc dừng app đã chọn để áp dụng cấu hình mới",
-                    onClick = {
-                        val targets = apps.map { it.pkg }.filter { pkg ->
-                            when (mode) {
-                                Common.VALUE_MODE_AUTO -> true
-                                Common.VALUE_MODE_WHITELIST ->
-                                    !prefs.getBoolean(pkg + "_whitelist", false)
-                                else -> prefs.getBoolean(pkg, false)
-                            }
-                        }
-                        if (targets.isEmpty()) {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Chưa chọn app nào")
-                            }
-                        } else {
-                            confirmApply = targets
-                        }
-                    },
-                )
+                CardListGroup {
+                    item {
+                        // Giá trị đang chọn hiện cuối hàng, ấn ra menu con thả
+                        // xuống tại chỗ (Nguyễn chốt 2026-12-26: đừng ẩn trạng
+                        // thái, không xoay vòng). Summary là hướng dẫn cố định
+                        // giải thích cả ba chế độ, dài nên ẩn sau icon i.
+                        OverlayDropdownPreference(
+                            title = "Chế độ chặn",
+                            summary = "Danh sách đen: chỉ chặn app bật công tắc bên dưới. " +
+                                "Danh sách trắng: app bật công tắc được hiện quảng cáo, còn lại chặn. " +
+                                "Tự động: chặn mọi app, công tắc từng app không còn tác dụng chọn lọc.",
+                            items = listOf("Danh sách đen", "Danh sách trắng", "Tự động"),
+                            selectedIndex = when (mode) {
+                                Common.VALUE_MODE_WHITELIST -> 1
+                                Common.VALUE_MODE_AUTO -> 2
+                                else -> 0
+                            },
+                            onSelectedIndexChange = { index ->
+                                val next = listOf(
+                                    Common.VALUE_MODE_BLACKLIST,
+                                    Common.VALUE_MODE_WHITELIST,
+                                    Common.VALUE_MODE_AUTO,
+                                )[index]
+                                if (next != mode) {
+                                    mode = next
+                                    save(prefs.edit().putString(Common.KEY_MODE, next))
+                                }
+                            },
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = "Áp dụng ngay",
+                            summary = "Buộc dừng app đã chọn để áp dụng cấu hình mới",
+                            onClick = {
+                                val targets = apps.map { it.pkg }.filter { pkg ->
+                                    when (mode) {
+                                        Common.VALUE_MODE_AUTO -> true
+                                        Common.VALUE_MODE_WHITELIST ->
+                                            !prefs.getBoolean(pkg + "_whitelist", false)
+                                        else -> prefs.getBoolean(pkg, false)
+                                    }
+                                }
+                                if (targets.isEmpty()) {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Chưa chọn app nào")
+                                    }
+                                } else {
+                                    confirmApply = targets
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
-        item(key = "ad_apps_title") { SmallTitle(text = "CHỌN ỨNG DỤNG") }
+        item(key = "ad_apps_title") { PreferenceCategory(title = "CHỌN ỨNG DỤNG", marginStartType = PreferenceCategoryMarginStartType.Small) }
         item(key = "ad_search") {
             AppSearchCard(
                 query = query,
@@ -266,7 +282,7 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
         item(key = "ad_apps") {
             Card(
-                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
             ) {
                 // Danh sách chọn app dùng chung (mẫu FCMfix +
                 // AlphabetIndexBar): đã chọn lên đầu, còn lại theo tên;
@@ -324,18 +340,22 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
         item(key = "ad_note") {
             Card(
-                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
             ) {
-                BasicComponent(
-                    title = "Lưu ý",
-                    summary = "Chỉ bật cho vài app hay có quảng cáo; không bật cho " +
-                        "YouTube, Facebook, TikTok, Zalo, Messenger và app ngân hàng. " +
-                        "Đổi lựa chọn xong bấm Áp dụng ngay hoặc mở lại app đó. " +
-                        "Lưu ý quyền: app bị chặn quảng cáo được hệ thống cấp thêm quyền " +
-                        "QUERY_ALL_PACKAGES (thấy danh sách app đã cài) để lõi chặn hoạt động; " +
-                        "ở chế độ Tự động điều này áp cho mọi app. Công tắc từng app không " +
-                        "có tác dụng chọn lọc ở chế độ Tự động.",
-                )
+                CardListGroup {
+                    item {
+                        BasicComponent(
+                            title = "Lưu ý",
+                            summary = "Chỉ bật cho vài app hay có quảng cáo; không bật cho " +
+                                "YouTube, Facebook, TikTok, Zalo, Messenger và app ngân hàng. " +
+                                "Đổi lựa chọn xong bấm Áp dụng ngay hoặc mở lại app đó. " +
+                                "Lưu ý quyền: app bị chặn quảng cáo được hệ thống cấp thêm quyền " +
+                                "QUERY_ALL_PACKAGES (thấy danh sách app đã cài) để lõi chặn hoạt động; " +
+                                "ở chế độ Tự động điều này áp cho mọi app. Công tắc từng app không " +
+                                "có tác dụng chọn lọc ở chế độ Tự động.",
+                        )
+                    }
+                }
             }
         }
     }

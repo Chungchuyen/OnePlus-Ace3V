@@ -15,7 +15,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.SmallTitle
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import kotlinx.coroutines.launch
 import com.quicktoolbox.kt.R
@@ -131,13 +133,17 @@ fun InxLockerScreen(
             item(key = "service_notice") {
                 Card(
                     modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 16.dp),
                 ) {
-                    BasicComponent(
-                        title = stringResource(R.string.ct_home_status_inactive),
-                        summary = unavailableMsg,
-                    )
+                    CardListGroup {
+                        item {
+                            BasicComponent(
+                                title = stringResource(R.string.ct_home_status_inactive),
+                                summary = unavailableMsg,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -145,52 +151,62 @@ fun InxLockerScreen(
         item(key = "master") {
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
-                SwitchPreference(
-                    title = stringResource(R.string.ct_inx_master_title),
-                    summary = stringResource(R.string.ct_inx_master_summary),
-                    checked = master,
-                    onCheckedChange = { saveBool("inx_enabled", it) { v -> master = v } },
-                )
-                SwitchPreference(
-                    title = stringResource(R.string.ct_inx_uninstall_title),
-                    summary = stringResource(R.string.ct_inx_uninstall_summary),
-                    checked = interceptUninstall,
-                    onCheckedChange = {
-                        saveBool("inx_intercept_uninstall", it) { v -> interceptUninstall = v }
-                    },
-                )
-                SwitchPreference(
-                    title = stringResource(R.string.ct_inx_session_title),
-                    summary = stringResource(R.string.ct_inx_session_summary) +
-                        ". Cảnh báo: cài qua phiên (CH Play, APK tách) có thể lỗi " +
-                        "khi chuyển hướng màn xác nhận này; chỉ bật khi thật cần.", 
-                    checked = interceptSession,
-                    onCheckedChange = {
-                        saveBool("inx_intercept_session", it) { v -> interceptSession = v }
-                    },
-                )
-                SwitchPreference(
-                    title = stringResource(R.string.ct_inx_force_title),
-                    summary = stringResource(R.string.ct_inx_force_summary),
-                    checked = forceComponent,
-                    onCheckedChange = {
-                        saveBool("inx_force_component", it) { v -> forceComponent = v }
-                    },
-                )
+                CardListGroup {
+                    item {
+                        SwitchPreference(
+                            title = stringResource(R.string.ct_inx_master_title),
+                            summary = stringResource(R.string.ct_inx_master_summary),
+                            checked = master,
+                            onCheckedChange = { saveBool("inx_enabled", it) { v -> master = v } },
+                        )
+                    }
+                    item {
+                        SwitchPreference(
+                            title = stringResource(R.string.ct_inx_uninstall_title),
+                            summary = stringResource(R.string.ct_inx_uninstall_summary),
+                            checked = interceptUninstall,
+                            onCheckedChange = {
+                                saveBool("inx_intercept_uninstall", it) { v -> interceptUninstall = v }
+                            },
+                        )
+                    }
+                    item {
+                        SwitchPreference(
+                            title = stringResource(R.string.ct_inx_session_title),
+                            summary = stringResource(R.string.ct_inx_session_summary) +
+                                ". Cảnh báo: cài qua phiên (CH Play, APK tách) có thể lỗi " +
+                                "khi chuyển hướng màn xác nhận này; chỉ bật khi thật cần.",
+                            checked = interceptSession,
+                            onCheckedChange = {
+                                saveBool("inx_intercept_session", it) { v -> interceptSession = v }
+                            },
+                        )
+                    }
+                    item {
+                        SwitchPreference(
+                            title = stringResource(R.string.ct_inx_force_title),
+                            summary = stringResource(R.string.ct_inx_force_summary),
+                            checked = forceComponent,
+                            onCheckedChange = {
+                                saveBool("inx_force_component", it) { v -> forceComponent = v }
+                            },
+                        )
+                    }
+                }
             }
         }
 
         item(key = "installer_title") {
-            SmallTitle(text = stringResource(R.string.ct_inx_installer_title))
+            PreferenceCategory(title = stringResource(R.string.ct_inx_installer_title), marginStartType = PreferenceCategoryMarginStartType.Small)
         }
         item(key = "installer_list") {
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
                 // Danh sách chọn app dùng chung (mẫu FCMfix): trình cài
                 // đặt đang chọn lên đầu + dấu tick chọn một; danh sách
@@ -224,16 +240,20 @@ fun InxLockerScreen(
         item(key = "note") {
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
-                BasicComponent(
-                    title = stringResource(R.string.ct_inx_note_title),
-                    summary = stringResource(R.string.ct_inx_note_summary) +
-                        " App bạn dùng để mở file APK (Files, Chrome, Zalo…) nếu chưa " +
-                        "trong phạm vi thì vào LSPosed tick tay cho module này, rồi buộc " +
-                        "dừng và mở lại app đó.", 
-                )
+                CardListGroup {
+                    item {
+                        BasicComponent(
+                            title = stringResource(R.string.ct_inx_note_title),
+                            summary = stringResource(R.string.ct_inx_note_summary) +
+                                " App bạn dùng để mở file APK (Files, Chrome, Zalo…) nếu chưa " +
+                                "trong phạm vi thì vào LSPosed tick tay cho module này, rồi buộc " +
+                                "dừng và mở lại app đó.",
+                        )
+                    }
+                }
             }
         }
     }

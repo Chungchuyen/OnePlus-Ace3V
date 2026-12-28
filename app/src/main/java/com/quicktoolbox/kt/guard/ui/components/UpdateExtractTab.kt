@@ -1,5 +1,6 @@
 package com.quicktoolbox.kt.guard.ui.components
 
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,13 +29,13 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.ContentPaste
 import com.quicktoolbox.kt.guard.ui.icons.rounded.FolderZip
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import io.github.suqi8.coui.kmp.basic.Checkbox
+import io.github.suqi8.coui.kmp.basic.CheckboxDefaults
+import io.github.suqi8.coui.kmp.basic.HorizontalDivider
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.Surface
+import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -368,12 +369,14 @@ fun PartitionExtractPickerSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
-                            checked = checked,
-                            onCheckedChange = { isChecked ->
-                                if (isChecked && !checked) selectedNames.add(part.name)
-                                else if (!isChecked) selectedNames.remove(part.name)
+                            state = if (checked) ToggleableState.On else ToggleableState.Off,
+                            onClick = {
+                                if (!checked) selectedNames.add(part.name)
+                                else selectedNames.remove(part.name)
                             },
-                            colors = CheckboxDefaults.colors(checkedColor = colors.primary)
+                            colors = CheckboxDefaults.checkboxColors(
+                                checkedBackgroundColor = colors.primary,
+                            ),
                         )
                         Text(
                             text = "${part.name}.img",

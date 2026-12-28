@@ -1,5 +1,6 @@
 package com.quicktoolbox.kt.guard.ui.components
 
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
@@ -45,14 +46,13 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Refresh
 import com.quicktoolbox.kt.guard.ui.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import io.github.suqi8.coui.kmp.basic.Checkbox
+import io.github.suqi8.coui.kmp.basic.CheckboxDefaults
+import io.github.suqi8.coui.kmp.basic.HorizontalDivider
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.Surface
+import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
@@ -1381,7 +1381,6 @@ private fun CandidateArtworkThumb(artworkUrl: String) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ManualLyricsSearchBottomSheet(
     isVi: Boolean,
@@ -1588,7 +1587,6 @@ private fun ManualLyricsSearchBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LyricsSourceOrderBottomSheet(
     isVi: Boolean,
@@ -1641,9 +1639,11 @@ private fun LyricsSourceOrderBottomSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
-                            checked = isEnabled,
-                            onCheckedChange = { ColorLyricBridge.toggleLyricsSource(srcId, it) },
-                            colors = CheckboxDefaults.colors(checkedColor = colors.primary)
+                            state = if (isEnabled) ToggleableState.On else ToggleableState.Off,
+                            onClick = { ColorLyricBridge.toggleLyricsSource(srcId, !isEnabled) },
+                            colors = CheckboxDefaults.checkboxColors(
+                                checkedBackgroundColor = colors.primary,
+                            ),
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -1682,7 +1682,6 @@ private fun LyricsSourceOrderBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MusicPlayersBottomSheet(
     isVi: Boolean,

@@ -37,11 +37,13 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.ErrorOutline
 import com.quicktoolbox.kt.guard.ui.icons.rounded.PowerSettingsNew
 import com.quicktoolbox.kt.guard.ui.icons.rounded.RestartAlt
 import com.quicktoolbox.kt.guard.ui.icons.rounded.WarningAmber
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.ui.state.ToggleableState
+import io.github.suqi8.coui.kmp.basic.Checkbox
+import io.github.suqi8.coui.kmp.basic.CheckboxDefaults
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.Surface
+import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -584,7 +586,14 @@ fun ConfirmFlashBottomSheet(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Checkbox(checked = arbAck, onCheckedChange = { arbAck = it })
+                    Checkbox(
+                        state = if (arbAck) ToggleableState.On else ToggleableState.Off,
+                        onClick = { arbAck = !arbAck },
+                        colors = CheckboxDefaults.checkboxColors(
+                            checkedBackgroundColor = colors.danger,
+                            checkedForegroundColor = Color.White
+                        )
+                    )
                     Text(
                         text = "Tôi hiểu ARB chưa xác minh được: nếu file có ARB thấp hơn máy, " +
                             "flash có thể hard-brick (9008) và tôi vẫn muốn flash.",

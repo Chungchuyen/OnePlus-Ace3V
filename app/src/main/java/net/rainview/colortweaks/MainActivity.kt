@@ -56,6 +56,16 @@ import net.rainview.colortweaks.ui.screens.SystemFrameworkScreen
 import net.rainview.colortweaks.xposed.hooks.EmbeddedActivityHost
 
 class MainActivity : ComponentActivity() {
+    // Ép tiếng Việt cho resource (values-vi) không cần AppCompat:
+    // bọc base context với locale vi ngay từ đầu, thay
+    // AppCompatDelegate.setApplicationLocales cũ (lang dùng chung đã
+    // chuẩn hoá luôn "vi" ở UiPrefs).
+    override fun attachBaseContext(newBase: android.content.Context) {
+        val config = android.content.res.Configuration(newBase.resources.configuration)
+        config.setLocale(java.util.Locale.forLanguageTag("vi"))
+        super.attachBaseContext(newBase.createConfigurationContext(config))
+    }
+
     private var uiSettingsState: UiSettingsState? = null
     private var requestedDownloadsNonce by mutableStateOf(0)
     private var sharedDownloadText by mutableStateOf("")
@@ -103,16 +113,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        uiSettingsState?.let { state ->
-            state.refreshFromShared()
-            if (state.isSharedUi) {
-                val locales = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales()
-                if (locales.toLanguageTags() != state.sharedLang) {
-                    androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
-                        androidx.core.os.LocaleListCompat.forLanguageTags(state.sharedLang))
-                }
-            }
-        }
+        uiSettingsState?.refreshFromShared()
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -28,7 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.SmallTitle
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import com.quicktoolbox.kt.BuildConfig
 import com.quicktoolbox.kt.KernelModuleManager
@@ -357,163 +359,205 @@ fun CompanionManagerScreen(
             }
         }
         item(key = "companion_all") {
-            SmallTitle(text = "TẤT CẢ COMPANION")
+            PreferenceCategory(title = "TẤT CẢ COMPANION", marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
-                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
             ) {
-                BasicComponent(
-                    title = "Companion đi kèm",
-                    summary = "Video Engine tải video và 3 module KernelSU: Boot Helper, " +
-                        "Coogle Companion, lõi chặn quảng cáo. Module đều mang tên " +
-                        "OnePlus Ace3V và version theo app. Cài tất cả cài 3 module qua root " +
-                        "trước, rồi mở chọn file APK Video Engine (app không tự tải).",
-                )
-                ArrowPreference(
-                    title = if (busy) "Đang xử lý…" else "Cài / cập nhật tất cả",
-                    summary = "3 module KernelSU qua root, sau đó chọn file Video Engine",
-                    endActions = if (busy) {
-                        {
-                            com.quicktoolbox.kt.guard.ui.components
-                                .AppRefreshProgress(small = true)
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = { installAll() },
-                )
-                ArrowPreference(
-                    title = "Xoá tất cả companion",
-                    summary = "Gỡ Video Engine và đánh dấu xoá cả 3 module KernelSU, " +
-                        "xong khởi động lại máy",
-                    onClick = { if (!busy) confirm = CompanionConfirm.ALL },
-                )
-                ArrowPreference(
-                    title = if (refreshState.isRefreshing) {
-                        "Đang kiểm tra lại trạng thái…"
-                    } else {
-                        "Kiểm tra lại trạng thái"
-                    },
-                    summary = "Đọc lại trạng thái Video Engine và 3 module KernelSU",
-                    endActions = if (refreshState.isRefreshing) {
-                        {
-                            com.quicktoolbox.kt.guard.ui.components
-                                .AppRefreshProgress(small = true)
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        scope.launch {
-                            refreshState.run {
-                                VideoEngineClient.refresh(
-                                    context, requestStatus = true,
-                                )
-                                modules = withContext(Dispatchers.IO) {
-                                    KernelModuleManager.statusAll()
+                CardListGroup {
+                    item {
+                        BasicComponent(
+                            title = "Companion đi kèm",
+                            summary = "Video Engine tải video và 3 module KernelSU: Boot Helper, " +
+                                "Coogle Companion, lõi chặn quảng cáo. Module đều mang tên " +
+                                "OnePlus Ace3V và version theo app. Cài tất cả cài 3 module qua root " +
+                                "trước, rồi mở chọn file APK Video Engine (app không tự tải).",
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = if (busy) "Đang xử lý…" else "Cài / cập nhật tất cả",
+                            summary = "3 module KernelSU qua root, sau đó chọn file Video Engine",
+                            endActions = if (busy) {
+                                {
+                                    com.quicktoolbox.kt.guard.ui.components
+                                        .AppRefreshProgress(small = true)
                                 }
-                            }
-                        }
-                    },
-                )
+                            } else {
+                                null
+                            },
+                            onClick = { installAll() },
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = "Xoá tất cả companion",
+                            summary = "Gỡ Video Engine và đánh dấu xoá cả 3 module KernelSU, " +
+                                "xong khởi động lại máy",
+                            onClick = { if (!busy) confirm = CompanionConfirm.ALL },
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = if (refreshState.isRefreshing) {
+                                "Đang kiểm tra lại trạng thái…"
+                            } else {
+                                "Kiểm tra lại trạng thái"
+                            },
+                            summary = "Đọc lại trạng thái Video Engine và 3 module KernelSU",
+                            endActions = if (refreshState.isRefreshing) {
+                                {
+                                    com.quicktoolbox.kt.guard.ui.components
+                                        .AppRefreshProgress(small = true)
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                scope.launch {
+                                    refreshState.run {
+                                        VideoEngineClient.refresh(
+                                            context, requestStatus = true,
+                                        )
+                                        modules = withContext(Dispatchers.IO) {
+                                            KernelModuleManager.statusAll()
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
         item(key = "companion_video") {
-            SmallTitle(text = "VIDEO ENGINE")
+            PreferenceCategory(title = "VIDEO ENGINE", marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
-                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
             ) {
-                BasicComponent(
-                    title = "Video Engine",
-                    summary = when {
-                        !videoState.installed -> "Chưa cài. Companion riêng chứa yt-dlp/FFmpeg để tải video."
-                        !videoState.enabled ->
-                            "Đã cài v${videoState.versionName} nhưng đang bị tắt."
-                        videoState.versionCode < BuildConfig.VERSION_CODE.toLong() ->
-                            "Đã cài v${videoState.versionName}, cũ hơn app chính v${BuildConfig.VERSION_NAME} — chọn file APK bản mới đi kèm để cập nhật."
-                        !videoState.signatureMatches ->
-                            "Đã cài v${videoState.versionName}, chữ ký không khớp app chính."
-                        else -> "Đã cài v${videoState.versionName}, chữ ký khớp."
-                    },
-                )
-                ArrowPreference(
-                    title = "Cài / cập nhật từ file APK",
-                    summary = "Chọn file Video Engine đúng bản đi kèm",
-                    onClick = { installVideo() },
-                )
-                ArrowPreference(
-                    title = "Xoá Video Engine",
-                    summary = "Gỡ companion tải video khỏi máy",
-                    onClick = { if (!busy) confirm = CompanionConfirm.VIDEO },
-                )
+                CardListGroup {
+                    item {
+                        BasicComponent(
+                            title = "Video Engine",
+                            summary = when {
+                                !videoState.installed -> "Chưa cài. Companion riêng chứa yt-dlp/FFmpeg để tải video."
+                                !videoState.enabled ->
+                                    "Đã cài v${videoState.versionName} nhưng đang bị tắt."
+                                videoState.versionCode < BuildConfig.VERSION_CODE.toLong() ->
+                                    "Đã cài v${videoState.versionName}, cũ hơn app chính v${BuildConfig.VERSION_NAME} — chọn file APK bản mới đi kèm để cập nhật."
+                                !videoState.signatureMatches ->
+                                    "Đã cài v${videoState.versionName}, chữ ký không khớp app chính."
+                                else -> "Đã cài v${videoState.versionName}, chữ ký khớp."
+                            },
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = "Cài / cập nhật từ file APK",
+                            summary = "Chọn file Video Engine đúng bản đi kèm",
+                            onClick = { installVideo() },
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = "Xoá Video Engine",
+                            summary = "Gỡ companion tải video khỏi máy",
+                            onClick = { if (!busy) confirm = CompanionConfirm.VIDEO },
+                        )
+                    }
+                }
             }
         }
         item(key = "companion_boot") {
-            SmallTitle(text = "MODULE KERNELSU · BOOT HELPER")
+            PreferenceCategory(title = "MODULE KERNELSU · BOOT HELPER", marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
-                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
             ) {
-                BasicComponent(
-                    title = "OnePlus Ace3V - Boot Helper",
-                    summary = moduleState(ScriptInstaller.BOOT_MODULE_ID) +
-                        ". Áp cấu hình LSPosed đã khôi phục lúc khởi động. " +
-                        "Cập nhật ghi đè ngay, không cần khởi động lại.",
-                )
-                ArrowPreference(
-                    title = "Cài / cập nhật qua root",
-                    summary = "Ghi đè tên và version theo app",
-                    onClick = { installBoot() },
-                )
-                ArrowPreference(
-                    title = "Xoá Boot Helper",
-                    summary = "Đánh dấu xoá module, khởi động lại để gỡ hẳn; app sẽ không tự tạo lại",
-                    onClick = { if (!busy) confirm = CompanionConfirm.BOOT },
-                )
+                CardListGroup {
+                    item {
+                        BasicComponent(
+                            title = "OnePlus Ace3V - Boot Helper",
+                            summary = moduleState(ScriptInstaller.BOOT_MODULE_ID) +
+                                ". Áp cấu hình LSPosed đã khôi phục lúc khởi động. " +
+                                "Cập nhật ghi đè ngay, không cần khởi động lại.",
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = "Cài / cập nhật qua root",
+                            summary = "Ghi đè tên và version theo app",
+                            onClick = { installBoot() },
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = "Xoá Boot Helper",
+                            summary = "Đánh dấu xoá module, khởi động lại để gỡ hẳn; app sẽ không tự tạo lại",
+                            onClick = { if (!busy) confirm = CompanionConfirm.BOOT },
+                        )
+                    }
+                }
             }
         }
         item(key = "companion_coogle") {
-            SmallTitle(text = "MODULE KERNELSU · COOGLE")
+            PreferenceCategory(title = "MODULE KERNELSU · COOGLE", marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
-                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
             ) {
-                BasicComponent(
-                    title = "OnePlus Ace3V - Coogle Companion",
-                    summary = moduleState("coogle_companion") +
-                        ". Hỗ trợ Hey Google và Android Auto cho Coogle. " +
-                        "Cài hoặc xoá xong khởi động lại máy.",
-                )
-                ArrowPreference(
-                    title = "Cài / cập nhật qua root",
-                    summary = "Giữ nguyên cấu hình Hey Google/Android Auto hiện có",
-                    onClick = { installCoogle() },
-                )
-                ArrowPreference(
-                    title = "Xoá Coogle Companion",
-                    summary = "Đánh dấu xoá module, khởi động lại để gỡ hẳn",
-                    onClick = { if (!busy) confirm = CompanionConfirm.COOGLE },
-                )
+                CardListGroup {
+                    item {
+                        BasicComponent(
+                            title = "OnePlus Ace3V - Coogle Companion",
+                            summary = moduleState("coogle_companion") +
+                                ". Hỗ trợ Hey Google và Android Auto cho Coogle. " +
+                                "Cài hoặc xoá xong khởi động lại máy.",
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = "Cài / cập nhật qua root",
+                            summary = "Giữ nguyên cấu hình Hey Google/Android Auto hiện có",
+                            onClick = { installCoogle() },
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = "Xoá Coogle Companion",
+                            summary = "Đánh dấu xoá module, khởi động lại để gỡ hẳn",
+                            onClick = { if (!busy) confirm = CompanionConfirm.COOGLE },
+                        )
+                    }
+                }
             }
         }
         item(key = "companion_zygisk") {
-            SmallTitle(text = "MODULE KERNELSU · CHẶN QUẢNG CÁO")
+            PreferenceCategory(title = "MODULE KERNELSU · CHẶN QUẢNG CÁO", marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
-                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
             ) {
-                BasicComponent(
-                    title = "OnePlus Ace3V - Chặn quảng cáo",
-                    summary = moduleState("reminminguard_zygisk") +
-                        ". Cần một trình Zygisk đang bật (KernelSU/APatch/Magisk). " +
-                        "Cài hoặc xoá xong khởi động lại máy.",
-                )
-                ArrowPreference(
-                    title = "Cài / cập nhật qua root",
-                    summary = "App tự đóng gói và cài thành module root",
-                    onClick = { installZygisk() },
-                )
-                ArrowPreference(
-                    title = "Xoá lõi chặn quảng cáo",
-                    summary = "Đánh dấu xoá module root, khởi động lại để gỡ hẳn",
-                    onClick = { if (!busy) confirm = CompanionConfirm.ZYGISK },
-                )
+                CardListGroup {
+                    item {
+                        BasicComponent(
+                            title = "OnePlus Ace3V - Chặn quảng cáo",
+                            summary = moduleState("reminminguard_zygisk") +
+                                ". Cần một trình Zygisk đang bật (KernelSU/APatch/Magisk). " +
+                                "Cài hoặc xoá xong khởi động lại máy.",
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = "Cài / cập nhật qua root",
+                            summary = "App tự đóng gói và cài thành module root",
+                            onClick = { installZygisk() },
+                        )
+                    }
+                    item {
+                        ArrowPreference(
+                            title = "Xoá lõi chặn quảng cáo",
+                            summary = "Đánh dấu xoá module root, khởi động lại để gỡ hẳn",
+                            onClick = { if (!busy) confirm = CompanionConfirm.ZYGISK },
+                        )
+                    }
+                }
             }
         }
     }

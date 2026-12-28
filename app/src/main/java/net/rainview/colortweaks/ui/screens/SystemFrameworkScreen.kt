@@ -9,7 +9,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.SmallTitle
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.preference.PreferenceCategory
+import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import kotlinx.coroutines.launch
 import com.quicktoolbox.kt.R
@@ -44,46 +46,56 @@ fun SystemFrameworkScreen(
             item(key = "service_notice") {
                 Card(
                     modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 16.dp),
                 ) {
-                    BasicComponent(
-                        title = stringResource(R.string.ct_home_status_inactive),
-                        summary = unavailableMsg,
-                    )
+                    CardListGroup {
+                        item {
+                            BasicComponent(
+                                title = stringResource(R.string.ct_home_status_inactive),
+                                summary = unavailableMsg,
+                            )
+                        }
+                    }
                 }
             }
         }
 
         item(key = "launch_control") {
-            SmallTitle(text = stringResource(R.string.ct_scope_sys_category_launch))
+            PreferenceCategory(title = stringResource(R.string.ct_scope_sys_category_launch), marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
             ) {
-                SwitchPreference(
-                    title = stringResource(R.string.ct_scope_sys_app_start_title),
-                    summary = stringResource(R.string.ct_scope_sys_app_start_summary),
-                    checked = disableAppStartConfirm,
-                    onCheckedChange = { checked ->
-                        val saved = XposedBridgeState.setSysDisableAppStartConfirm(checked)
-                        if (!saved) {
-                            scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
-                        }
-                    },
-                )
-                SwitchPreference(
-                    title = stringResource(R.string.ct_scope_sys_mini_program_title),
-                    summary = stringResource(R.string.ct_scope_sys_mini_program_summary),
-                    checked = disableMiniProgramConfirm,
-                    onCheckedChange = { checked ->
-                        val saved = XposedBridgeState.setSysDisableMiniProgramConfirm(checked)
-                        if (!saved) {
-                            scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
-                        }
-                    },
-                )
+                CardListGroup {
+                    item {
+                        SwitchPreference(
+                            title = stringResource(R.string.ct_scope_sys_app_start_title),
+                            summary = stringResource(R.string.ct_scope_sys_app_start_summary),
+                            checked = disableAppStartConfirm,
+                            onCheckedChange = { checked ->
+                                val saved = XposedBridgeState.setSysDisableAppStartConfirm(checked)
+                                if (!saved) {
+                                    scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                }
+                            },
+                        )
+                    }
+                    item {
+                        SwitchPreference(
+                            title = stringResource(R.string.ct_scope_sys_mini_program_title),
+                            summary = stringResource(R.string.ct_scope_sys_mini_program_summary),
+                            checked = disableMiniProgramConfirm,
+                            onCheckedChange = { checked ->
+                                val saved = XposedBridgeState.setSysDisableMiniProgramConfirm(checked)
+                                if (!saved) {
+                                    scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
     }

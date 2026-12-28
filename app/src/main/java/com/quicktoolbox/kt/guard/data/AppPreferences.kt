@@ -51,9 +51,8 @@ class AppPreferences(private val context: Context) {
             UiPrefs.write(context, "theme", theme, rev = 0L)
         }
         if (!shared.has("lang") && prefs.contains(KEY_LANGUAGE)) {
-            val lang = prefs.getString(KEY_LANGUAGE, AppLanguage.VI.name)
-                ?.lowercase()?.takeIf { it == "vi" || it == "en" } ?: "vi"
-            UiPrefs.write(context, "lang", lang, rev = 0L)
+            // Chỉ tiếng Việt: lang cũ "en" cũng chép thành "vi".
+            UiPrefs.write(context, "lang", "vi", rev = 0L)
         }
     }
 
@@ -74,12 +73,9 @@ class AppPreferences(private val context: Context) {
         UiPrefs.write(context, "theme", theme)
     }
 
-    fun getLanguage(): AppLanguage =
-        if (UiPrefs.read(context)["lang"] == "en") AppLanguage.EN else AppLanguage.VI
-
-    fun setLanguage(language: AppLanguage) {
-        UiPrefs.write(context, "lang", language.name.lowercase())
-    }
+    // Chỉ tiếng Việt (Nguyễn chốt): không đọc lang đã lưu nữa, bản cũ
+    // từng lưu "en" cũng hiện tiếng Việt.
+    fun getLanguage(): AppLanguage = AppLanguage.VI
 
     fun isAmoledDark(): Boolean = getThemeMode() == ThemeMode.AMOLED
 
