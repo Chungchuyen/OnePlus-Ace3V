@@ -226,6 +226,24 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
         }
     }
     val currentSelectedTab by androidx.compose.runtime.rememberUpdatedState(state.selectedTab)
+    // Icon tab sáng ngay theo trang đích: settledPage chỉ đổi khi pager
+    // yên hẳn, trang nặng làm icon chậm 1-2 giây sau nội dung. Khi đang
+    // trượt, trang đích là currentPage + hướng lệch; ấn tab thì
+    // targetPage là đích ngay từ khung đầu.
+    val displaySelectedIndex = when {
+        pagerState.isScrollInProgress &&
+            kotlin.math.abs(pagerState.currentPageOffsetFraction) > 0.01f ->
+            (pagerState.currentPage +
+                if (pagerState.currentPageOffsetFraction > 0f) 1 else -1)
+                .coerceIn(pagerTabs.indices)
+        pagerState.isScrollInProgress -> pagerState.targetPage
+        else -> selectedIndex
+    }
+    // Trong lúc pager trượt, tắt lấy mẫu blur ở header/thanh tab:
+    // bản ghi backdrop của trang đang dịch chuyển bị lấy mẫu lệch vị
+    // trí, chữ trang cũ chồng bóng lên trang mới. Trang yên vị thì
+    // kính mờ bật lại như cũ.
+    val pagerScrolling = pagerState.isScrollInProgress
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
             val tab = pagerTabs[page]
@@ -250,6 +268,14 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
         ) { innerPadding ->
             val isBusy = state.isImportingFile || state.flashLogState.isRunning
 
+            // Backdrop ghi ở Box cố định bao ngoài pager như tab chính,
+            // không ghi thẳng lên pager đang trượt (bản ghi lệch vị trí
+            // gây chồng bóng/nhân đôi khi vuốt).
+            Box(
+                Modifier.fillMaxSize()
+                    .nestedScroll(headerScrollBehavior.nestedScrollConnection)
+                    .couiRecord(backdrop)
+            ) {
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = 3,
@@ -257,7 +283,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                     state = pagerState,
                     snapPositionalThreshold = 0.07f
                 ),
-                modifier = Modifier.fillMaxSize().nestedScroll(headerScrollBehavior.nestedScrollConnection).couiRecord(backdrop),
+                modifier = Modifier.fillMaxSize(),
             ) { page ->
                 val tab = pagerTabs[page]
                 // Không pull to refresh ở Guard (v1.5.2, Nguyễn chốt):
@@ -271,17 +297,22 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                         // topPadding, không đệm ngoài Box nữa — đệm
                         // ngoài làm header chỉ lấy mẫu nền trống và
                         // danh sách không chui dưới kính mờ.
+                        // Thẻ Sao lưu nằm dưới header như các tab khác:
+                        // khoảng chừa header ở NGOÀI thẻ, nền thẻ không
+                        // tràn lên thanh trạng thái/header nữa.
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .background(colors.background)
                                 .padding(
                                     start = 16.dp,
                                     end = 16.dp,
+                                    top = headerHeight + 6.dp,
                                     bottom = navBarHeightDp + 10.dp
                                 )
                         ) {
                             BackupScannerCard(
-                                topPadding = headerHeight + 6.dp,
+                                topPadding = 0.dp,
 
                                 deviceInfo = state.deviceInfo,
                                 language = state.language,
@@ -319,6 +350,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .background(colors.background)
                                 .scrollEndHaptic()
                                 .overScrollVertical(),
                             contentPadding = PaddingValues(
@@ -423,12 +455,13 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                         }
                 }
             }
+            }
         }
 
         // Header phủ trên nội dung, ngoài vùng ghi backdrop (glow lấy
         // mẫu nội dung cuộn qua dưới header như Coogle).
         CouiGlowHeader(
-            backdrop = backdrop,
+            backdrop = if (pagerScrolling) null else backdrop,
             scrollBehavior = headerScrollBehavior,
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -593,14 +626,14 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
         // Floating animated pill navigation bar (OTA-Pulse spring physics + ColorOS 17 Aquamorphic)
         AquamorphicFloatingNavBar(
             items = navItems,
-            selectedTab = state.selectedTab,
+            selectedTab = pagerTabs[displaySelectedIndex],
             onSelectTab = { tab ->
                 viewModel.selectTab(tab)
                 pagerScope.launch {
                     pagerState.animateScrollToPage(pagerTabs.indexOf(tab).coerceAtLeast(0))
                 }
             },
-            backdrop = backdrop,
+            backdrop = if (pagerScrolling) null else backdrop,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .onGloballyPositioned { coords ->

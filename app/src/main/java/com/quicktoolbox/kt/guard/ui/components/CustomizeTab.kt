@@ -110,7 +110,8 @@ fun CustomizeTabContent(
     onResetLyricsDefaults: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
-    backdrop: LayerBackdrop? = null
+    backdrop: LayerBackdrop? = null,
+    onPagerScrollingChange: (Boolean) -> Unit = {}
 ) {
     val colors = AquamorphicTheme.colors
     val isVi = true // Tab Tùy biến/Fluid Cloud chỉ dùng tiếng Việt (chốt của Nguyễn)
@@ -138,6 +139,21 @@ fun CustomizeTabContent(
         snapshotFlow { sectionPagerState.settledPage }.collect { page ->
             if (activeSection != page) activeSection = page
         }
+    }
+    // Icon tab sáng ngay theo trang đích như Guard/tab chính, không
+    // chờ settledPage (chậm 1-2 giây sau nội dung).
+    val displaySection = when {
+        sectionPagerState.isScrollInProgress &&
+            kotlin.math.abs(sectionPagerState.currentPageOffsetFraction) > 0.01f ->
+            (sectionPagerState.currentPage +
+                if (sectionPagerState.currentPageOffsetFraction > 0f) 1 else -1)
+                .coerceIn(0..3)
+        sectionPagerState.isScrollInProgress -> sectionPagerState.targetPage
+        else -> activeSection
+    }
+    val sectionPagerScrolling = sectionPagerState.isScrollInProgress
+    LaunchedEffect(sectionPagerScrolling) {
+        onPagerScrollingChange(sectionPagerScrolling)
     }
 
     var showPlayersSheet by remember { mutableStateOf(false) }
@@ -341,7 +357,7 @@ fun CustomizeTabContent(
                 "Nguồn" to Icons.Rounded.Storage,
             ).forEachIndexed { index, (label, icon) ->
                 FloatingNavigationBarItem(
-                    selected = activeSection == index,
+                    selected = displaySection == index,
                     onClick = {
                         activeSection = index
                         sectionPagerScope.launch {
@@ -366,7 +382,7 @@ fun CustomizeTabContent(
             .fillMaxWidth()
             .weight(1f)
             .couiRecord(backdrop)
-        CouiCard(modifier = contentModifier) {
+        CouiCard(modifier = contentModifier.clip(RoundedCornerShape(24.dp))) {
             HorizontalPager(
                 state = sectionPagerState,
                 beyondViewportPageCount = 3,
@@ -376,6 +392,11 @@ fun CustomizeTabContent(
                 ),
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
+              Box(
+                Modifier.fillMaxSize()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(colors.cardSurface)
+              ) {
                 CustomizeSectionContent(
                     activeSection = page,
                     isVi = isVi,
@@ -393,6 +414,7 @@ fun CustomizeTabContent(
                     onResetDefaults = onResetLyricsDefaults,
                     onRefreshLspStatus = onRefreshLspStatus,
                 )
+              }
             }
         }
     }

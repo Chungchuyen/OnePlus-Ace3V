@@ -147,6 +147,7 @@ class FluidActivity : ComponentActivity() {
                     val headerScrollBehavior = COUIScrollBehavior()
                     val density = LocalDensity.current
                     var headerHeight by remember { mutableStateOf(84.dp) }
+                    var fluidPagerScrolling by remember { mutableStateOf(false) }
                     LaunchedEffect(state.snackbarMessage) {
                         val msg = state.snackbarMessage
                         if (!msg.isNullOrBlank()) {
@@ -202,12 +203,16 @@ class FluidActivity : ComponentActivity() {
                                 },
                                 onShowMessage = { msg -> viewModel.showSnackbar(msg) },
                                 modifier = Modifier.fillMaxSize(),
-                                backdrop = null
+                                backdrop = null,
+                                onPagerScrollingChange = { fluidPagerScrolling = it }
                             )
                         }
                     }
                     CouiGlowHeader(
-                        backdrop = backdrop,
+                        // Tắt lấy mẫu blur khi pager Fluid đang trượt:
+                        // bản ghi lệch vị trí gây chồng bóng; yên vị
+                        // kính mờ bật lại.
+                        backdrop = if (fluidPagerScrolling) null else backdrop,
                         scrollBehavior = headerScrollBehavior,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
