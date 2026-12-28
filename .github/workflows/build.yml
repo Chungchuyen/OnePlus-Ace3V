@@ -9,7 +9,9 @@ permissions:
   contents: write
 concurrency:
   group: build-apk
-  cancel-in-progress: true
+  # Không huỷ lượt đang chạy: lượt mới xếp hàng chờ, tránh bị huỷ giữa lúc
+  # đang upload Release làm Release thiếu APK/SHA256SUMS.
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,6 +21,11 @@ jobs:
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+      # Quét tĩnh lỗi Kotlin nhỏ hay làm đỏ build (hàm không tồn tại, escape
+      # sai, thiếu return...): chạy ngay sau checkout, đỏ thì dừng sớm
+      # trước khi tốn thời gian setup/build.
+      - name: Kiểm tra tĩnh Kotlin
+        run: python3 tools/check-kotlin.py
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       # Cache Gradle User Home (dependency + wrapper + build cache) giữa các lần build:
@@ -41,6 +48,15 @@ jobs:
         run: |
           mkdir -p app/keystore
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > app/keystore/qt.p12
+      # Unit test JVM thuần chạy trước assemble, cùng job với build để dùng
+      # chung cache Gradle/configuration-cache (AppPatcher tách job test
+      # riêng; ở đây giữ một job cho khỏi tải/biên dịch lại). Test đỏ thì
+      # dừng, không build/Release. Log ghi vào /tmp/build.log để bước ghi
+      # log lỗi lên nhánh tạm ở dưới đọc được cả khi test đỏ.
+      - name: Unit test
+        run: |
+          set -o pipefail
+          chmod +x gradlew && ./gradlew :app:testDebugUnitTest --console=plain 2>&1 | tee /tmp/build.log
       # Companion Coogle Rev 15: tải file zip chính thức từ Release của Coogle
       # (không lưu binary trong repo), kiểm tra SHA-256 rồi ghi đè file zip
       # cũ (Rev 11) mà restore-binaries.py vừa giải ra. Tải lỗi hoặc sai
@@ -88,12 +104,14 @@ jobs:
           fi
           cp "${MAIN_APKS[0]}" "OnePlusAce3V-$TAG.apk"
           cp "${ENGINE_APKS[0]}" "OnePlusAce3V-VideoEngine-$TAG.apk"
+          sha256sum "OnePlusAce3V-$TAG.apk" "OnePlusAce3V-VideoEngine-$TAG.apk" > SHA256SUMS
+          cat SHA256SUMS
           NOTES="changelog/$TAG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "OnePlusAce3V-$TAG.apk" "OnePlusAce3V-VideoEngine-$TAG.apk" --clobber
+            gh release upload "$TAG" "OnePlusAce3V-$TAG.apk" "OnePlusAce3V-VideoEngine-$TAG.apk" SHA256SUMS --clobber
             if [ -f "$NOTES" ]; then gh release edit "$TAG" --title "OnePlus Ace3V $TAG" --notes-file "$NOTES"; fi
           elif [ -f "$NOTES" ]; then
-            gh release create "$TAG" "OnePlusAce3V-$TAG.apk" "OnePlusAce3V-VideoEngine-$TAG.apk" --target "$GITHUB_SHA" --title "OnePlus Ace3V $TAG" --notes-file "$NOTES"
+            gh release create "$TAG" "OnePlusAce3V-$TAG.apk" "OnePlusAce3V-VideoEngine-$TAG.apk" SHA256SUMS --target "$GITHUB_SHA" --title "OnePlus Ace3V $TAG" --notes-file "$NOTES"
           else
-            gh release create "$TAG" "OnePlusAce3V-$TAG.apk" "OnePlusAce3V-VideoEngine-$TAG.apk" --target "$GITHUB_SHA" --title "OnePlus Ace3V $TAG" --generate-notes
+            gh release create "$TAG" "OnePlusAce3V-$TAG.apk" "OnePlusAce3V-VideoEngine-$TAG.apk" SHA256SUMS --target "$GITHUB_SHA" --title "OnePlus Ace3V $TAG" --generate-notes
           fi
