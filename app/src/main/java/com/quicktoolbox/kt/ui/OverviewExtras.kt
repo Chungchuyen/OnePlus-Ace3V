@@ -282,6 +282,12 @@ fun OverviewHeader(
                 OvVersionBadge(versionLabel)
             }
         }
+        // 4 nút thẻ tên app cách nhau 10dp như hàng actions đầu trang
+        // Skill COUI, không dính sát nhau (v1.6.9).
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
         IconButton(onClick = onOpenPremium) {
             Icon(Icons.Filled.Star, "Premium", tint = colors.textPrimary, modifier = Modifier.size(24.dp))
         }
@@ -299,6 +305,7 @@ fun OverviewHeader(
         }
         IconButton(onClick = { showPower = true }) {
             Icon(Icons.Rounded.PowerSettingsNew, "Nguồn", tint = colors.textPrimary, modifier = Modifier.size(24.dp))
+        }
         }
     }
     // Luôn composed + cờ show (Skill COUI mục Dialogs and sheets): mở
