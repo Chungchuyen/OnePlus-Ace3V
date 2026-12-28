@@ -139,17 +139,18 @@ fun CustomizeTabContent(
             if (activeSection != page) activeSection = page
         }
     }
-    // Icon tab sáng ngay theo trang đích như Guard/tab chính, không
-    // chờ settledPage (chậm 1-2 giây sau nội dung).
-    val displaySection = when {
-        sectionPagerState.isScrollInProgress &&
-            kotlin.math.abs(sectionPagerState.currentPageOffsetFraction) > 0.01f ->
-            (sectionPagerState.currentPage +
-                if (sectionPagerState.currentPageOffsetFraction > 0f) 1 else -1)
-                .coerceIn(0..3)
-        sectionPagerState.isScrollInProgress -> sectionPagerState.targetPage
-        else -> activeSection
-    }
+    // Icon tab sáng ổn định như Guard (v1.6.9): bỏ công thức
+    // currentPage ± 1 theo dấu lệch gây nhảy loạn khi qua nửa trang.
+    // Vuốt tay icon theo currentPage (đổi một lần qua nửa trang);
+    // ấn tab activeSection là đích ngay nên icon sáng đích ngay.
+    val displaySection =
+        if (sectionPagerState.isScrollInProgress &&
+            activeSection == sectionPagerState.settledPage
+        ) {
+            sectionPagerState.currentPage
+        } else {
+            activeSection
+        }
 
     var showPlayersSheet by remember { mutableStateOf(false) }
     var showSourceOrderSheet by remember { mutableStateOf(false) }

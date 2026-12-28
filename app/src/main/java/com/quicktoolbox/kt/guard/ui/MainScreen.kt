@@ -226,19 +226,20 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
         }
     }
     val currentSelectedTab by androidx.compose.runtime.rememberUpdatedState(state.selectedTab)
-    // Icon tab sáng ngay theo trang đích: settledPage chỉ đổi khi pager
-    // yên hẳn, trang nặng làm icon chậm 1-2 giây sau nội dung. Khi đang
-    // trượt, trang đích là currentPage + hướng lệch; ấn tab thì
-    // targetPage là đích ngay từ khung đầu.
-    val displaySelectedIndex = when {
-        pagerState.isScrollInProgress &&
-            kotlin.math.abs(pagerState.currentPageOffsetFraction) > 0.01f ->
-            (pagerState.currentPage +
-                if (pagerState.currentPageOffsetFraction > 0f) 1 else -1)
-                .coerceIn(pagerTabs.indices)
-        pagerState.isScrollInProgress -> pagerState.targetPage
-        else -> selectedIndex
-    }
+    // Icon tab sáng ổn định theo trang đích (v1.6.9): công thức cũ
+    // currentPage ± 1 theo dấu lệch lật qua lại khi vuốt qua nửa trang
+    // (currentPage đổi, dấu lệch đảo) nên icon nhảy loạn giữa hai tab.
+    // Vuốt tay: selectedIndex vẫn là trang gốc (= settledPage) tới khi
+    // yên hẳn, icon theo currentPage — đổi đúng một lần khi qua nửa
+    // trang, như tab chính/FCMfix/Coogle, không chờ settledPage nên
+    // không chậm 1-2 giây. Ấn tab: selectTab đặt selectedIndex là đích
+    // ngay, khác settledPage trong lúc trượt nên icon sáng đích ngay.
+    val displaySelectedIndex =
+        if (pagerState.isScrollInProgress && selectedIndex == pagerState.settledPage) {
+            pagerState.currentPage
+        } else {
+            selectedIndex
+        }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
             val tab = pagerTabs[page]
