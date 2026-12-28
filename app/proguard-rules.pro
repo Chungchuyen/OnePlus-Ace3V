@@ -57,12 +57,11 @@
 
 # Coogle: entry hook thứ ba + toàn bộ package hook/UI giữ nguyên tên như
 # FCMfix/ColorTweaks (hook tham chiếu class bằng chuỗi, DexKit tìm target lúc chạy).
--keep class io.github.zopulus.coogle.CoogleModule { public <init>(); }
+# CoogleXposedProvider đã nằm trong keep io.github.libxposed.** ở trên.
 -keep class io.github.zopulus.coogle.** { *; }
--keep class io.github.libxposed.service.CoogleXposedProvider { *; }
 
 # Lời bài hát Fluid Cloud (Color-lyric port từ Oneplus Guard v1.3.0): entry hook
-# thứ tư + toàn bộ lõi giữ nguyên tên như mẫu (hook/DexKit/HLE pack tham chiếu
+# thứ tư + toàn bộ lõi giữ nguyên tên như mẫu (hook/DexKit tham chiếu
 # class bằng chuỗi; provider/service/receiver trong manifest đã được AGP giữ).
 -keep class shop.terramoor.github.io.ColorLyricModule { *; }
 -keep class shop.terramoor.github.io.systemui.** { *; }
@@ -73,23 +72,14 @@
 -keep class io.github.proify.lyricon.** { *; }
 -keep class com.juren233.hyperlyricsenhanced.** { *; }
 -keep class com.hchen.superlyricapi.** { *; }
--keep class io.github.libxposed.service.TrustedXposedProvider { *; }
+# TrustedXposedProvider đã nằm trong keep io.github.libxposed.** ở trên.
 -dontwarn org.luckypray.dexkit.**
 -dontwarn android.os.ServiceManager
-# HLE provider pack (DEX upstream) liên kết ABI gốc theo tên class:
--keep class kotlin.** { *; }
--keep class kotlinx.coroutines.BuildersKt { *; }
--keep class kotlinx.coroutines.CompletableJob { *; }
--keep class kotlinx.coroutines.CoroutineDispatcher { *; }
--keep class kotlinx.coroutines.CoroutineScope { *; }
--keep class kotlinx.coroutines.CoroutineScopeKt { *; }
--keep class kotlinx.coroutines.CoroutineStart { *; }
--keep class kotlinx.coroutines.DelayKt { *; }
--keep class kotlinx.coroutines.Dispatchers { *; }
--keep class kotlinx.coroutines.Job { *; }
--keep class kotlinx.coroutines.Job$DefaultImpls { *; }
--keep class kotlinx.coroutines.SupervisorKt { *; }
--keep class kotlinx.serialization.** { *; }
+# Block keep kotlin.**/kotlinx.coroutines/kotlinx.serialization cho ABI của
+# HLE provider pack (DEX ngoài liên kết theo tên class) đã bỏ: entry nạp pack
+# HleProviderModule + HleProviderStore là code chết (không có trong
+# java_init.list, không nơi nào gọi) nên đã xoá, không còn pack nào được nạp.
+# Nếu nối lại HLE provider thì phải khôi phục block keep đó cùng entry.
 
 # Chặn quảng cáo (ReMinMinGuard): bridge được native LSPlant gọi theo tên
 # class/method, entry hệ thống đọc từ java_init.list — giữ nguyên tên.
