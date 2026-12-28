@@ -490,6 +490,16 @@ private fun MainShell(
             pagerState.animateScrollToPage(target)
         }
     }
+    // Vuốt lần đầu: dựng trang đích ngay khi pager bắt đầu hướng tới nó
+    // (targetPage đổi sớm trong lúc vuốt). Trước đây chỉ visit ở
+    // settledPage nên trang đích là nền trống suốt lúc vuốt, vuốt xong
+    // mới dựng nội dung nặng -> đen 1-2 giây; ấn tab không bị vì
+    // openTab visit trước khi animateScrollToPage.
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.targetPage }.collect { page ->
+            visit(TABS[page].key)
+        }
+    }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
             val key = TABS[page].key
