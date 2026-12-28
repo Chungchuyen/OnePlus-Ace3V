@@ -1,5 +1,5 @@
 <resources>
-    <!-- Coogle (zopulus/coogle v1.6.0, GPL-3.0) gộp trong Quick Toolbox: chuỗi tiền tố cg_, bản vi ở values-vi/strings_coogle.xml. Không có tiếng Trung. -->
+    <!-- Coogle (zopulus/coogle v1.6.1, GPL-3.0) gộp trong Quick Toolbox: chuỗi tiền tố cg_, bản vi ở values-vi/strings_coogle.xml. Không có tiếng Trung. -->
     <string name="cg_module_description">Make CN ColorOS more Google (ColorOS 17 only)</string>
     <string name="cg_app_subtitle">Make CN ColorOS more Google</string>
     <string name="cg_lens_settings_title">Google Lens</string>
@@ -34,6 +34,7 @@
     <string name="cg_companion_update_required">Update required to use companion features</string>
     <string name="cg_companion_ready">Installed &amp; active</string>
     <string name="cg_companion_pending">Installed, reboot to apply</string>
+    <string name="cg_companion_unverified">Component status unavailable. Tap to retry later.</string>
     <string name="cg_companion_check_failed">Check failed: %1$s</string>
 
     <string name="cg_home_system">System version</string>

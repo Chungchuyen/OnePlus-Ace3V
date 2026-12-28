@@ -41,15 +41,15 @@ jobs:
         run: |
           mkdir -p app/keystore
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > app/keystore/qt.p12
-      # Companion Coogle Rev 13: tải file zip chính thức từ Release của Coogle
+      # Companion Coogle Rev 15: tải file zip chính thức từ Release của Coogle
       # (không lưu binary trong repo), kiểm tra SHA-256 rồi ghi đè file zip
       # cũ (Rev 11) mà restore-binaries.py vừa giải ra. Tải lỗi hoặc sai
       # hash thì build dừng luôn, không âm thầm đóng gói bản cũ.
-      - name: Tải Coogle Companion Rev 13 chính thức
+      - name: Tải Coogle Companion Rev 15 chính thức
         run: |
-          curl -fL -o /tmp/Coogle-Companion-1.6.0.zip https://github.com/zopulus/coogle/releases/download/v1.6.0/Coogle-Companion-1.6.0.zip
-          echo "7a92a5a5d1c6fc728e05efbc61109f06b6ce31a699b3ea67f4418bebda2fad81  /tmp/Coogle-Companion-1.6.0.zip" | sha256sum -c -
-          cp /tmp/Coogle-Companion-1.6.0.zip app/src/main/assets/coogle-companion.zip
+          curl -fL -o /tmp/Coogle-Companion-1.6.1.zip https://github.com/zopulus/coogle/releases/download/v1.6.1/Coogle-Companion-1.6.1.zip
+          echo "da3c032546c921816b198f84c7402d8c7cdb7862b56779ea31897e4404528000  /tmp/Coogle-Companion-1.6.1.zip" | sha256sum -c -
+          cp /tmp/Coogle-Companion-1.6.1.zip app/src/main/assets/coogle-companion.zip
       # Nguyễn chốt 2026-12-19: v1.0.4 tạm ổn, từ v1.0.5 build cả companion
       # Video Engine đi kèm, Release hai APK.
       - run: |

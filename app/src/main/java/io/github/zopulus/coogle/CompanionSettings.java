@@ -8,7 +8,7 @@ import android.content.SharedPreferences;
 import static io.github.zopulus.coogle.FeatureConfig.requested;
 
 /** Coordinates root configuration and LSPosed preferences across Activity instances. */
-final class CompanionSettings {
+public final class CompanionSettings {
     static final CompanionSettings INSTANCE = new CompanionSettings();
     private CompanionSettings() {}
 
@@ -59,8 +59,11 @@ final class CompanionSettings {
                 && (hey != result.hey() || auto != result.auto() || caption != result.caption());
         // Refresh never rewrites a requested switch. A missing component only
         // suppresses its own runtime path until the two sides are reconciled.
+        boolean unresolved = "PENDING".equals(state) || "UNVERIFIED".equals(state);
         syncPreferences(context, settings, hey, auto, caption, state,
-                hey && !result.hey(), auto && !result.auto(), caption && !result.caption());
+                hey && !result.hey(),
+                auto && (!result.auto() || unresolved && settings.getBoolean("auto_blocked", false)),
+                caption && (!result.caption() || unresolved && settings.getBoolean("caption_blocked", false)));
         return mismatch ? "MISMATCH" : state;
     }
 
@@ -192,5 +195,10 @@ final class CompanionSettings {
                 || settings.getBoolean("companion_ready", false)
                 || settings.getBoolean("companion_known", false);
     }
-    static boolean installed(String state) { return "MISMATCH".equals(state) || "READY".equals(state) || "PENDING".equals(state) || "UPDATE_AVAILABLE".equals(state); }
+    public static boolean installed(String state) {
+        return switch (state) {
+            case "MISMATCH", "READY", "PENDING", "UNVERIFIED", "UPDATE_AVAILABLE" -> true;
+            default -> false;
+        };
+    }
 }
