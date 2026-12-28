@@ -1,9 +1,8 @@
 package com.quicktoolbox.kt
 
-import android.app.Activity
-import android.app.AlertDialog
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
@@ -12,6 +11,13 @@ import android.os.Looper
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import com.quicktoolbox.kt.guard.ui.components.CouiConfirmDialog
+import com.quicktoolbox.kt.guard.ui.components.CouiOverlayHost
+import com.quicktoolbox.kt.guard.ui.theme.OneplusGuardTheme
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -281,22 +287,46 @@ class SoftResetTile : ActionTile() {
 }
 
 /** Màn xác nhận Khởi động lại mềm từ ô cài đặt nhanh (exported=false). */
-class SoftResetConfirmActivity : Activity() {
+class SoftResetConfirmActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Bắt buộc dialog hệ thống: Activity xác nhận từ ô Cài đặt nhanh
-        // không có Compose/Scaffold COUI để OverlayDialog đăng ký, và
-        // WindowDialog COUI cũng cần composition; giữ AlertDialog gốc.
-        AlertDialog.Builder(this)
-            .setTitle("Khởi động lại mềm?")
-            .setMessage(
-                "Chỉ khởi động lại phần mềm hệ thống (restart zygote), không tắt máy. " +
-                    "Mọi ứng dụng đang chạy sẽ bị đóng."
-            )
-            .setNegativeButton("Huỷ") { _, _ -> finish() }
-            .setPositiveButton("Thực hiện") { _, _ -> runSoftReset() }
-            .setOnCancelListener { finish() }
-            .show()
+        // Nền cửa sổ theo theme để không chớp trắng trước khi dialog hiện.
+        window.setBackgroundDrawable(ColorDrawable(UiPrefs.windowBackgroundColor(this)))
+        enableEdgeToEdge()
+        val ui = UiPrefs.read(this)
+        setContent {
+            val systemDark = isSystemInDarkTheme()
+            val dark = when (ui["theme"]) {
+                "light" -> false
+                "dark", "amoled" -> true
+                else -> systemDark
+            }
+            OneplusGuardTheme(
+                darkTheme = dark,
+                amoledDark = ui["theme"] == "amoled",
+                themeMode = ui["theme"],
+                darkStyleChoice = ui.darkStyle
+            ) {
+                // Dialog COUI (OverlayDialog + DialogButtonBar, giữa màn
+                // hình): phải nằm dưới CouiOverlayHost/Scaffold COUI.
+                // Activity xác nhận không có backdrop trang nên blur vật
+                // liệu rơi về nền đặc gốc; dialog vẫn đúng Skill COUI.
+                CouiOverlayHost(backdrop = null) {
+                    CouiConfirmDialog(
+                        title = "Khởi động lại mềm?",
+                        summary = "Chỉ khởi động lại phần mềm hệ thống (restart zygote), không tắt máy. " +
+                            "Mọi ứng dụng đang chạy sẽ bị đóng.",
+                        onDismiss = { finish() },
+                        negativeText = "Huỷ",
+                        onNegative = { finish() },
+                        // Hành động nguy hiểm đặt ở neutral để COUI vẽ màu
+                        // error, như xác nhận soft reboot ở Menu nguồn.
+                        neutralText = "Thực hiện",
+                        onNeutral = { runSoftReset() },
+                    )
+                }
+            }
+        }
     }
 
     private fun runSoftReset() {
@@ -414,3 +444,4 @@ class DownloadTile : TileService() {
         t.updateTile()
     }
 }
+

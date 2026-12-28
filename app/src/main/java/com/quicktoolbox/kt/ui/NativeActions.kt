@@ -1,14 +1,12 @@
 package com.quicktoolbox.kt.ui
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.widget.Toast
 import com.quicktoolbox.kt.ActivityLog
 import com.quicktoolbox.kt.AppHealth
-import com.quicktoolbox.kt.ConfigBackup
 import com.quicktoolbox.kt.RootShell
 import com.quicktoolbox.kt.ScriptInstaller
 import com.quicktoolbox.kt.UiPrefs
@@ -22,8 +20,7 @@ import org.json.JSONObject
  *
  * Logic chép nguyên từ Bridge/MainActivity, chỉ bỏ WebView/JavascriptInterface:
  * cùng intent/extra khi mở module, cùng whitelist pref tìm kiếm, cùng hộp
- * thoại/toast/chuỗi thông báo, cùng mã yêu cầu chọn file (77/78/79). Khác biệt
- * duy nhất so với bản WebView:
+ * thoại/toast/chuỗi thông báo. Khác biệt duy nhất so với bản WebView:
  *  - callback JS (tên hàm trên window) thành lambda Kotlin, vẫn gọi trên
  *    luồng UI như trước (runOnUiThread);
  *  - `web.loadUrl("https://quicktoolbox.local/index.html")` sau khi nhập cấu
@@ -31,19 +28,26 @@ import org.json.JSONObject
  *    [onReload] để màn Compose tự đọc lại trạng thái;
  *  - setUiPref trả Boolean của UiPrefs.write (Bridge bỏ qua giá trị này).
  *
+ * Xuất/nhập/khôi phục cấu hình toàn app (ConfigBackup) đã bỏ khỏi lớp này
+ * (v1.7.0): Cài đặt nay tự lo bằng AppDialog COUI (SettingsSearch), hai hộp
+ * thoại hệ thống cũ ở đây là code chết (không còn nơi nào gọi) nên đã xoá
+ * cùng các hàm xuất/nhập/khôi phục và mã chọn file REQ_EXPORT/REQ_IMPORT;
+ * [handleActivityResult] nay luôn trả false để Activity chủ tự xử lý tiếp.
+ *
  * Cách dùng ở Activity chủ (ComposeMainActivity):
  *  - tạo một lần: `private val actions by lazy { NativeActions(this) { /* đọc lại UiPrefs/trạng thái */ } }`
- *  - onCreate: [startScriptInstall] (thay đoạn beginInstall/ensure hiện tại),
- *  - onActivityResult: chuyển cho [handleActivityResult] trước; hàm trả true
- *    nếu đã xử lý (đúng một trong ba mã REQ_*), false nếu không phải của lớp này.
+ *  - onCreate: [startScriptInstall] (thay đoạn beginInstall/ensure hiện tại).
  *
  * Không giữ tham chiếu WebView, không chạy nền: mọi Thread ở đây đều do
- * người dùng bấm (exec/healthCheck/xuất-nhập cấu hình/cài scripts lúc mở app)
+ * người dùng bấm (exec/healthCheck/cài scripts lúc mở app)
  * giống hệt bản cũ.
  */
 class NativeActions(
     private val act: Activity,
-    private val onReload: () -> Unit = {},
+    // Giữ tham số để Activity chủ không phải sửa lại; [onReload] không còn
+    // được gọi vì xuất/nhập/khôi phục cấu hình đã chuyển sang Cài đặt
+    // (AppDialog COUI, SettingsSearch).
+    onReload: () -> Unit = {},
 ) {
     // ---------- Root ----------
 
@@ -388,140 +392,16 @@ class NativeActions(
         }.start()
     }
 
-    // ---------- Xuất/nhập/khôi phục cấu hình toàn app (ConfigBackup) ----------
-
-    private var pendingExportJson: String? = null
-
-    /** Xuất cấu hình toàn bộ app ra file JSON qua bộ chọn file hệ thống. */
-    fun exportConfig() {
-        Toast.makeText(act, "Đang gom cấu hình…", Toast.LENGTH_SHORT).show()
-        Thread {
-            val (name, json) = try { ConfigBackup.export(act) } catch (e: Exception) {
-                ActivityLog.record(act, ActivityLog.SRC_APP, "Xuất cấu hình toàn bộ app — lỗi: ${e.message}", true)
-                act.runOnUiThread { Toast.makeText(act, "Xuất cấu hình lỗi: ${e.message}", Toast.LENGTH_LONG).show() }
-                return@Thread
-            }
-            pendingExportJson = json
-            act.runOnUiThread {
-                val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/json")
-                    .putExtra(Intent.EXTRA_TITLE, name)
-                try { @Suppress("DEPRECATION") act.startActivityForResult(i, REQ_EXPORT) }
-                catch (_: Exception) { Toast.makeText(act, "Không mở được trình chọn nơi lưu", Toast.LENGTH_LONG).show() }
-            }
-        }.start()
-    }
-
-    /** Nhập cấu hình: chọn file, kiểm tra, hỏi xác nhận rồi mới ghi đè. */
-    fun importConfig() {
-        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
-        try { @Suppress("DEPRECATION") act.startActivityForResult(i, REQ_IMPORT) }
-        catch (_: Exception) { Toast.makeText(act, "Không mở được trình chọn file", Toast.LENGTH_LONG).show() }
-    }
-
-    /** Khôi phục bản sao lưu cấu hình tự động gần nhất (trước lần nhập gần nhất). */
-    fun restoreAutoBackup() {
-        Thread {
-            val desc = ConfigBackup.autoBackupDescribe(act)
-            act.runOnUiThread {
-                if (desc == null) {
-                    Toast.makeText(act, "Chưa có bản sao lưu tự động nào", Toast.LENGTH_LONG).show()
-                } else {
-                    // Bắt buộc dialog hệ thống: luồng NativeActions chạy
-                    // ngoài composition (kết quả picker/thread), không có
-                    // Scaffold COUI cho OverlayDialog; bản Compose trong
-                    // Cài đặt đã dùng AppDialog/OverlayDialog.
-                    AlertDialog.Builder(act)
-                        .setTitle("Khôi phục sao lưu gần nhất?")
-                        .setMessage("$desc\nCấu hình hiện tại sẽ được giữ lại để khôi phục ngược.")
-                        .setPositiveButton("Khôi phục") { _, _ ->
-                            Thread {
-                                val r = ConfigBackup.restoreAutoBackup(act)
-                                ActivityLog.record(act, ActivityLog.SRC_APP, "Khôi phục sao lưu cấu hình gần nhất — " + r.msg, !r.ok)
-                                act.runOnUiThread {
-                                    Toast.makeText(act, r.msg, Toast.LENGTH_LONG).show()
-                                    if (r.ok) onReload()
-                                }
-                            }.start()
-                        }
-                        .setNegativeButton("Huỷ", null)
-                        .show()
-                }
-            }
-        }.start()
-    }
-
-    // ---------- Lối tắt giữ icon + kết quả chọn file ----------
+    // ---------- Kết quả chọn file (đã bỏ) ----------
 
     /**
-     * Xử lý kết quả chọn file cho [exportConfig]/[importConfig]
-     * (chép từ MainActivity.onActivityResult, loadUrl thành [onReload]).
-     * Activity chủ chuyển mọi onActivityResult vào đây trước; trả false nếu
-     * requestCode không thuộc lớp này để Activity tự xử lý tiếp.
+     * Xuất/nhập/khôi phục cấu hình toàn app (ConfigBackup) đã bỏ khỏi lớp
+     * này (v1.7.0): Cài đặt nay tự lo bằng AppDialog COUI (SettingsSearch),
+     * hai hộp thoại hệ thống cũ ở đây là code chết nên đã xoá cùng các hàm
+     * xuất/nhập/khôi phục và mã chọn file REQ_EXPORT/REQ_IMPORT.
+     * Luôn trả false để Activity chủ tự xử lý onActivityResult tiếp.
      */
-    fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (requestCode != REQ_EXPORT && requestCode != REQ_IMPORT) return false
-        val uri = data?.data
-        if (resultCode != Activity.RESULT_OK || uri == null) return true
-        if (requestCode == REQ_EXPORT) {
-            val json = pendingExportJson ?: return true
-            pendingExportJson = null
-            Thread {
-                val ok = runCatching {
-                    act.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                        ?: error("không mở được file")
-                }.isSuccess
-                ActivityLog.record(act, ActivityLog.SRC_APP, if (ok) "Đã xuất cấu hình toàn bộ app" else "Xuất cấu hình toàn bộ app — thất bại", !ok)
-                act.runOnUiThread {
-                    Toast.makeText(act, if (ok) "Đã xuất cấu hình toàn bộ app" else "Xuất cấu hình thất bại", Toast.LENGTH_LONG).show()
-                }
-            }.start()
-            return true
-        }
-        if (requestCode == REQ_IMPORT) {
-            Thread {
-                val text = runCatching {
-                    act.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                }.getOrNull()
-                val desc = text?.let { ConfigBackup.describe(it) }
-                act.runOnUiThread {
-                    if (text == null || desc == null) {
-                        ActivityLog.record(act, ActivityLog.SRC_APP, "Nhập cấu hình — file không hợp lệ, chưa ghi đè gì", true)
-                        Toast.makeText(act, "File không phải cấu hình của OnePlus Ace3V, chưa ghi đè gì", Toast.LENGTH_LONG).show()
-                    } else {
-                        // Bắt buộc dialog hệ thống như khôi phục ở trên:
-                        // ngoài composition, không Scaffold COUI.
-                        AlertDialog.Builder(act)
-                            .setTitle("Nhập cấu hình?")
-                            .setMessage("$desc\nCấu hình hiện tại sẽ tự sao lưu trước khi ghi đè.")
-                            .setPositiveButton("Nhập và ghi đè") { _, _ ->
-                                Thread {
-                                    if (!ConfigBackup.saveAutoBackup(act)) {
-                                        ActivityLog.record(act, ActivityLog.SRC_APP, "Nhập cấu hình — không sao lưu được cấu hình hiện tại, đã huỷ nhập", true)
-                                        act.runOnUiThread {
-                                            Toast.makeText(act, "Không sao lưu được cấu hình hiện tại, đã huỷ nhập để an toàn", Toast.LENGTH_LONG).show()
-                                        }
-                                        return@Thread
-                                    }
-                                    val r = ConfigBackup.import(act, text)
-                                    ActivityLog.record(act, ActivityLog.SRC_APP, "Nhập cấu hình toàn bộ app — " + r.msg, !r.ok)
-                                    act.runOnUiThread {
-                                        Toast.makeText(act, r.msg, Toast.LENGTH_LONG).show()
-                                        if (r.ok) onReload()
-                                    }
-                                }.start()
-                            }
-                            .setNegativeButton("Huỷ", null)
-                            .show()
-                    }
-                }
-            }.start()
-            return true
-        }
-        return true
-    }
+    fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean = false
 
     // ---------- Khác (Bridge) ----------
 
@@ -540,11 +420,5 @@ class NativeActions(
             }
         } catch (_: Exception) {}
         return out.toString()
-    }
-
-    companion object {
-        // Mã kết quả chọn file cấu hình; Activity chủ tránh dùng trùng.
-        const val REQ_EXPORT = 78
-        const val REQ_IMPORT = 79
     }
 }
