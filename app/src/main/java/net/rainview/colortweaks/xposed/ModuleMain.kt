@@ -83,43 +83,64 @@ class ModuleMain : XposedModule() {
         )
     }
 
+    /** Bọc từng init hook: một hook lỗi không kéo sập các hook còn lại. */
+    private fun safeInit(name: String, block: () -> Unit) {
+        runCatching(block).onFailure {
+            log(Log.ERROR, TAG, "Init hook $name failed", it)
+        }
+    }
+
     override fun onSystemServerStarting(param: SystemServerStartingParam) {
         initRemotePrefs()
-        InxLockerHook.initSystemServer(this, param.classLoader) { inxConfig }
-        LuckyToolHook.initSystemServer(this, param.classLoader) { luckyConfig }
-        SystemServerHook.init(
-            module = this,
-            classLoader = param.classLoader,
-            isDisableAppStartConfirmEnabled = { sysDisableAppStartConfirm },
-            isDisableMiniProgramConfirmEnabled = { sysDisableMiniProgramConfirm },
-        )
+        safeInit("InxLockerHook.initSystemServer") {
+            InxLockerHook.initSystemServer(this, param.classLoader) { inxConfig }
+        }
+        safeInit("LuckyToolHook.initSystemServer") {
+            LuckyToolHook.initSystemServer(this, param.classLoader) { luckyConfig }
+        }
+        safeInit("SystemServerHook.init") {
+            SystemServerHook.init(
+                module = this,
+                classLoader = param.classLoader,
+                isDisableAppStartConfirmEnabled = { sysDisableAppStartConfirm },
+                isDisableMiniProgramConfirmEnabled = { sysDisableMiniProgramConfirm },
+            )
+        }
     }
 
     override fun onPackageLoaded(param: PackageLoadedParam) {
         if (!param.isFirstPackage) return
         initRemotePrefs()
-        InxLockerHook.init(this, param.packageName) { inxConfig }
-        StatusBarHiderHook.init(this, param.packageName) { statusBarConfig }
-        LuckyToolHook.init(
-            this,
-            param.packageName,
-            param.defaultClassLoader,
-            param.applicationInfo.sourceDir.orEmpty(),
-        ) { luckyConfig }
+        safeInit("InxLockerHook.init") {
+            InxLockerHook.init(this, param.packageName) { inxConfig }
+        }
+        safeInit("StatusBarHiderHook.init") {
+            StatusBarHiderHook.init(this, param.packageName) { statusBarConfig }
+        }
+        safeInit("LuckyToolHook.init") {
+            LuckyToolHook.init(
+                this,
+                param.packageName,
+                param.defaultClassLoader,
+                param.applicationInfo.sourceDir.orEmpty(),
+            ) { luckyConfig }
+        }
 
         when (param.packageName) {
             PrefKeys.SETTINGS_PKG -> {
                 initRemotePrefs()
-                SettingsHook.init(
-                    module = this,
-                    classLoader = param.defaultClassLoader,
-                    isDefaultShowSystemAppsEnabled = { settingsDefaultShowSystemApps },
-                    isShowAppSizeEnabled = { settingsShowAppSize },
-                    isDisableAppWithoutPasswordEnabled = { settingsDisableAppWithoutPassword },
-                    getOtaCardMode = { settingsOtaCardMode },
-                    getSystemUpdateMode = { settingsSystemUpdateMode },
-                    isShowModuleEntryEnabled = { settingsShowModuleEntry },
-                )
+                safeInit("SettingsHook.init") {
+                    SettingsHook.init(
+                        module = this,
+                        classLoader = param.defaultClassLoader,
+                        isDefaultShowSystemAppsEnabled = { settingsDefaultShowSystemApps },
+                        isShowAppSizeEnabled = { settingsShowAppSize },
+                        isDisableAppWithoutPasswordEnabled = { settingsDisableAppWithoutPassword },
+                        getOtaCardMode = { settingsOtaCardMode },
+                        getSystemUpdateMode = { settingsSystemUpdateMode },
+                        isShowModuleEntryEnabled = { settingsShowModuleEntry },
+                    )
+                }
             }
         }
     }

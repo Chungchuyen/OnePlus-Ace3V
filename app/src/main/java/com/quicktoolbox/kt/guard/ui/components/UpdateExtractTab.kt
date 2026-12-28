@@ -28,16 +28,11 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.ContentPaste
 import com.quicktoolbox.kt.guard.ui.icons.rounded.FolderZip
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -261,7 +256,6 @@ fun UpdateAndExtractTabContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PartitionExtractPickerSheet(
     picker: ExtractionPickerState?,

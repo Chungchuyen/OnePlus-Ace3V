@@ -50,7 +50,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quicktoolbox.kt.R
 import com.quicktoolbox.kt.guard.data.AppLanguage
 import com.quicktoolbox.kt.guard.data.ThemeMode
-import com.quicktoolbox.kt.guard.ui.components.CouiFloatingScrim
 import com.quicktoolbox.kt.guard.ui.components.CouiGlowHeader
 import com.quicktoolbox.kt.guard.ui.components.couiRecord
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
@@ -205,7 +204,6 @@ class FluidActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxSize(),
                                 backdrop = null
                             )
-                            CouiFloatingScrim(Modifier.align(Alignment.BottomCenter))
                         }
                     }
                     CouiGlowHeader(

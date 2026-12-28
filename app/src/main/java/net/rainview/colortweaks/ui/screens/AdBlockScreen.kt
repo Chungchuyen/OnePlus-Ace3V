@@ -56,11 +56,15 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     var query by remember { mutableStateOf("") }
     var showSystem by remember { mutableStateOf(false) }
-    val apps = remember(showSystem) { loadPickedApps(context, showSystem) }
-    val selectedApps = apps.map { it.pkg }.filter { pkg ->
-        prefs.getBoolean(pkg, false) || prefs.getBoolean(pkg + "_whitelist", false)
-    }.toSet()
-    val visibleApps = filterPickedApps(apps, query, selectedApps)
+    val apps = rememberPickedApps(context, showSystem)
+    val selectedApps = remember(apps, refreshTick) {
+        apps.map { it.pkg }.filter { pkg ->
+            prefs.getBoolean(pkg, false) || prefs.getBoolean(pkg + "_whitelist", false)
+        }.toSet()
+    }
+    val visibleApps = remember(apps, query, selectedApps) {
+        filterPickedApps(apps, query, selectedApps)
+    }
     val stats = remember(refreshTick) {
         context.getSharedPreferences("AdBlockStats", Context.MODE_PRIVATE).all
             .mapValues { (it.value as? Number)?.toLong() ?: 0L }

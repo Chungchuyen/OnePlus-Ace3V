@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalLayoutApi::class)
 
 package com.quicktoolbox.kt.ui
 
@@ -42,8 +42,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -1148,7 +1146,15 @@ private fun CheckBox(checked: Boolean, enabled: Boolean = true, onChange: (Boole
 // trong ColorTweaks (maintenanceOnly = true).
 
 @Composable
-fun SystemTabScreen(modifier: Modifier = Modifier, refreshKey: Int = 0, maintenanceOnly: Boolean = false, bottomPadding: Dp = 28.dp) {
+fun SystemTabScreen(
+    modifier: Modifier = Modifier,
+    refreshKey: Int = 0,
+    maintenanceOnly: Boolean = false,
+    bottomPadding: Dp = 28.dp,
+    // Màn Bảo trì (ColorTweaks) đăng ký nhận đúng hàm loadCache để
+    // pull-to-refresh chờ nạp cache thật thay vì delay cố định.
+    onLoadCacheReady: ((suspend () -> Unit) -> Unit)? = null,
+) {
     val colors = AquamorphicTheme.colors
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1167,6 +1173,7 @@ fun SystemTabScreen(modifier: Modifier = Modifier, refreshKey: Int = 0, maintena
         val v = r.out.trim().toLongOrNull()
         cacheKB = if (v != null && r.code == 0) v else 0L
     }
+    SideEffect { onLoadCacheReady?.invoke(loadCache) }
     LaunchedEffect(refreshKey) {
         loadCache()
     }

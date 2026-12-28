@@ -5,7 +5,6 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
-import android.os.Process
 
 class ModulePrefsProvider : ContentProvider() {
     override fun onCreate(): Boolean {
@@ -16,12 +15,26 @@ class ModulePrefsProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         val result = Bundle()
         val ctx = context ?: return result.apply { putBoolean(KEY_OK, false) }
+        // Fail-closed: caller không xác định (null) hoặc ngoài app chính /
+        // app Cài đặt nhúng đều bị từ chối.
         val callerPkg = callingPackage
-        if (callerPkg != null && callerPkg != ctx.packageName && callerPkg != PrefKeys.SETTINGS_PKG) {
+        if (callerPkg == null ||
+            (callerPkg != ctx.packageName && callerPkg != PrefKeys.SETTINGS_PKG)
+        ) {
             return result.apply { putBoolean(KEY_OK, false) }
         }
 
         val key = arg ?: return result.apply { putBoolean(KEY_OK, false) }
+        // Allowlist đúng các key ModulePrefs thật sự ghi qua provider này
+        // (grep caller: updateRemoteBool/updateRemoteInt trong ModulePrefs.kt).
+        val allowedKeys = when (method) {
+            METHOD_PUT_BOOL -> BOOL_KEYS
+            METHOD_PUT_INT -> INT_KEYS
+            else -> return result.apply { putBoolean(KEY_OK, false) }
+        }
+        if (key !in allowedKeys) {
+            return result.apply { putBoolean(KEY_OK, false) }
+        }
         val prefs = XposedBridgeState.awaitRemotePrefs() ?: return result.apply { putBoolean(KEY_OK, false) }
         val ok = when (method) {
             METHOD_PUT_BOOL -> {
@@ -66,5 +79,18 @@ class ModulePrefsProvider : ContentProvider() {
         const val METHOD_PUT_INT = "put_int"
         const val KEY_VALUE = "value"
         const val KEY_OK = "ok"
+
+        private val BOOL_KEYS = setOf(
+            PrefKeys.SYS_DISABLE_APP_START_CONFIRM,
+            PrefKeys.SYS_DISABLE_MINI_PROGRAM_CONFIRM,
+            PrefKeys.SETTINGS_DEFAULT_SHOW_SYSTEM_APPS,
+            PrefKeys.SETTINGS_SHOW_APP_SIZE,
+            PrefKeys.SETTINGS_DISABLE_APP_WITHOUT_PASSWORD,
+            PrefKeys.SETTINGS_SHOW_MODULE_ENTRY,
+        )
+        private val INT_KEYS = setOf(
+            PrefKeys.SETTINGS_OTA_CARD_MODE,
+            PrefKeys.SETTINGS_SYSTEM_UPDATE_MODE,
+        )
     }
 }

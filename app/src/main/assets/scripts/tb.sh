@@ -683,6 +683,66 @@ verify_arch() { # archive còn nguyên vẹn?
     *)        $TAR -tf "$1" >/dev/null 2>&1 ;;
   esac
 }
+arch_list() { # liệt kê entry archive ra stdout
+  case "$1" in
+    *.tar.gz) [ -n "$GZ" ] || return 4; $GZ -dc "$1" 2>>"$ABLOG" | $TAR -tf - 2>>"$ABLOG" ;;
+    *)        $TAR -tf "$1" 2>>"$ABLOG" ;;
+  esac
+}
+arch_list_v() { # liệt kê entry kèm loại file (ký tự đầu) và đích liên kết
+  case "$1" in
+    *.tar.gz) [ -n "$GZ" ] || return 4; $GZ -dc "$1" 2>>"$ABLOG" | $TAR -tvf - 2>>"$ABLOG" ;;
+    *)        $TAR -tvf "$1" 2>>"$ABLOG" ;;
+  esac
+}
+# Kiểm tra archive TRƯỚC khi giải nén bằng root (như backup/restore.sh):
+# mọi entry phải nằm trong "<gói>/", chặn đường dẫn tuyệt đối, thành phần
+# "..", device/fifo/socket, symlink/hardlink trỏ ra ngoài thư mục gói.
+# check_arch <file> <gói> -> 0 an toàn, khác = từ chối (chưa đụng dữ liệu).
+check_arch() {
+  _f="$1"; _pkg="$2"
+  arch_list "$_f" >/dev/null || { ablog "check_arch: không đọc được $_f"; return 1; }
+  arch_list "$_f" | while IFS= read -r _e; do
+    case "$_e" in
+      "$_pkg"|"$_pkg/"|"$_pkg/"*) ;;
+      *) echo "entry ngoài thư mục gói: $_e" >>"$ABLOG"; exit 1 ;;
+    esac
+    case "/$_e/" in
+      */../*) echo "entry chứa ..: $_e" >>"$ABLOG"; exit 1 ;;
+    esac
+  done || { ablog "check_arch: archive không an toàn: $_f"; return 1; }
+  arch_list_v "$_f" >/dev/null || { ablog "check_arch: không đọc được chi tiết $_f"; return 1; }
+  arch_list_v "$_f" | while IFS= read -r _line; do
+    case "$_line" in
+      c*|b*|p*|s*)
+        echo "entry device/fifo/socket: $_line" >>"$ABLOG"; exit 1 ;;
+      l*)
+        case "$_line" in
+          *" -> "*)
+            _t=${_line##* -> }
+            case "$_t" in
+              /*|..|../*|*/..|*/../*)
+                echo "symlink trỏ ra ngoài: $_line" >>"$ABLOG"; exit 1 ;;
+            esac ;;
+          *) echo "symlink không rõ đích: $_line" >>"$ABLOG"; exit 1 ;;
+        esac ;;
+      h*)
+        case "$_line" in
+          *" link to "*) _t=${_line##* link to } ;;
+          *" -> "*) _t=${_line##* -> } ;;
+          *) echo "hardlink không rõ đích: $_line" >>"$ABLOG"; exit 1 ;;
+        esac
+        case "$_t" in
+          "$_pkg"|"$_pkg/"*) ;;
+          *) echo "hardlink trỏ ra ngoài: $_line" >>"$ABLOG"; exit 1 ;;
+        esac
+        case "/$_t/" in
+          */../*) echo "hardlink chứa ..: $_line" >>"$ABLOG"; exit 1 ;;
+        esac ;;
+    esac
+  done || { ablog "check_arch: archive chứa liên kết/loại file không an toàn: $_f"; return 1; }
+  return 0
+}
 unpack() { # unpack <file nguồn> <thư mục cha đích>   (root: tar giữ owner/mode/symlink)
   f="$1"; d="$2"; [ -s "$f" ] || return 2; mkdir -p "$d" || return 2
   case "$f" in
@@ -958,6 +1018,9 @@ install_apks() { # install_apks <thư mục chứa *.apk>  -> 0 ok; in lý do kh
 # restore_piece <archive> <đích: <thư-mục-cha>/<gói>> <ce|de|ext|obb|media> <uid>
 restore_piece() {
   f="$1"; tgt="$2"; kind="$3"; uid="$4"; par=${tgt%/*}; skc=0; ctx=""; sel=""
+  # Kiểm entry trước mọi wipe/giải nén: archive độc hại bị từ chối khi
+  # dữ liệu hiện tại còn nguyên.
+  check_arch "$f" "${tgt##*/}" || { ablog "LỖI $kind: archive không an toàn, từ chối khôi phục: $f"; return 7; }
   case "$kind" in
     ce|de)
       [ -d "$tgt" ] || { ablog "LỖI $kind: không có $tgt (app chưa cài?)"; return 5; }
@@ -1002,6 +1065,7 @@ ab_restore() { # ab restore <pkg> <ts> <full | các mục data,apk,perm nối b�
     for base in data data_de ext_data ext_media ext_obb; do
       a=$(find_arch "$dir" "$base") || continue
       verify_arch "$a" || { ablog "archive hỏng: $a"; echo "ERR: archive hỏng (${a##*/}), huỷ khôi phục, dữ liệu hiện tại giữ nguyên"; return 1; }
+      check_arch "$a" "$p" || { ablog "archive không an toàn: $a"; echo "ERR: archive không an toàn (${a##*/}), huỷ khôi phục, dữ liệu hiện tại giữ nguyên"; return 1; }
     done
   fi
 

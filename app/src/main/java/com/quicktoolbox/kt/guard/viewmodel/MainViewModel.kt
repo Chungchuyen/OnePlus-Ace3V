@@ -717,13 +717,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "Partition '$partition' holds device-unique data — Guard refuses to flash it."
             )
         }
-        if (slotSuffix.isNotBlank() && slotSuffix == activeSlotSuffix) {
+        // Fail-closed như RootUtils.flashPartition: có khe mà không rõ
+        // khe đang chạy thì chặn ngay từ bước dựng job.
+        val slotted = slotSuffix.isNotBlank() || RootUtils.hasSlottedVariant(partition)
+        if (slotted && activeSlotSuffix.trim() !in listOf("_a", "_b")) {
+            fail(
+                "Không xác định được khe đang chạy của máy (ro.boot.slot_suffix='${activeSlotSuffix.trim()}') " +
+                    "nên không phân biệt được khe chờ với khe đang chạy. Guard chặn flash để tránh ghi đè khe đang chạy.",
+                "Cannot determine the active slot (ro.boot.slot_suffix='${activeSlotSuffix.trim()}'), " +
+                    "so the inactive slot cannot be told apart from the running one. Flash blocked."
+            )
+        }
+        if (slotSuffix.isNotBlank() && slotSuffix == activeSlotSuffix.trim()) {
             fail(
                 "Không flash khe đang chạy. Chỉ flash khe chờ để máy còn đường khôi phục.",
                 "Refusing to flash the active slot. Flash the inactive slot only."
             )
         }
-        if (slotSuffix.isBlank() && RootUtils.hasSlottedVariant(partition)) {
+        if (slotSuffix.isBlank() && slotted) {
             fail(
                 "Phân vùng '$partition' có khe _a/_b trên máy này — hãy chọn khe chờ.",
                 "Partition '$partition' is slotted on this device — choose the inactive slot."

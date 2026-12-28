@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,9 +34,27 @@ import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import java.text.Normalizer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-/** Một ứng dụng trong danh sách chọn app dùng chung cho các mục ColorTweaks. */
-data class PickedApp(val label: String, val pkg: String, val system: Boolean)
+private fun foldPicked(text: String): String =
+    Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+        .replace('đ', 'd')
+
+/**
+ * Một ứng dụng trong danh sách chọn app dùng chung cho các mục ColorTweaks.
+ * Nhãn gấp dấu/chữ thường tiền tính một lần lúc quét để lọc/sắp xếp khi gõ
+ * tìm kiếm không phải gấp dấu lại toàn bộ danh sách mỗi lần recompose.
+ */
+data class PickedApp(
+    val label: String,
+    val pkg: String,
+    val system: Boolean,
+    val foldedLabel: String = foldPicked(label),
+    val lowerLabel: String = label.lowercase(),
+    val lowerPkg: String = pkg.lowercase(),
+)
 
 /**
  * Tải danh sách app: mặc định chỉ app có biểu tượng mở (như trước), bật
@@ -60,13 +80,49 @@ fun loadPickedApps(context: Context, showSystem: Boolean): List<PickedApp> {
             result += PickedApp(info.loadLabel(pm).toString(), info.packageName, system)
         }
     }
-    return result.sortedBy { it.label.lowercase() }
+    return result.sortedBy { it.lowerLabel }
 }
 
-private fun fold(text: String): String =
-    Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
-        .replace(Regex("\\p{Mn}+"), "")
-        .replace('đ', 'd')
+// Cache danh sách app theo chế độ hiện hệ thống (TTL ngắn để app mới
+// cài/gỡ vẫn hiện sau ít phút, không quét lại PackageManager mỗi lần
+// mở màn). Quét chạy trên IO qua rememberPickedApps.
+private data class PickedAppsCacheEntry(val atMs: Long, val apps: List<PickedApp>)
+
+private val pickedAppsCache = mutableMapOf<Pair<String, Boolean>, PickedAppsCacheEntry>()
+private const val PICKED_APPS_CACHE_TTL_MS = 60_000L
+
+private fun cachedPickedApps(context: Context, showSystem: Boolean): List<PickedApp>? =
+    synchronized(pickedAppsCache) {
+        val entry = pickedAppsCache[context.packageName to showSystem] ?: return null
+        if (System.currentTimeMillis() - entry.atMs > PICKED_APPS_CACHE_TTL_MS) null
+        else entry.apps
+    }
+
+private fun loadPickedAppsCached(context: Context, showSystem: Boolean): List<PickedApp> {
+    cachedPickedApps(context, showSystem)?.let { return it }
+    val apps = loadPickedApps(context, showSystem)
+    synchronized(pickedAppsCache) {
+        pickedAppsCache[context.packageName to showSystem] =
+            PickedAppsCacheEntry(System.currentTimeMillis(), apps)
+    }
+    return apps
+}
+
+/**
+ * Danh sách app cho màn chọn: lấy từ cache nếu còn hạn, quét
+ * PackageManager trên Dispatchers.IO nếu chưa có (không chặn luồng UI).
+ */
+@Composable
+fun rememberPickedApps(context: Context, showSystem: Boolean): List<PickedApp> {
+    val apps by produceState(
+        initialValue = cachedPickedApps(context, showSystem) ?: emptyList(),
+        context.packageName,
+        showSystem,
+    ) {
+        value = withContext(Dispatchers.IO) { loadPickedAppsCached(context, showSystem) }
+    }
+    return apps
+}
 
 /** Lọc theo tên/gói, không phân biệt dấu; app đã chọn đưa lên đầu. */
 fun filterPickedApps(
@@ -74,15 +130,15 @@ fun filterPickedApps(
     query: String,
     selected: Set<String>,
 ): List<PickedApp> {
-    val q = fold(query.trim())
+    val q = foldPicked(query.trim())
     val filtered = if (q.isEmpty()) {
         apps
     } else {
-        apps.filter { fold(it.label).contains(q) || it.pkg.lowercase().contains(q) }
+        apps.filter { it.foldedLabel.contains(q) || it.lowerPkg.contains(q) }
     }
     return filtered.sortedWith(
         compareByDescending<PickedApp> { it.pkg in selected }
-            .thenBy { it.label.lowercase() },
+            .thenBy { it.lowerLabel },
     )
 }
 

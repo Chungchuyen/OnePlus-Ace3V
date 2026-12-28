@@ -386,8 +386,21 @@ object RootUtils {
             )
             return false
         }
-        if (item.slotSuffix.isNotBlank() && activeSlotSuffix.isNotBlank() &&
-            item.slotSuffix == activeSlotSuffix
+        // Fail-closed: phân vùng có khe mà không xác định được khe đang
+        // chạy (ro.boot.slot_suffix trống/không hợp lệ) thì chặn flash —
+        // không giả định khe đích là khe chờ.
+        val slotted = item.slotSuffix.isNotBlank() || hasSlottedVariant(item.partition)
+        if (slotted && activeSlotSuffix.trim() !in listOf("_a", "_b")) {
+            onLog(
+                "LỖI AN TOÀN: Không xác định được khe đang chạy của máy " +
+                    "(ro.boot.slot_suffix='${activeSlotSuffix.trim()}') nên không phân biệt được " +
+                    "khe chờ với khe đang chạy. Guard chặn flash $targetLabel để tránh ghi đè khe đang chạy.",
+                LogLevel.ERROR
+            )
+            return false
+        }
+        if (item.slotSuffix.isNotBlank() &&
+            item.slotSuffix == activeSlotSuffix.trim()
         ) {
             onLog(
                 "LỖI AN TOÀN: $targetLabel là khe đang chạy. Chỉ flash khe chờ để máy còn đường khôi phục.",
@@ -395,7 +408,7 @@ object RootUtils {
             )
             return false
         }
-        if (item.slotSuffix.isBlank() && hasSlottedVariant(item.partition)) {
+        if (item.slotSuffix.isBlank() && slotted) {
             onLog(
                 "LỖI AN TOÀN: Phân vùng '${item.partition}' có khe _a/_b trên máy này — " +
                     "phải chọn khe chờ, không flash dạng không hậu tố.",

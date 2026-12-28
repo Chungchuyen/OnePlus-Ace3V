@@ -58,7 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -167,10 +167,10 @@ fun DownloadsScreen(
         if (remotePrefs != null) syncInstallerFromInxLocker(context)
     }
 
-    val tasks by DownloadStore.tasks.collectAsState()
-    val trackedApps by DownloadStore.trackedApps.collectAsState()
-    val speeds by DownloadEngine.speeds.collectAsState()
-    val videoEngineState by VideoEngineClient.state.collectAsState()
+    val tasks by DownloadStore.tasks.collectAsStateWithLifecycle()
+    val trackedApps by DownloadStore.trackedApps.collectAsStateWithLifecycle()
+    val speeds by DownloadEngine.speeds.collectAsStateWithLifecycle()
+    val videoEngineState by VideoEngineClient.state.collectAsStateWithLifecycle()
     val updateStates = remember(context, trackedApps) {
         trackedApps.associate { it.id to GitHubUpdates.updateState(context, it) }
     }
@@ -537,6 +537,14 @@ fun DownloadsScreen(
     var seenTaskStatus by remember {
         mutableStateOf<Map<String, DownloadStatus>?>(null)
     }
+    // collectAsStateWithLifecycle ngừng cập nhật tasks khi app xuống nền:
+    // APK tải xong lúc nền chỉ hiện khi quay lại. Ghi mốc resumed gần
+    // nhất (effect này đặt trước effect tự cài) để APK xong trước mốc
+    // đó không tự bật trình cài lúc quay lại app.
+    var resumedSince by remember { mutableStateOf(screenOpenedAt) }
+    LaunchedEffect(isResumed) {
+        if (isResumed) resumedSince = System.currentTimeMillis()
+    }
     LaunchedEffect(tasks, settings.autoInstallApk, active, isResumed) {
         val previous = seenTaskStatus
         seenTaskStatus = tasks.associate { it.id to it.status }
@@ -549,6 +557,7 @@ fun DownloadsScreen(
                 task.error.isBlank() &&
                 task.signatureMatches != false &&
                 previous[task.id] != DownloadStatus.COMPLETED &&
+                task.completedAt >= resumedSince &&
                 (previous.containsKey(task.id) || task.completedAt > screenOpenedAt)
         }.forEach { installTask(it) }
     }
@@ -2130,7 +2139,7 @@ private fun rememberDownloadSettingsUiState(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
-    val videoEngineState by VideoEngineClient.state.collectAsState()
+    val videoEngineState by VideoEngineClient.state.collectAsStateWithLifecycle()
     val state = remember {
         DownloadSettingsUiState(
             socialLoggedIn = SocialPlatform.entries.associateWith {

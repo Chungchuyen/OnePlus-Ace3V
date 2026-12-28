@@ -18,7 +18,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Back
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,7 +62,7 @@ fun CompanionManagerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val videoState by VideoEngineClient.state.collectAsState()
+    val videoState by VideoEngineClient.state.collectAsStateWithLifecycle()
     var modules by remember { mutableStateOf<List<KernelModuleManager.ModuleInfo>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<CompanionConfirm?>(null) }

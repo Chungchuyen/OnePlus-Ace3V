@@ -46,8 +46,10 @@ fun StatusBarHiderScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     var query by remember { mutableStateOf("") }
     var showSystem by remember { mutableStateOf(false) }
-    val apps = remember(showSystem) { loadPickedApps(context, showSystem) }
-    val visibleApps = filterPickedApps(apps, query, selected)
+    val apps = rememberPickedApps(context, showSystem)
+    val visibleApps = remember(apps, query, selected) {
+        filterPickedApps(apps, query, selected)
+    }
 
     fun saveBool(key: String, value: Boolean, assign: (Boolean) -> Unit) {
         val current = XposedBridgeState.remotePrefs

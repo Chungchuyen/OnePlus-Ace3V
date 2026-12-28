@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -26,6 +27,9 @@ import net.rainview.colortweaks.ui.CouiPage
 @Composable
 fun MaintenanceScreen(uiSettings: UiSettingsState, onBack: () -> Unit) {
     var refreshKey by remember { mutableIntStateOf(0) }
+    // Hàm loadCache thật của SystemTabScreen đăng ký qua callback;
+    // pull-to-refresh chờ đúng hàm này xong mới tắt cờ làm mới.
+    var loadCacheAction by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     val refreshState = com.quicktoolbox.kt.guard.ui.components.rememberAppRefreshing()
     val scope = rememberCoroutineScope()
     CouiPage(
@@ -34,8 +38,14 @@ fun MaintenanceScreen(uiSettings: UiSettingsState, onBack: () -> Unit) {
         useLargeTitle = false,
         isRefreshing = refreshState.isRefreshing,
         onRefresh = {
-            refreshKey++
-            scope.launch { refreshState.run { kotlinx.coroutines.delay(600L) } }
+            val action = loadCacheAction
+            if (action != null) {
+                scope.launch { refreshState.run { action() } }
+            } else {
+                // Chưa đăng ký được (hiếm): nạp lại qua refreshKey như cũ.
+                refreshKey++
+                scope.launch { refreshState.run { } }
+            }
         },
     ) {
         item(key = "maintenance_content") {
@@ -52,7 +62,12 @@ fun MaintenanceScreen(uiSettings: UiSettingsState, onBack: () -> Unit) {
                     Modifier.fillMaxWidth()
                         .background(COUITheme.colorScheme.background)
                 ) {
-                    SystemTabScreen(Modifier.fillMaxWidth(), refreshKey = refreshKey, maintenanceOnly = true)
+                    SystemTabScreen(
+                        Modifier.fillMaxWidth(),
+                        refreshKey = refreshKey,
+                        maintenanceOnly = true,
+                        onLoadCacheReady = { loadCacheAction = it },
+                    )
                 }
             }
         }

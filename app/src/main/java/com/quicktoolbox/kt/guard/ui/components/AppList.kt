@@ -5,17 +5,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Dp
@@ -174,60 +170,6 @@ fun AppAlphabetBar(
         availableKeys = availableKeys,
         showCollectKey = true,
     )
-}
-
-/**
- * Thanh chữ cái phủ trên một LazyColumn của cả trang, trong đó danh sách
- * app chỉ là một mục phía dưới thẻ/tìm kiếm/chip lọc ([indexOffset] item
- * đứng trước). Vùng của thanh được đo từ vị trí thật của hàng app đầu
- * tiên trong [LazyListState.layoutInfo], không đoán chiều cao phần đầu
- * trang và không kéo dài toàn trang: đầu vùng là mép trên hàng app đầu
- * (khi phần đầu trang đã cuộn khỏi màn hình thì là [topInset], dưới thanh
- * trên/tìm kiếm), đáy vùng chừa [bottomInset] cho thanh tab nổi. Thanh
- * giữ chiều cao nội tại của COUI (28 phím × 16dp + đệm) và canh giữa
- * vùng danh sách; vùng thấp hơn chiều cao đó thì thư viện tự thu phím
- * thành dấu chấm như COUITouchSearchView. Chỉ composable này recompose
- * theo cuộn, trang gọi không bị kéo theo từng frame.
- */
-@Composable
-fun AppAlphabetBarOverlay(
-    entries: List<AppListEntry>,
-    listState: LazyListState,
-    modifier: Modifier = Modifier,
-    indexOffset: Int = 0,
-    topInset: Dp = 0.dp,
-    bottomInset: Dp = 0.dp,
-) {
-    if (entries.size < 12) return
-    val density = LocalDensity.current
-    val topInsetPx = with(density) { topInset.roundToPx() }
-    val regionTopPx by remember(listState, indexOffset, topInsetPx) {
-        derivedStateOf {
-            val firstApp = listState.layoutInfo.visibleItemsInfo
-                .firstOrNull { it.index >= indexOffset }
-                ?: return@derivedStateOf null
-            if (firstApp.index > indexOffset) {
-                // Phần đầu trang đã cuộn khỏi màn hình, danh sách app
-                // chiếm toàn bộ vùng dưới thanh trên/tìm kiếm.
-                topInsetPx
-            } else {
-                maxOf(firstApp.offset, topInsetPx)
-            }
-        }
-    }
-    val topPx = regionTopPx ?: return
-    Box(
-        modifier
-            .padding(top = with(density) { topPx.toDp() }, bottom = bottomInset)
-            .fillMaxHeight(),
-    ) {
-        AppAlphabetBar(
-            entries = entries,
-            listState = listState,
-            modifier = Modifier.align(Alignment.CenterEnd),
-            indexOffset = indexOffset,
-        )
-    }
 }
 
 /**

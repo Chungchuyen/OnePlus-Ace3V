@@ -37,9 +37,14 @@ object InxLockerHook {
 
     fun init(module: XposedModule, packageName: String, config: () -> Config) {
         if (packageName == OWN_PKG) return
-        hookStartActivity(module, config)
+        // Bọc từng init hook: một hook lỗi không kéo sập hook còn lại.
+        runCatching { hookStartActivity(module, config) }.onFailure {
+            module.log(Log.ERROR, TAG, "Init hook hookStartActivity failed", it)
+        }
         if (packageName in INSTALLER_PKGS) {
-            hookInstallerOnCreate(module, config)
+            runCatching { hookInstallerOnCreate(module, config) }.onFailure {
+                module.log(Log.ERROR, TAG, "Init hook hookInstallerOnCreate failed", it)
+            }
         }
     }
 

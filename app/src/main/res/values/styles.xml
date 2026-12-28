@@ -22,6 +22,10 @@
     <style name="FcmFixTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/fcm_screen_background</item>
     </style>
-    <!-- ColorTweaks: COUI Compose tự vẽ -->
-    <style name="Theme.ColorTweaks" parent="Theme.AppCompat.DayNight.NoActionBar" />
+    <!-- ColorTweaks: COUI Compose tự vẽ; nền khung đầu tiên khớp nền COUI
+         sáng như Guard/Coogle để mở nguội không chớp trắng/đen. -->
+    <style name="Theme.ColorTweaks" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">#F0F1F2</item>
+        <item name="android:windowSplashScreenBackground">#F0F1F2</item>
+    </style>
 </resources>

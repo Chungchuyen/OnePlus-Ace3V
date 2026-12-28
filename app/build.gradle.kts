@@ -14,8 +14,8 @@ android {
         applicationId = "com.oneplus.ace3v"
         minSdk = 31             // OnePlus Guard cần Android 12+
         targetSdk = 34
-        versionCode = 67          // = versionCode trong assets/scripts/module.prop
-        versionName = "1.6.6"     // = version trong assets/scripts/module.prop (bỏ chữ v)
+        versionCode = 68          // = versionCode trong assets/scripts/module.prop
+        versionName = "1.6.7"     // = version trong assets/scripts/module.prop (bỏ chữ v)
         // Coogle gộp trong app: phiên bản upstream + revision module phụ trợ
         // (companionRevision trong version.properties của zopulus/coogle).
         buildConfigField("String", "COOGLE_VERSION", "\"1.6.0\"")
@@ -108,7 +108,7 @@ protobuf {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")  // theo Coogle (MaterialExpressiveTheme)
+    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")  // BOM Compose dùng chung toàn app
     implementation(composeBom)
 
     implementation("androidx.core:core-ktx:1.15.0")
@@ -119,7 +119,9 @@ dependencies {
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.material3:material3:1.5.0-alpha28")  // Coogle dùng MaterialExpressiveTheme/MotionScheme
+    implementation("androidx.compose.material3:material3:1.5.0-alpha28")
+    // material3 còn phục vụ Guard/Fluid/FCMfix và một số component nền;
+    // giao diện chính theo COUI, không còn tuỳ chọn Material 3 (v1.6.0).
     // Chỉ material-icons-core (0,8 MB) thay cho material-icons-extended (35,7 MB,
     // hơn 11.000 icon): 35 icon Rounded dùng thật đã chép vào
     // guard/ui/icons (Apache-2.0), phần còn lại nằm sẵn trong core.

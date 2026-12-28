@@ -2,7 +2,6 @@ package com.quicktoolbox.kt.guard.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,15 +9,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,12 +35,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
 import com.quicktoolbox.kt.guard.ui.icons.rounded.SaveAlt
-import androidx.compose.material.icons.rounded.Settings
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Shield
-import com.quicktoolbox.kt.guard.ui.icons.rounded.Storage
-import com.quicktoolbox.kt.guard.ui.icons.rounded.SystemUpdate
-import com.quicktoolbox.kt.guard.ui.icons.rounded.VerifiedUser
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -57,13 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,7 +64,6 @@ import com.quicktoolbox.kt.guard.data.PartitionFileMeta
 import com.quicktoolbox.kt.guard.data.RootUtils
 import com.quicktoolbox.kt.guard.data.SlotTarget
 import com.quicktoolbox.kt.guard.data.StagedManualFile
-import com.quicktoolbox.kt.guard.data.VabState
 import com.quicktoolbox.kt.guard.ui.i18n.AppI18n
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import io.github.suqi8.coui.kmp.basic.Card as CouiCard
@@ -97,315 +81,6 @@ fun AquamorphicCard(
     CouiCard(modifier = modifier.fillMaxWidth(), cornerRadius = 24.dp) {
         Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
             content()
-        }
-    }
-}
-
-/**
- * Pure Vector illustration of a OnePlus 12 smartphone back with its signature circular camera island.
- */
-@Composable
-private fun OnePlusPhoneVector(
-    accentColor: Color,
-    frameColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier.size(width = 62.dp, height = 104.dp)) {
-        val w = size.width
-        val h = size.height
-        val corner = CornerRadius(14.dp.toPx(), 14.dp.toPx())
-
-        // Soft body fill
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    accentColor.copy(alpha = 0.22f),
-                    accentColor.copy(alpha = 0.08f)
-                )
-            ),
-            topLeft = Offset.Zero,
-            size = Size(w, h),
-            cornerRadius = corner
-        )
-
-        // Outer metallic frame
-        drawRoundRect(
-            color = frameColor.copy(alpha = 0.7f),
-            topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
-            size = Size(w - 2.dp.toPx(), h - 2.dp.toPx()),
-            cornerRadius = corner,
-            style = Stroke(width = 1.6.dp.toPx())
-        )
-
-        // Signature circular Hasselblad camera island (upper-left offset like OnePlus 12)
-        val islandCenter = Offset(w * 0.42f, h * 0.27f)
-        val islandRadius = w * 0.27f
-        drawCircle(
-            color = frameColor.copy(alpha = 0.85f),
-            radius = islandRadius,
-            center = islandCenter
-        )
-        drawCircle(
-            color = accentColor.copy(alpha = 0.55f),
-            radius = islandRadius,
-            center = islandCenter,
-            style = Stroke(width = 1.4.dp.toPx())
-        )
-
-        // 4 subtle lenses inside the circular module
-        val lensOffset = islandRadius * 0.40f
-        val lensRadius = islandRadius * 0.20f
-        val lensColor = Color.White.copy(alpha = 0.85f)
-        drawCircle(lensColor, lensRadius, Offset(islandCenter.x - lensOffset, islandCenter.y - lensOffset))
-        drawCircle(lensColor, lensRadius, Offset(islandCenter.x + lensOffset, islandCenter.y - lensOffset))
-        drawCircle(lensColor, lensRadius, Offset(islandCenter.x - lensOffset, islandCenter.y + lensOffset))
-        drawCircle(accentColor, lensRadius * 0.75f, Offset(islandCenter.x + lensOffset, islandCenter.y + lensOffset))
-
-        // LED Flash dot outside upper-left corner
-        drawCircle(
-            color = accentColor.copy(alpha = 0.85f),
-            radius = 2.2.dp.toPx(),
-            center = Offset(w * 0.78f, h * 0.14f)
-        )
-
-        // Minimal centered emblem line at lower back
-        drawRoundRect(
-            color = frameColor.copy(alpha = 0.35f),
-            topLeft = Offset(w * 0.36f, h * 0.72f),
-            size = Size(w * 0.28f, 3.dp.toPx()),
-            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-        )
-    }
-}
-
-@Composable
-fun DeviceDashboardContent(
-    info: DeviceInfo,
-    language: AppLanguage,
-    isRefreshing: Boolean,
-    onOpenSettings: () -> Unit,
-    onCopyBuildId: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = AquamorphicTheme.colors
-    val strings = AppI18n.strings
-
-    val heroGradient = Brush.linearGradient(
-        colors = listOf(
-            colors.primary.copy(alpha = 0.12f),
-            colors.primary.copy(alpha = 0.05f)
-        )
-    )
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // 1. Hero Card with OnePlus Vector Illustration + Settings trigger
-        AquamorphicCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // Left: Framed Vector Smartphone Silhouette
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(heroGradient)
-                        .border(1.dp, colors.primary.copy(alpha = 0.18f), RoundedCornerShape(18.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    OnePlusPhoneVector(
-                        accentColor = colors.primary,
-                        frameColor = colors.textPrimary,
-                        modifier = Modifier.size(width = 54.dp, height = 90.dp)
-                    )
-                }
-
-                // Right: 2-line Name & Model, OS, clickable Build ID & Settings button
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = if (isRefreshing) strings.readingDeviceInfo else info.displayPrimaryName,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (!isRefreshing && info.displayModelCode.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = colors.secondarySurface
-                                ) {
-                                    Text(
-                                        text = info.displayModelCode,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = colors.textSecondary,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        Surface(
-                            shape = CircleShape,
-                            color = colors.secondarySurface,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable { onOpenSettings() }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Settings,
-                                    contentDescription = strings.settings,
-                                    tint = colors.textPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = info.androidVersion.ifBlank { "Android" },
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.primary
-                    )
-
-                    if (info.osDisplayId.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = colors.secondarySurface,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onCopyBuildId(info.osDisplayId) }
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = info.osDisplayId,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = colors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = 6.dp)
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = strings.copyLog,
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. Uniform-Height 2x2 Hardware & System Specs Grid
-        val vabColor = when (info.vabStatus.state) {
-            VabState.IDLE -> colors.success
-            VabState.OTA_PENDING_REBOOT -> colors.primary
-            VabState.MERGING -> colors.warning
-            VabState.UNKNOWN -> colors.textSecondary
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HardwareSpecTile(
-                    icon = Icons.Rounded.Memory,
-                    iconTint = colors.primary,
-                    label = strings.chipsetLabel,
-                    value = info.chipset.ifBlank { "—" },
-                    singleLineValue = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-                HardwareSpecTile(
-                    icon = Icons.Rounded.Storage,
-                    iconTint = colors.primary,
-                    label = strings.ramStorageLabel,
-                    value = info.ramStorage.ifBlank { "—" },
-                    singleLineValue = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HardwareSpecTile(
-                    icon = Icons.Rounded.VerifiedUser,
-                    iconTint = if (info.isRooted) colors.success else colors.danger,
-                    label = strings.rootProviderLabel,
-                    value = info.rootMethod,
-                    subtitle = info.rootVersion.takeIf { it.isNotBlank() },
-                    singleLineValue = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-                val otaTileLabel = if (language == AppLanguage.VI) "Hỗ trợ Virtual A/B" else "Virtual A/B Support"
-                val otaTileValue = when (info.vabStatus.state) {
-                    VabState.IDLE -> if (language == AppLanguage.VI) "Không có tiến trình merge" else "No active merge process"
-                    VabState.OTA_PENDING_REBOOT -> if (language == AppLanguage.VI) "OTA chờ khởi động lại" else "OTA pending reboot"
-                    VabState.MERGING -> if (language == AppLanguage.VI) "Đang hợp nhất phân vùng" else "Merging partitions"
-                    VabState.UNKNOWN -> info.vabStatus.label
-                }
-                HardwareSpecTile(
-                    icon = Icons.Rounded.SystemUpdate,
-                    iconTint = vabColor,
-                    label = otaTileLabel,
-                    value = otaTileValue,
-                    valueColor = vabColor,
-                    singleLineValue = false,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-            }
         }
     }
 }
@@ -493,77 +168,6 @@ fun SlotStatusCard(
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = colors.primary
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HardwareSpecTile(
-    icon: ImageVector,
-    iconTint: Color,
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    valueColor: Color? = null,
-    singleLineValue: Boolean = false
-) {
-    val colors = AquamorphicTheme.colors
-    Surface(
-        modifier = modifier.heightIn(min = 96.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = colors.cardSurface,
-        border = BorderStroke(1.dp, colors.cardBorder),
-        shadowElevation = 0.dp
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(iconTint.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = label,
-                    fontSize = 11.sp,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = value,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = valueColor ?: colors.textPrimary,
-                    maxLines = if (singleLineValue) 1 else 2,
-                    softWrap = !singleLineValue,
-                    overflow = TextOverflow.Ellipsis,
-                    lineHeight = 16.sp
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        lineHeight = 14.sp
                     )
                 }
             }

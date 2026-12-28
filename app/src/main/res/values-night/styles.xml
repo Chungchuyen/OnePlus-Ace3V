@@ -11,4 +11,9 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>
+    <!-- ColorTweaks tối: nền khung đầu tiên như GuardTheme tối. -->
+    <style name="Theme.ColorTweaks" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">#16181A</item>
+        <item name="android:windowSplashScreenBackground">#16181A</item>
+    </style>
 </resources>

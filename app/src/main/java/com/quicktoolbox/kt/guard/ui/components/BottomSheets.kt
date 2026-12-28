@@ -3,7 +3,6 @@ package com.quicktoolbox.kt.guard.ui.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -34,20 +32,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import com.quicktoolbox.kt.guard.ui.icons.rounded.ContentCopy
-import com.quicktoolbox.kt.guard.ui.icons.rounded.DarkMode
 import com.quicktoolbox.kt.guard.ui.icons.rounded.DeveloperBoard
 import com.quicktoolbox.kt.guard.ui.icons.rounded.ErrorOutline
-import com.quicktoolbox.kt.guard.ui.icons.rounded.Folder
-import com.quicktoolbox.kt.guard.ui.icons.rounded.Language
-import com.quicktoolbox.kt.guard.ui.icons.rounded.LightMode
 import com.quicktoolbox.kt.guard.ui.icons.rounded.PowerSettingsNew
 import com.quicktoolbox.kt.guard.ui.icons.rounded.RestartAlt
-import com.quicktoolbox.kt.guard.ui.icons.rounded.Security
-import com.quicktoolbox.kt.guard.ui.icons.rounded.SettingsBrightness
-import com.quicktoolbox.kt.guard.ui.icons.rounded.Vibration
 import com.quicktoolbox.kt.guard.ui.icons.rounded.WarningAmber
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -72,8 +61,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.quicktoolbox.kt.BuildConfig
-import com.quicktoolbox.kt.guard.data.AppLanguage
 import com.quicktoolbox.kt.guard.data.BackupPartitionItem
 import com.quicktoolbox.kt.guard.data.CommonPartitions
 import com.quicktoolbox.kt.guard.data.FlashJobItem
@@ -81,323 +68,10 @@ import com.quicktoolbox.kt.guard.data.GuardSafety
 import com.quicktoolbox.kt.guard.data.LogLevel
 import com.quicktoolbox.kt.guard.data.PowerAction
 import com.quicktoolbox.kt.guard.data.RootUtils
-import com.quicktoolbox.kt.guard.data.ThemeMode
 import com.quicktoolbox.kt.guard.ui.i18n.AppI18n
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import com.quicktoolbox.kt.guard.viewmodel.FlashLogState
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SettingsBottomSheet(
-    themeMode: ThemeMode,
-    amoledDark: Boolean,
-    language: AppLanguage,
-    autoArbDetection: Boolean,
-    hapticEnabled: Boolean,
-    onSelectThemeMode: (ThemeMode) -> Unit,
-    onToggleAmoledDark: (Boolean) -> Unit,
-    onSelectLanguage: (AppLanguage) -> Unit,
-    onToggleAutoArb: (Boolean) -> Unit,
-    onToggleHaptic: (Boolean) -> Unit,
-    onDismiss: () -> Unit,
-    show: Boolean = true
-) {
-    val colors = AquamorphicTheme.colors
-    val strings = AppI18n.strings
-    val isVi = language == AppLanguage.VI
-
-    GuardSheet(onDismiss = onDismiss, show = show) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text(
-                text = strings.settingsTitle,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = colors.textPrimary
-            )
-
-            // Section 1: Appearance (OTA-Pulse style grouped card)
-            SettingsSectionLabel(if (isVi) "GIAO DIỆN & HIỂN THỊ" else "APPEARANCE")
-            Surface(
-                shape = RoundedCornerShape(colors.cardRadius),
-                color = colors.cardSurface,
-                border = BorderStroke(1.dp, colors.cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    // 3-way Theme Mode Selector with icons
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(50))
-                            .background(colors.secondarySurface)
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        val options = listOf(
-                            Triple(ThemeMode.SYSTEM, strings.themeAuto, Icons.Rounded.SettingsBrightness),
-                            Triple(ThemeMode.LIGHT, strings.themeLight, Icons.Rounded.LightMode),
-                            Triple(ThemeMode.DARK, strings.themeDark, Icons.Rounded.DarkMode),
-                            Triple(ThemeMode.AMOLED, "AMOLED", Icons.Rounded.DarkMode)
-                        )
-                        options.forEach { (mode, label, icon) ->
-                            val selected = themeMode == mode
-                            val bg by animateColorAsState(
-                                if (selected) colors.cardSurface else Color.Transparent,
-                                label = "theme_bg"
-                            )
-                            val txt by animateColorAsState(
-                                if (selected) colors.primary else colors.textSecondary,
-                                label = "theme_txt"
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(bg)
-                                    .clickable { onSelectThemeMode(mode) }
-                                    .padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(icon, contentDescription = null, tint = txt, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = label,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = txt,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider, thickness = 1.dp)
-
-                    // Language Selector
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Language,
-                                contentDescription = null,
-                                tint = colors.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = strings.languageLabel,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textPrimary
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(50))
-                                .background(colors.secondarySurface)
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            val langs = listOf(
-                                AppLanguage.VI to strings.langVietnamese,
-                                AppLanguage.EN to strings.langEnglish
-                            )
-                            langs.forEach { (lang, label) ->
-                                val selected = language == lang
-                                val bg by animateColorAsState(
-                                    if (selected) colors.cardSurface else Color.Transparent,
-                                    label = "lang_bg"
-                                )
-                                val txt by animateColorAsState(
-                                    if (selected) colors.primary else colors.textSecondary,
-                                    label = "lang_txt"
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(bg)
-                                        .clickable { onSelectLanguage(lang) }
-                                        .padding(vertical = 9.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = txt,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Section 2: OTA & Safety (OTA-Pulse style switches)
-            SettingsSectionLabel(if (isVi) "OTA & AN TOÀN" else "OTA & SAFETY")
-            Surface(
-                shape = RoundedCornerShape(colors.cardRadius),
-                color = colors.cardSurface,
-                border = BorderStroke(1.dp, colors.cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.Security,
-                        title = if (isVi) "Tự động kiểm tra ARB" else "Auto ARB Detection",
-                        subtitle = if (isVi) "Quét gói OTA: đọc xbl_config so ARB với máy. Flash abl/xbl luôn chặn hạ ARB"
-                        else "On OTA scan: compare package ARB with device. abl/xbl downgrade is always blocked",
-                        checked = autoArbDetection,
-                        onCheckedChange = onToggleAutoArb
-                    )
-
-                    HorizontalDivider(color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider, thickness = 1.dp)
-
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.Vibration,
-                        title = if (isVi) "Phản hồi rung (Haptic)" else "Haptic Feedback",
-                        subtitle = if (isVi) "Rung nhẹ khi chuyển tab và bấm thao tác"
-                        else "Subtle tactile tick when navigating tabs",
-                        checked = hapticEnabled,
-                        onCheckedChange = onToggleHaptic
-                    )
-                }
-            }
-
-            // Section 3: Storage Paths & Version
-            SettingsSectionLabel(if (isVi) "LƯU TRỮ & THÔNG TIN" else "STORAGE & ABOUT")
-            Surface(
-                shape = RoundedCornerShape(colors.cardRadius),
-                color = colors.cardSurface,
-                border = BorderStroke(1.dp, colors.cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    StoragePathRow("Firmware OTA", "/sdcard/OnePlus Guard/Firmware/")
-                    StoragePathRow(if (isVi) "Bản sao lưu" else "Backups", "/sdcard/OnePlus Guard/Backup/")
-                    StoragePathRow(if (isVi) "Trích xuất" else "Extracted", "/sdcard/OnePlus Guard/Extracted/")
-                    HorizontalDivider(color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.divider, thickness = 1.dp)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(strings.appVersionLabel, fontSize = 13.sp, color = colors.textSecondary)
-                        Text(
-                            text = "OnePlus Ace3V v${BuildConfig.VERSION_NAME}",
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary
-                        )
-                    }
-
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsSectionLabel(text: String) {
-    val colors = AquamorphicTheme.colors
-    Text(
-        text = text,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.7.sp,
-        color = colors.primary,
-        modifier = Modifier.padding(horizontal = 6.dp)
-    )
-}
-
-@Composable
-private fun SettingsToggleRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    val colors = AquamorphicTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(text = title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
-            Text(text = subtitle, fontSize = 11.sp, color = colors.textSecondary, lineHeight = 15.sp)
-        }
-        AppSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange
-        )
-    }
-}
-
-@Composable
-private fun StoragePathRow(label: String, path: String) {
-    val colors = AquamorphicTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Folder,
-            contentDescription = null,
-            tint = colors.primary,
-            modifier = Modifier.size(18.dp)
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
-            Text(
-                text = path,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExtraPartitionsBottomSheet(
     extraPartitions: List<BackupPartitionItem>,
@@ -506,7 +180,6 @@ fun ExtraPartitionsBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PowerMenuBottomSheet(
     isRooted: Boolean,
@@ -657,7 +330,6 @@ fun PowerMenuBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PartitionPickerBottomSheet(
     currentPartition: String,
@@ -774,7 +446,6 @@ fun PartitionPickerBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConfirmFlashBottomSheet(
     jobs: List<FlashJobItem>?,
@@ -910,7 +581,6 @@ fun ConfirmFlashBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FlashLogBottomSheet(
     state: FlashLogState,

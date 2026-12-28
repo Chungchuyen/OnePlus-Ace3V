@@ -82,6 +82,7 @@ import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.CompleteStateDefaults
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarScrim
 import io.github.suqi8.coui.kmp.basic.Icon as CouiIcon
 import io.github.suqi8.coui.kmp.basic.IconButton as CouiIconButton
 import io.github.suqi8.coui.kmp.basic.Scaffold as CouiScaffold
@@ -383,6 +384,9 @@ private fun CouiCoogleApp(
                             )
                         }
                     }
+                    // Fade màu trang dưới thanh tab nổi (Skill COUI core
+                    // rule 9): trên nội dung, dưới FloatingNavigationBar.
+                    FloatingNavigationBarScrim(Modifier.align(Alignment.BottomCenter))
                 }
             }
         }
