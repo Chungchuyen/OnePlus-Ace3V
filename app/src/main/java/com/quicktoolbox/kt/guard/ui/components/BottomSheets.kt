@@ -37,6 +37,7 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.ErrorOutline
 import com.quicktoolbox.kt.guard.ui.icons.rounded.PowerSettingsNew
 import com.quicktoolbox.kt.guard.ui.icons.rounded.RestartAlt
 import com.quicktoolbox.kt.guard.ui.icons.rounded.WarningAmber
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -450,7 +451,9 @@ fun PartitionPickerBottomSheet(
 fun ConfirmFlashBottomSheet(
     jobs: List<FlashJobItem>?,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit
+    // Boolean = người dùng đã tick xác nhận cứng riêng cho ARB chưa đọc
+    // được (chỉ có ý nghĩa khi có job arbUnknown).
+    onConfirm: (Boolean) -> Unit
 ) {
     val colors = AquamorphicTheme.colors
     val strings = AppI18n.strings
@@ -461,6 +464,11 @@ fun ConfirmFlashBottomSheet(
     SideEffect { if (jobs != null) lastJobs = jobs }
     val shownJobs = jobs ?: lastJobs
     val hasDangerous = shownJobs.any { it.isDangerous }
+    val hasArbUnknown = shownJobs.any { it.arbUnknown }
+    // Xác nhận cứng riêng cho ARB chưa đọc được: mặc định chưa tick,
+    // reset mỗi lần mở hộp xác nhận mới, nút Flash khoá tới khi tick.
+    var arbAck by remember { mutableStateOf(false) }
+    LaunchedEffect(jobs) { if (jobs != null) arbAck = false }
 
     GuardSheet(onDismiss = onDismiss, show = jobs != null) {
         Column(
@@ -566,15 +574,41 @@ fun ConfirmFlashBottomSheet(
                 }
             }
 
+            if (hasArbUnknown) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.danger.copy(alpha = 0.12f))
+                        .clickable { arbAck = !arbAck }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = arbAck, onCheckedChange = { arbAck = it })
+                    Text(
+                        text = "Tôi hiểu ARB chưa xác minh được: nếu file có ARB thấp hơn máy, " +
+                            "flash có thể hard-brick (9008) và tôi vẫn muốn flash.",
+                        fontSize = 13.sp,
+                        color = colors.danger,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
             io.github.suqi8.coui.kmp.layout.DialogButtonBar(
                 negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.cancel) { onDismiss() },
                 neutral = if (hasDangerous) {
-                    io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.confirmAndFlash) { onConfirm() }
+                    io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
+                        strings.confirmAndFlash, enabled = !hasArbUnknown || arbAck
+                    ) { onConfirm(arbAck) }
                 } else null,
                 positive = if (hasDangerous) null else {
                     io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
-                        strings.confirmAndFlash, recommended = true
-                    ) { onConfirm() }
+                        strings.confirmAndFlash, recommended = true,
+                        enabled = !hasArbUnknown || arbAck
+                    ) { onConfirm(arbAck) }
                 }
             )
         }

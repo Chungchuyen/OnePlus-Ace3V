@@ -533,8 +533,67 @@ bk_auto_set() {
   if [ "$1" = 1 ]; then : > "$AUTO_FLAG" && chmod 600 "$AUTO_FLAG"; echo "OK"
   else rm -f "$AUTO_FLAG"; echo "OK"; fi
 }
-# Bản backup: file <thời-gian>.tar.gz (mới) hoặc thư mục <thời-gian>/ (bản cũ), cũ → mới
-bk_list() { d=$(bk_dest); ls -1d "$d"/20*.tar.gz "$d"/20*/ 2>/dev/null | sed 's#/$##' | sort; }
+# Bản backup: file <thời-gian>.tar.gz, bản mã hoá mật khẩu
+# <thời-gian>.tar.gz.enc, hoặc thư mục <thời-gian>/ (bản cũ), cũ → mới.
+# Bản .enc chỉ khôi phục được trong app bằng mật khẩu (app giải mã ra
+# bản trần tạm rồi mới gọi restore.sh); backup tự động sau khởi động
+# không có mật khẩu nên vẫn là .tar.gz chưa mã hoá.
+bk_list() { d=$(bk_dest); ls -1d "$d"/20*.tar.gz "$d"/20*.tar.gz.enc "$d"/20*/ 2>/dev/null | sed 's#/$##' | sort; }
+# Đường dẫn staging mã hoá: chỉ trong filesDir riêng của app, tên file
+# đơn giản, không .. — app mã hoá/giải mã ở đó, script root chỉ chép.
+ok_stage_path() {
+  case "$1" in
+    /data/data/com.oneplus.ace3v/files/backup-enc/*|/data/user/0/com.oneplus.ace3v/files/backup-enc/*) ;;
+    *) return 1 ;;
+  esac
+  case "$1" in *..*|*[!A-Za-z0-9._/-]*) return 1 ;; esac
+  case "${1##*/}" in ''|.*) return 1 ;; esac
+  return 0
+}
+app_uid_of() {
+  u=$(stat -c %u /data/data/com.oneplus.ace3v 2>/dev/null)
+  case "$u" in ''|*[!0-9]*|0) u=$(stat -c %u /data/user/0/com.oneplus.ace3v 2>/dev/null) ;; esac
+  echo "$u"
+}
+# bk enc-stage-in <tên-bản.tar.gz[.enc]> <staging>: chép bản backup vào
+# staging của app (chown về uid app, 600) để app mã hoá/giải mã.
+bk_enc_stage_in() {
+  case "$1" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz|20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz.enc) ;; *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;; esac
+  ok_stage_path "$2" || { echo "ERR: đường dẫn staging không hợp lệ"; return 1; }
+  d=$(bk_dest); src="$d/$1"
+  { [ -f "$src" ] && [ ! -L "$src" ]; } || { echo "ERR: không thấy bản backup $1"; return 1; }
+  mkdir -p "${2%/*}" || { echo "ERR: không tạo được thư mục staging"; return 1; }
+  cp "$src" "$2" || { echo "ERR: không chép được bản backup vào staging"; return 1; }
+  u=$(app_uid_of); case "$u" in ''|*[!0-9]*) ;; *) chown "$u:$u" "$2" 2>/dev/null ;; esac
+  chmod 600 "$2" 2>/dev/null
+  restorecon "$2" 2>/dev/null
+  echo "OK: $1 -> staging"
+}
+# bk enc-stage-out <staging> <tên-bản.tar.gz[.enc]>: đặt file từ staging
+# vào thư mục backup, KHÔNG ghi đè bản đã có; chép qua file tạm + mv.
+bk_enc_stage_out() {
+  ok_stage_path "$1" || { echo "ERR: đường dẫn staging không hợp lệ"; return 1; }
+  case "$2" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz|20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz.enc) ;; *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;; esac
+  [ -s "$1" ] || { echo "ERR: file staging rỗng/không có"; return 1; }
+  case "$2" in *.enc)
+    [ "$(head -c 8 "$1" 2>/dev/null)" = "OPA3VENC" ] || { echo "ERR: file staging không phải backup mã hoá"; return 1; } ;;
+  esac
+  d=$(bk_dest); mkdir -p "$d" || { echo "ERR: không tạo được thư mục backup"; return 1; }
+  [ ! -e "$d/$2" ] || { echo "ERR: bản backup $2 đã tồn tại, không ghi đè"; return 1; }
+  cp "$1" "$d/.$2.tmp" || { rm -f "$d/.$2.tmp"; echo "ERR: không chép được vào thư mục backup"; return 1; }
+  [ "$(stat -c %s "$d/.$2.tmp" 2>/dev/null)" = "$(stat -c %s "$1" 2>/dev/null)" ] || { rm -f "$d/.$2.tmp"; echo "ERR: chép vào thư mục backup bị thiếu dữ liệu"; return 1; }
+  mv "$d/.$2.tmp" "$d/$2" || { rm -f "$d/.$2.tmp"; echo "ERR: không đổi tên được bản backup"; return 1; }
+  echo "OK: staging -> $2"
+}
+# bk enc-rm-plain <tên-bản.tar.gz>: xoá bản trần CHỈ khi bản .enc cùng
+# tên còn tồn tại (bản trần tạm sau giải mã, hoặc bản trần vừa mã hoá
+# xong) — không bao giờ xoá bản duy nhất qua lệnh này.
+bk_enc_rm_plain() {
+  case "$1" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz) ;; *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;; esac
+  d=$(bk_dest)
+  [ -f "$d/$1.enc" ] || { echo "ERR: không có bản mã hoá $1.enc, giữ nguyên bản trần"; return 1; }
+  rm -f "$d/$1" && echo "OK: đã xoá bản trần $1" || { echo "ERR: không xoá được $1"; return 1; }
+}
 # Mở thư mục chứa backup bằng trình quản lý tệp (DocumentsUI/ColorOS Files)
 bk_open() {
   d=$(bk_dest); mkdir -p "$d" 2>/dev/null
@@ -578,7 +637,11 @@ do_bk() {
     open) bk_open ;;
     keep) if [ -n "$2" ]; then bk_keep_set "$2"; else bk_keep_get; fi ;;
     snaps) bk_list | while read -r f; do echo "${f##*/}|$(du -sh "$f" 2>/dev/null | cut -f1)"; done | sort -r ;;
+    enc-stage-in) bk_enc_stage_in "$2" "$3" ;;
+    enc-stage-out) bk_enc_stage_out "$2" "$3" ;;
+    enc-rm-plain) bk_enc_rm_plain "$2" ;;
     restore) # bk restore <tên-bản> <thành-phần: s|k|l|d>   (không còn khôi phục module KernelSU)
+      case "$2" in *.enc) echo "ERR: bản backup mã hoá bằng mật khẩu — hãy khôi phục trong app và nhập mật khẩu"; return 1 ;; esac
       case "$2" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]|20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz) ;; *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;; esac
       case "$3" in ''|*[!skld]*) echo "ERR: thành phần không hợp lệ"; return 1 ;; esac
       [ -f "$MODDIR/backup/restore.sh" ] || { echo "ERR: thiếu backup/restore.sh"; return 1; }
@@ -972,7 +1035,7 @@ snap_sizes() { # snap_sizes <thư mục bản sao lưu> -> "apk|data|perm" (KB; 
   q=0; if has_perm_files "$1"; then q=$(cat "$1/perms.txt" "$1/perms_denied.txt" "$1/ops.txt" "$1/special.txt" 2>/dev/null | wc -c); q=$(( (q + 1023) / 1024 )); fi
   echo "$a|$d|$q"
 }
-ab_snaps() { # ab snaps [pkg] -> pkg|ts|mode|size|version_name|apk_kb|data_kb|perm_kb ; mới nhất trước
+ab_snaps() { # ab snaps [pkg] -> pkg|ts|mode|size|version_name|apk_kb|data_kb|perm_kb|enc(0|1) ; mới nhất trước
   if [ -n "$1" ]; then okpkg "$1" || return 1; set -- "$AB_ROOT/$1"; else set -- "$AB_ROOT"/*; fi
   for pd in "$@"; do
     [ -d "$pd" ] || continue
@@ -981,7 +1044,27 @@ ab_snaps() { # ab snaps [pkg] -> pkg|ts|mode|size|version_name|apk_kb|data_kb|pe
       p=${pd##*/}; ts=${sd##*/}
       md=$(sed -n 's/^mode=//p' "$sd/meta.txt" | head -n1)
       vn=$(sed -n 's/^version_name=//p' "$sd/meta.txt" | head -n1)
-      echo "$p|$ts|$md|$(size_h "$sd")|$vn|$(snap_sizes "$sd")"
+      echo "$p|$ts|$md|$(size_h "$sd")|$vn|$(snap_sizes "$sd")|0"
+    done
+    # Bản mã hoá mật khẩu: <ts>.enc + <ts>.meta (mode/phiên bản/dung
+    # lượng từng phần để liệt kê, không chứa dữ liệu app). Thư mục trần
+    # cùng ts đang tồn tại (đang khôi phục dở) thì bỏ qua dòng enc để
+    # không hiện trùng.
+    for ef in "$pd"/*.enc; do
+      [ -f "$ef" ] || continue
+      p=${pd##*/}; ts=${ef##*/}; ts=${ts%.enc}
+      okts "$ts" || continue
+      [ -d "$pd/$ts" ] && continue
+      mf="$pd/$ts.meta"; md=""; vn=""; sz="1|1|1"
+      if [ -f "$mf" ]; then
+        md=$(sed -n 's/^mode=//p' "$mf" | head -n1)
+        vn=$(sed -n 's/^version_name=//p' "$mf" | head -n1)
+        a=$(sed -n 's/^apk_kb=//p' "$mf" | head -n1); case "$a" in ''|*[!0-9]*) a=0;; esac
+        d2=$(sed -n 's/^data_kb=//p' "$mf" | head -n1); case "$d2" in ''|*[!0-9]*) d2=0;; esac
+        q=$(sed -n 's/^perm_kb=//p' "$mf" | head -n1); case "$q" in ''|*[!0-9]*) q=0;; esac
+        sz="$a|$d2|$q"
+      fi
+      echo "$p|$ts|$md|$(size_h "$ef")|$vn|$sz|1"
     done
   done | sort -t'|' -k2,2r
 }
@@ -1107,10 +1190,100 @@ ab_restore() { # ab restore <pkg> <ts> <full | các mục data,apk,perm nối b�
   echo "OK: $p ($ts)$msg"
 }
 
-ab_delete() { # ab delete <pkg> <ts>
+ab_delete() { # ab delete <pkg> <ts> (xoá cả bản trần lẫn bản mã hoá cùng ts)
   okpkg "$1" && okts "$2" || { echo "ERR: tham số không hợp lệ"; return 1; }
-  [ -d "$AB_ROOT/$1/$2" ] || { echo "ERR: không thấy bản sao lưu"; return 1; }
-  rm -rf "$AB_ROOT/$1/$2"; rmdir "$AB_ROOT/$1" 2>/dev/null; echo "OK: đã xoá $1 ($2)"
+  found=0
+  [ -d "$AB_ROOT/$1/$2" ] && { rm -rf "$AB_ROOT/$1/$2"; found=1; }
+  [ -f "$AB_ROOT/$1/$2.enc" ] && { rm -f "$AB_ROOT/$1/$2.enc" "$AB_ROOT/$1/$2.meta"; found=1; }
+  [ $found = 1 ] || { echo "ERR: không thấy bản sao lưu"; return 1; }
+  rmdir "$AB_ROOT/$1" 2>/dev/null; echo "OK: đã xoá $1 ($2)"
+}
+# --- Mã hoá mật khẩu AppBackup: app mã hoá/giải mã ở staging riêng,
+# script root chỉ gói/chép/giải nén với kiểm tra chặt. Bản trần chỉ bị
+# xoá sau khi .enc + .meta đã nằm đúng chỗ (enc-commit); thư mục trần
+# tạm sau giải mã chỉ xoá khi .enc còn tồn tại (enc-clean).
+ab_enc_pack() { # ab enc-pack <pkg> <ts> <staging>: gói snapshot thành tar.gz ở staging
+  okpkg "$1" && okts "$2" || { echo "ERR: tham số không hợp lệ"; return 1; }
+  ok_stage_path "$3" || { echo "ERR: đường dẫn staging không hợp lệ"; return 1; }
+  dir="$AB_ROOT/$1/$2"
+  [ -f "$dir/meta.txt" ] || { echo "ERR: không thấy bản sao lưu"; return 1; }
+  [ -n "$TAR" ] && [ -n "$GZ" ] || { echo "ERR: thiếu tar/gzip để gói bản sao lưu"; return 1; }
+  mkdir -p "${3%/*}" || { echo "ERR: không tạo được thư mục staging"; return 1; }
+  rm -f "$3"
+  if $TAR -czf "$3" -C "$AB_ROOT/$1" "$2" 2>>"$ABLOG" && $GZ -t "$3" >/dev/null 2>&1; then
+    u=$(app_uid_of); case "$u" in ''|*[!0-9]*) ;; *) chown "$u:$u" "$3" 2>/dev/null ;; esac
+    chmod 600 "$3" 2>/dev/null
+    restorecon "$3" 2>/dev/null
+    ablog "enc-pack $1 $2 -> staging ($(size_h "$3"))"
+    echo "OK: đã gói $1 ($2) để mã hoá"
+  else
+    rm -f "$3"; ablog "LỖI enc-pack $1 $2"; echo "ERR: không gói được bản sao lưu"; return 1
+  fi
+}
+ab_enc_commit() { # ab enc-commit <pkg> <ts> <staging .enc>: đặt .enc+.meta rồi mới xoá snapshot trần
+  okpkg "$1" && okts "$2" || { echo "ERR: tham số không hợp lệ"; return 1; }
+  ok_stage_path "$3" || { echo "ERR: đường dẫn staging không hợp lệ"; return 1; }
+  dir="$AB_ROOT/$1/$2"; enc="$AB_ROOT/$1/$2.enc"; meta="$AB_ROOT/$1/$2.meta"
+  [ -f "$dir/meta.txt" ] || { echo "ERR: không thấy bản sao lưu"; return 1; }
+  [ -s "$3" ] || { echo "ERR: file mã hoá staging rỗng/không có"; return 1; }
+  [ "$(head -c 8 "$3" 2>/dev/null)" = "OPA3VENC" ] || { echo "ERR: file staging không phải backup mã hoá"; return 1; }
+  [ ! -e "$enc" ] && [ ! -e "$meta" ] || { echo "ERR: bản mã hoá $2 đã tồn tại, không ghi đè"; return 1; }
+  sz=$(snap_sizes "$dir")
+  cp "$3" "$enc.tmp" || { rm -f "$enc.tmp"; echo "ERR: không chép được bản mã hoá"; return 1; }
+  [ "$(stat -c %s "$enc.tmp" 2>/dev/null)" = "$(stat -c %s "$3" 2>/dev/null)" ] || { rm -f "$enc.tmp"; echo "ERR: chép bản mã hoá bị thiếu dữ liệu"; return 1; }
+  { cat "$dir/meta.txt"
+    echo "apk_kb=$(echo "$sz" | cut -d'|' -f1)"
+    echo "data_kb=$(echo "$sz" | cut -d'|' -f2)"
+    echo "perm_kb=$(echo "$sz" | cut -d'|' -f3)"
+    echo "encrypted=1"
+  } > "$meta.tmp" || { rm -f "$enc.tmp" "$meta.tmp"; echo "ERR: không ghi được thông tin bản mã hoá"; return 1; }
+  mv "$enc.tmp" "$enc" && mv "$meta.tmp" "$meta" || { rm -f "$enc.tmp" "$meta.tmp"; echo "ERR: không đặt được bản mã hoá"; return 1; }
+  rm -rf "$dir"
+  ablog "enc-commit $1 $2: đã mã hoá, xoá snapshot trần"
+  echo "OK: đã mã hoá $1 ($2)"
+}
+ab_enc_stage_in() { # ab enc-stage-in <pkg> <ts> <staging>: chép .enc vào staging để app giải mã
+  okpkg "$1" && okts "$2" || { echo "ERR: tham số không hợp lệ"; return 1; }
+  ok_stage_path "$3" || { echo "ERR: đường dẫn staging không hợp lệ"; return 1; }
+  src="$AB_ROOT/$1/$2.enc"
+  { [ -f "$src" ] && [ ! -L "$src" ]; } || { echo "ERR: không thấy bản sao lưu mã hoá"; return 1; }
+  mkdir -p "${3%/*}" || { echo "ERR: không tạo được thư mục staging"; return 1; }
+  cp "$src" "$3" || { echo "ERR: không chép được bản mã hoá vào staging"; return 1; }
+  u=$(app_uid_of); case "$u" in ''|*[!0-9]*) ;; *) chown "$u:$u" "$3" 2>/dev/null ;; esac
+  chmod 600 "$3" 2>/dev/null
+  restorecon "$3" 2>/dev/null
+  echo "OK: $1 ($2).enc -> staging"
+}
+ab_enc_unpack() { # ab enc-unpack <pkg> <ts> <staging tar.gz đã giải mã>: giải nén thành snapshot trần
+  okpkg "$1" && okts "$2" || { echo "ERR: tham số không hợp lệ"; return 1; }
+  ok_stage_path "$3" || { echo "ERR: đường dẫn staging không hợp lệ"; return 1; }
+  dir="$AB_ROOT/$1/$2"
+  [ -f "$AB_ROOT/$1/$2.enc" ] || { echo "ERR: không thấy bản sao lưu mã hoá"; return 1; }
+  [ ! -e "$dir" ] || { echo "ERR: thư mục snapshot $2 đã tồn tại, không ghi đè"; return 1; }
+  [ -s "$3" ] || { echo "ERR: file đã giải mã rỗng/không có"; return 1; }
+  tmp="$AB_ROOT/$1/.enc-unpack-$$.tar.gz"
+  cp "$3" "$tmp" || { rm -f "$tmp"; echo "ERR: không chép được bản đã giải mã"; return 1; }
+  # Kiểm entry trước khi giải nén bằng root: mọi entry phải nằm trong
+  # "<ts>/", chặn ../, device/fifo/socket, link trỏ ra ngoài (check_arch).
+  if ! verify_arch "$tmp" || ! check_arch "$tmp" "$2"; then
+    rm -f "$tmp"; ablog "enc-unpack $1 $2: archive không an toàn/hỏng"
+    echo "ERR: bản đã giải mã hỏng hoặc không an toàn, chưa khôi phục gì"; return 1
+  fi
+  if unpack "$tmp" "$AB_ROOT/$1" && [ -f "$dir/meta.txt" ]; then
+    rm -f "$tmp"
+    ablog "enc-unpack $1 $2: đã giải nén snapshot trần tạm"
+    echo "OK: đã giải mã $1 ($2)"
+  else
+    rm -f "$tmp"; rm -rf "$dir"
+    ablog "LỖI enc-unpack $1 $2"
+    echo "ERR: không giải nén được bản đã giải mã"; return 1
+  fi
+}
+ab_enc_clean() { # ab enc-clean <pkg> <ts>: xoá snapshot trần tạm, chỉ khi .enc còn tồn tại
+  okpkg "$1" && okts "$2" || { echo "ERR: tham số không hợp lệ"; return 1; }
+  [ -f "$AB_ROOT/$1/$2.enc" ] || { echo "ERR: không có bản mã hoá, giữ nguyên snapshot trần"; return 1; }
+  rm -rf "$AB_ROOT/$1/$2"
+  echo "OK: đã xoá snapshot trần tạm $1 ($2)"
 }
 do_ab() {
   case "$1" in
@@ -1120,6 +1293,11 @@ do_ab() {
     size)    shift; ab_size "$@" ;;
     restore) ab_restore "$2" "$3" "$4" ;;
     delete)  ab_delete "$2" "$3" ;;
+    enc-pack)     ab_enc_pack "$2" "$3" "$4" ;;
+    enc-commit)   ab_enc_commit "$2" "$3" "$4" ;;
+    enc-stage-in) ab_enc_stage_in "$2" "$3" "$4" ;;
+    enc-unpack)   ab_enc_unpack "$2" "$3" "$4" ;;
+    enc-clean)    ab_enc_clean "$2" "$3" ;;
     root)    echo "$AB_ROOT" ;;
     log)     tail -n 60 "$ABLOG" 2>/dev/null || echo "(chưa có log)" ;;
     *) echo "Lệnh ab không hợp lệ"; return 1 ;;

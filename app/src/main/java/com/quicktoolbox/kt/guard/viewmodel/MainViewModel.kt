@@ -799,6 +799,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         var arbSummary: String? = null
         var arbWarning = false
+        var arbUnknown = false
         if (GuardSafety.isArbPartition(partition)) {
             val fileArb = GuardSafety.parseImageArb(file)
             val deviceArb = RootUtils.readCurrentDeviceArb(activeSlotSuffix, file.parentFile)
@@ -823,10 +824,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 else -> {
                     arbWarning = true
+                    arbUnknown = true
                     arbSummary = if (isVi) {
-                        "ARB: không đọc được ${if (fileArb == null) "của file" else "của máy"} — không xác minh được Anti-Rollback."
+                        "ARB: không đọc được ${if (fileArb == null) "của file" else "của máy"} — " +
+                            "KHÔNG xác minh được Anti-Rollback. Nếu file thật ra có ARB thấp hơn máy, " +
+                            "flash có thể hard-brick (9008). Phải tick xác nhận riêng ở bước xác nhận " +
+                            "flash mới ghi được."
                     } else {
-                        "ARB: could not read ${if (fileArb == null) "image" else "device"} ARB — unverified."
+                        "ARB: could not read ${if (fileArb == null) "image" else "device"} ARB — " +
+                            "Anti-Rollback UNVERIFIED. A separate acknowledgement is required before flashing."
                     }
                 }
             }
@@ -844,7 +850,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 GuardSafety.isFirmwareChainPartition(partition) || arbWarning,
             isTemporaryFile = isTemporaryFile,
             warnings = warnings,
-            arbSummary = arbSummary
+            arbSummary = arbSummary,
+            arbUnknown = arbUnknown
         )
     }
 
@@ -986,8 +993,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(pendingConfirmJobs = null) }
     }
 
-    fun executeConfirmedJobs() {
+    fun executeConfirmedJobs(arbUnknownConfirmed: Boolean = false) {
         val jobs = _uiState.value.pendingConfirmJobs ?: return
+        // Fail-closed ngay ở cổng vào: có job ARB chưa đọc được mà sheet
+        // chưa ghi nhận tick xác nhận cứng riêng thì không chạy job nào.
+        if (jobs.any { it.arbUnknown } && !arbUnknownConfirmed) {
+            showSnackbar(
+                if (_uiState.value.language == AppLanguage.VI) {
+                    "ARB chưa xác minh được — hãy tick xác nhận riêng trong hộp xác nhận flash."
+                } else {
+                    "ARB is unverified — tick the separate acknowledgement in the flash confirmation."
+                }
+            )
+            return
+        }
         if (!tryAcquireGuardOp()) return
         val activeSlotSuffix = _uiState.value.deviceInfo.activeSlot
         _uiState.update {
@@ -1024,6 +1043,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val ok = RootUtils.flashPartition(
                         item = job,
                         activeSlotSuffix = activeSlotSuffix,
+                        // Sheet xác nhận chỉ cho bấm Flash sau khi tick xác
+                        // nhận cứng riêng cho job ARB chưa đọc được; cờ này
+                        // là bằng chứng xác nhận đó cho cổng fail-closed.
+                        arbUnknownConfirmed = arbUnknownConfirmed,
                         onStepProgress = { subProgress, label ->
                             updateLogProgress(baseProgress + subProgress * stepWeight, label)
                         },
@@ -1224,7 +1247,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             arbIsWarning = true
                             arbSummary = if (isVi) {
                                 "ARB: không đọc được chỉ số Anti-Rollback từ gói OTA này. " +
-                                    "Flash abl/xbl sẽ bị cảnh báo cứng và cổng chặn hạ ARB vẫn kiểm tra lại lúc flash."
+                                    "Flash abl/xbl sẽ phải tick xác nhận cứng riêng vì ARB chưa xác minh; cổng chặn hạ ARB vẫn kiểm tra lại lúc flash."
                             } else {
                                 "ARB: could not read the Anti-Rollback index from this OTA package."
                             }

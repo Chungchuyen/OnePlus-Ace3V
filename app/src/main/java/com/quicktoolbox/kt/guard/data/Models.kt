@@ -227,7 +227,14 @@ data class FlashJobItem(
     /** Cảnh báo cứng hiện ở sheet xác nhận (ARB, tên file lệch ô, firmware chain...). */
     val warnings: List<String> = emptyList(),
     /** Dòng tóm tắt ARB file ↔ máy cho phân vùng abl/xbl/xbl_config. */
-    val arbSummary: String? = null
+    val arbSummary: String? = null,
+    /**
+     * true khi không đọc được ARB của file hoặc của máy: sheet xác nhận
+     * bắt tick xác nhận cứng riêng, và RootUtils.flashPartition
+     * fail-closed nếu chưa có xác nhận đó (không khoá hẳn: file/máy
+     * không parse được OEM metadata vẫn flash được sau xác nhận riêng).
+     */
+    val arbUnknown: Boolean = false
 )
 
 enum class LogLevel {

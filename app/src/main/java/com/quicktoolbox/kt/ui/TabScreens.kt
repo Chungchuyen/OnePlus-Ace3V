@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quicktoolbox.kt.ActivityLog
+import com.quicktoolbox.kt.BackupEncryption
 import com.quicktoolbox.kt.RootShell
 import com.quicktoolbox.kt.ScriptInstaller
 import com.quicktoolbox.kt.guard.ui.components.AquamorphicCard
@@ -233,7 +234,7 @@ private fun toast(ctx: Context, msg: String) {
 
 private val RE_PKG = Regex("^[A-Za-z0-9._]+$")
 private val RE_TS = Regex("^\\d{8}_\\d{6}$")
-private val RE_MR = Regex("^\\d{4}-\\d{2}-\\d{2}_\\d{6}(\\.tar\\.gz)?$")
+private val RE_MR = Regex("^\\d{4}-\\d{2}-\\d{2}_\\d{6}(\\.tar\\.gz(\\.enc)?)?$")
 private val HOST_RE =
     Regex("^(?=.{4,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 
@@ -384,7 +385,19 @@ private class ConfirmReq(
     val extraText: String = ""
 )
 
-private class RunItem(val label: String, val cmd: String)
+/**
+ * Một mục chạy lệnh root. [pre] chạy trước lệnh (vd giải mã bản backup
+ * bằng mật khẩu): trả thông báo lỗi thì bỏ qua lệnh, tính là lỗi, dữ
+ * liệu hiện tại chưa bị chạm tới. [post] chạy sau lệnh dù thành công
+ * hay lỗi (vd mã hoá bản vừa sao lưu, xoá bản trần tạm sau khôi phục):
+ * trả chuỗi bắt đầu "ERR:" thì mục tính là lỗi.
+ */
+private class RunItem(
+    val label: String,
+    val cmd: String,
+    val pre: (suspend () -> String?)? = null,
+    val post: (suspend (RootShell.Result) -> String?)? = null
+)
 
 private class LogLine(val text: String, val kind: Int) // 0 thường, 1 ok, 2 lỗi
 
@@ -490,12 +503,31 @@ private suspend fun runItems(
             for (item in items) {
                 log.add(LogLine("› ${item.label}", 0))
                 publish(calcPct())
+                val preErr = item.pre?.invoke()
+                if (preErr != null) {
+                    // vd sai mật khẩu giải mã: chưa chạy lệnh khôi phục,
+                    // dữ liệu hiện tại giữ nguyên.
+                    errN++
+                    log.add(LogLine(preErr, 2))
+                    doneCount++
+                    itemT0 = System.currentTimeMillis()
+                    stage = null
+                    lastPct = maxOf(lastPct, minOf(99, doneCount * 100 / n))
+                    if (doneCount < n) publish(calcPct())
+                    continue
+                }
                 val r = tb(item.cmd)
                 val txt = (r.out + if (r.err.isNotBlank()) "\n" + r.err else "").trim()
                     .ifBlank { "(không có kết quả)" }
-                val good = r.code == 0 && Regex("^OK", RegexOption.MULTILINE).containsMatchIn(txt)
-                if (good) okN++ else errN++
+                var good = r.code == 0 && Regex("^OK", RegexOption.MULTILINE).containsMatchIn(txt)
                 log.add(LogLine(txt, if (good) 1 else 2))
+                val postMsg = item.post?.invoke(r)
+                if (postMsg != null) {
+                    val postGood = !postMsg.startsWith("ERR:")
+                    log.add(LogLine(postMsg, if (postGood) 1 else 2))
+                    if (!postGood) good = false
+                }
+                if (good) okN++ else errN++
                 doneCount++
                 itemT0 = System.currentTimeMillis()
                 stage = null
@@ -657,6 +689,87 @@ private fun ConfirmSheet(req: ConfirmReq?, onDismiss: () -> Unit, onOk: () -> Un
             TermBox(listOf(LogLine(shown.extraText, 0)), heightDp = 180)
         }
         SheetButtons(cancelLabel = "Huỷ", okLabel = shown.ok, okBad = shown.bad, onCancel = onDismiss) { onOk() }
+    }
+}
+
+/**
+ * Yêu cầu nhập/đặt mật khẩu mã hoá backup. [needConfirm] = đặt mật khẩu
+ * mới khi sao lưu (nhập 2 lần, tối thiểu 8 ký tự); ngược lại là nhập
+ * mật khẩu để mở bản mã hoá khi khôi phục. Mật khẩu không lưu ở đâu:
+ * chỉ truyền CharArray cho hành động rồi nơi gọi xoá trắng sau khi dùng.
+ */
+private class PwReq(
+    val title: String,
+    val msg: String,
+    val needConfirm: Boolean,
+    val ok: String,
+    val action: (CharArray) -> Unit
+)
+
+/**
+ * Dialog mật khẩu giữa màn hình theo Skill COUI: GuardSheet
+ * (OverlayDialog gốc + blur vật liệu) + SheetButtons (DialogButtonBar),
+ * ô nhập viên COUI ẩn ký tự. Luôn composed + cờ show như ConfirmSheet;
+ * mỗi lần mở xoá trắng ô nhập, không giữ mật khẩu qua lần đóng.
+ */
+@Composable
+private fun PasswordSheet(req: PwReq?, onDismiss: () -> Unit) {
+    val colors = AquamorphicTheme.colors
+    var lastReq by remember { mutableStateOf<PwReq?>(null) }
+    SideEffect { if (req != null) lastReq = req }
+    val shown = req ?: lastReq
+    var pw by remember { mutableStateOf("") }
+    var pw2 by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    LaunchedEffect(req) {
+        if (req != null) {
+            pw = ""
+            pw2 = ""
+            error = ""
+        }
+    }
+    SheetShell(onDismiss, show = req != null) {
+        if (shown != null) {
+            SheetTitle(shown.title)
+            Text(shown.msg, fontSize = 13.5.sp, color = colors.textSecondary)
+            Spacer(Modifier.height(12.dp))
+            TextInputField(
+                value = pw,
+                placeholder = "Mật khẩu",
+                password = true,
+                modifier = Modifier.fillMaxWidth()
+            ) { pw = it }
+            if (shown.needConfirm) {
+                Spacer(Modifier.height(10.dp))
+                TextInputField(
+                    value = pw2,
+                    placeholder = "Nhập lại mật khẩu",
+                    password = true,
+                    modifier = Modifier.fillMaxWidth()
+                ) { pw2 = it }
+            }
+            if (error.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Text(error, fontSize = 13.sp, color = colors.danger)
+            }
+            SheetButtons(cancelLabel = "Huỷ", okLabel = shown.ok, onCancel = onDismiss) {
+                when {
+                    pw.isEmpty() -> error = "Hãy nhập mật khẩu."
+                    shown.needConfirm && pw.length < 8 ->
+                        error = "Mật khẩu cần tối thiểu 8 ký tự."
+                    shown.needConfirm && pw != pw2 ->
+                        error = "Hai lần nhập mật khẩu không khớp."
+                    else -> {
+                        val chars = pw.toCharArray()
+                        pw = ""
+                        pw2 = ""
+                        error = ""
+                        onDismiss()
+                        shown.action(chars)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1063,6 +1176,7 @@ private fun TextInputField(
     placeholder: String,
     modifier: Modifier = Modifier,
     numeric: Boolean = false,
+    password: Boolean = false,
     onDone: () -> Unit = {},
     onChange: (String) -> Unit
 ) {
@@ -1077,9 +1191,18 @@ private fun TextInputField(
             fontFamily = io.github.suqi8.coui.kmp.theme.COUITheme.fontFamily
         ),
         keyboardOptions = KeyboardOptions(
-            keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
+            keyboardType = when {
+                password -> KeyboardType.Password
+                numeric -> KeyboardType.Number
+                else -> KeyboardType.Text
+            },
             imeAction = ImeAction.Done
         ),
+        visualTransformation = if (password) {
+            androidx.compose.ui.text.input.PasswordVisualTransformation()
+        } else {
+            androidx.compose.ui.text.input.VisualTransformation.None
+        },
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         cursorBrush = SolidColor(colors.primary),
         decorationBox = { inner ->
@@ -2545,7 +2668,8 @@ private class Snap(
     val ver: String,
     val apk: Long,
     val data: Long,
-    val perm: Long
+    val perm: Long,
+    val enc: Boolean = false
 ) {
     val id: String = "$pkg/$ts"
     fun part(k: String): Long = when (k) {
@@ -2601,6 +2725,9 @@ fun AppsTabScreen(
     var ctaPct by remember { mutableStateOf<Int?>(null) }
     var ctaText by remember { mutableStateOf<String?>(null) }
     var ctaKey by remember { mutableStateOf("") }
+    // Mã hoá bản sao lưu bằng mật khẩu tự đặt (mặc định tắt như cũ).
+    var encOn by rememberSaveable { mutableStateOf(false) }
+    var pwReq by remember { mutableStateOf<PwReq?>(null) }
 
     fun canRs(s: Snap): Boolean = rsParts.any { s.part(it) > 0 }
     fun rsKB(s: Snap): Long = rsParts.sumOf { s.part(it) }
@@ -2625,7 +2752,8 @@ fun AppsTabScreen(
                 pkg = p[0], ts = p[1], mode = p[2], size = p[3], ver = p[4],
                 apk = p[5].toLongOrNull() ?: 0L,
                 data = p[6].toLongOrNull() ?: 0L,
-                perm = p[7].toLongOrNull() ?: 0L
+                perm = p[7].toLongOrNull() ?: 0L,
+                enc = p.getOrNull(8) == "1"
             )
             if (RE_PKG.matches(snap.pkg) && RE_TS.matches(snap.ts)) snap else null
         }
@@ -2861,6 +2989,19 @@ fun AppsTabScreen(
                     ) {
                         QtSwitch(checked = sysOn) { on -> onSysChange(on) }
                     }
+                    ItemRow(
+                        title = "Mã hoá bằng mật khẩu",
+                        sub = if (encOn) {
+                            "Đang bật · đặt mật khẩu khi sao lưu, nhập đúng mật khẩu mới khôi phục " +
+                                "được; reset máy/up ROM sạch vẫn mở được bằng mật khẩu. Quên mật " +
+                                "khẩu là không khôi phục được bản mã hoá."
+                        } else {
+                            "Đang tắt · bản sao lưu không mã hoá, ai đọc được thư mục sao lưu " +
+                                "cũng xem được dữ liệu app"
+                        }
+                    ) {
+                        QtSwitch(checked = encOn) { encOn = it }
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -2962,14 +3103,51 @@ fun AppsTabScreen(
                         ok = "Sao lưu"
                     )
                 ) {
-                    runCta(
-                        key = "bk",
-                        title = "sao lưu",
-                        items = list.map { RunItem(blabels[it] ?: it, "ab do $it $partMode $ext") }
-                    ) {
-                        appSize = emptyMap()
-                        sizeMiss = emptySet()
-                        loadSnaps()
+                    fun startBackup(password: CharArray?) {
+                        runCta(
+                            key = "bk",
+                            title = "sao lưu",
+                            items = list.map { pkg ->
+                                RunItem(
+                                    blabels[pkg] ?: pkg,
+                                    "ab do $pkg $partMode $ext",
+                                    post = if (password == null) null else { r ->
+                                        // Mã hoá ngay sau khi sao lưu xong;
+                                        // lỗi mã hoá thì giữ bản trần và
+                                        // báo rõ, không mất bản sao lưu.
+                                        val ts = Regex("-> (\\d{8}_\\d{6})")
+                                            .find(r.out)?.groupValues?.getOrNull(1)
+                                        when {
+                                            r.code != 0 || !r.out.startsWith("OK") ->
+                                                "ERR: Sao lưu lỗi nên chưa mã hoá được; bản dở dang (nếu có) vẫn chưa mã hoá."
+                                            ts == null ->
+                                                "ERR: Không xác định được bản vừa sao lưu để mã hoá; bản chưa mã hoá được giữ nguyên."
+                                            else -> withContext(Dispatchers.IO) {
+                                                BackupEncryption.encryptAppSnapshot(ctx, pkg, ts, password)
+                                            }?.let { "ERR: $it" }
+                                                ?: "OK: Đã mã hoá bằng mật khẩu ($pkg · ${fmtTs(ts)})"
+                                        }
+                                    }
+                                )
+                            }
+                        ) {
+                            password?.fill('\u0000')
+                            appSize = emptyMap()
+                            sizeMiss = emptySet()
+                            loadSnaps()
+                        }
+                    }
+                    if (encOn) {
+                        pwReq = PwReq(
+                            title = "Đặt mật khẩu sao lưu",
+                            msg = "Bản sao lưu sẽ được mã hoá bằng mật khẩu này. Khôi phục phải " +
+                                "nhập đúng mật khẩu; reset máy/up ROM sạch vẫn mở được. " +
+                                "Quên mật khẩu là không khôi phục được.",
+                            needConfirm = true,
+                            ok = "Sao lưu"
+                        ) { password -> startBackup(password) }
+                    } else {
+                        startBackup(null)
                     }
                 }
             }
@@ -3048,6 +3226,7 @@ fun AppsTabScreen(
                                             Text(
                                                 fmtTs(s.ts) +
                                                     (if (s.ver.isNotBlank()) " · v${s.ver}" else "") +
+                                                    (if (s.enc) " · mã hoá mật khẩu" else "") +
                                                     (if (ok) "" else " · không có mục đã chọn"),
                                                 fontSize = 12.sp, color = colors.textSecondary
                                             )
@@ -3155,16 +3334,54 @@ fun AppsTabScreen(
                             bad = "data" in rsParts || "apk" in rsParts
                         )
                     ) {
-                        runCta(
-                            key = "rs",
-                            title = "khôi phục",
-                            items = list.map {
-                                RunItem(
-                                    "${slabels[it.pkg] ?: it.pkg} · ${fmtTs(it.ts)}",
-                                    "ab restore ${it.pkg} ${it.ts} $part"
-                                )
+                        fun startRestore(password: CharArray?) {
+                            runCta(
+                                key = "rs",
+                                title = "khôi phục",
+                                items = list.map { snap ->
+                                    RunItem(
+                                        "${slabels[snap.pkg] ?: snap.pkg} · ${fmtTs(snap.ts)}" +
+                                            if (snap.enc) " · mã hoá" else "",
+                                        "ab restore ${snap.pkg} ${snap.ts} $part",
+                                        // Bản mã hoá: giải mã + xác thực mật
+                                        // khẩu TRƯỚC lệnh khôi phục; sai mật
+                                        // khẩu thì bỏ qua mục, dữ liệu hiện
+                                        // tại không bị chạm tới.
+                                        pre = if (!snap.enc || password == null) null else {
+                                            withContext(Dispatchers.IO) {
+                                                BackupEncryption.decryptAppSnapshot(
+                                                    ctx, snap.pkg, snap.ts, password
+                                                )
+                                            }
+                                        },
+                                        // Xoá snapshot trần tạm sau khôi phục
+                                        // (kể cả lỗi); bản .enc giữ nguyên.
+                                        post = if (!snap.enc) null else { _ ->
+                                            withContext(Dispatchers.IO) {
+                                                BackupEncryption.removeDecryptedAppSnapshot(
+                                                    snap.pkg, snap.ts
+                                                )
+                                            }?.let { "ERR: Chưa xoá được bản trần tạm: $it" }
+                                        }
+                                    )
+                                }
+                            ) {
+                                password?.fill('\u0000')
+                                loadSnaps()
                             }
-                        ) { }
+                        }
+                        if (list.any { it.enc }) {
+                            pwReq = PwReq(
+                                title = "Nhập mật khẩu khôi phục",
+                                msg = "Bản sao lưu đã chọn có bản mã hoá bằng mật khẩu. " +
+                                    "Sai mật khẩu sẽ báo rõ và không khôi phục, dữ liệu " +
+                                    "hiện tại giữ nguyên.",
+                                needConfirm = false,
+                                ok = "Khôi phục"
+                            ) { password -> startRestore(password) }
+                        } else {
+                            startRestore(null)
+                        }
                     }
                 }
             }
@@ -3180,6 +3397,7 @@ fun AppsTabScreen(
         action?.invoke()
     }
     RunSheet(runUi, onDismiss = { runUi = null }, onExtra = {})
+    PasswordSheet(pwReq, onDismiss = { pwReq = null })
 }
 
 @Composable
@@ -3246,6 +3464,10 @@ fun ModuleTabScreen(
     var rowPct by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var ctaPct by remember { mutableStateOf<Int?>(null) }
     var ctaText by remember { mutableStateOf<String?>(null) }
+    // Mã hoá backup thủ công bằng mật khẩu tự đặt (mặc định tắt như cũ).
+    // Backup tự động sau khởi động không có mật khẩu nên vẫn chưa mã hoá.
+    var encOn by rememberSaveable { mutableStateOf(false) }
+    var pwReq by remember { mutableStateOf<PwReq?>(null) }
 
     val loadState: suspend () -> Unit = {
         state = kv(tb("state").out)
@@ -3398,6 +3620,19 @@ fun ModuleTabScreen(
                             onValueClick = { showKeepInput = true },
                         )
                     }
+                    ItemRow(
+                        title = "Mã hoá bằng mật khẩu",
+                        sub = if (encOn) {
+                            "Đang bật · backup thủ công đặt mật khẩu, khôi phục nhập đúng mật " +
+                                "khẩu mới mở được; reset máy/up ROM sạch vẫn mở được. Backup tự " +
+                                "động sau khởi động không có mật khẩu nên vẫn chưa mã hoá."
+                        } else {
+                            "Đang tắt · backup chứa cấu hình LSPosed + dữ liệu module ở dạng " +
+                                "chưa mã hoá, đừng chia sẻ file backup"
+                        }
+                    ) {
+                        QtSwitch(checked = encOn) { encOn = it }
+                    }
                     val bkPct = rowPct["bkrun"]
                     val logRunning = bkStatus?.running == true && bkPct == null
                     ItemRow(
@@ -3419,27 +3654,70 @@ fun ModuleTabScreen(
                                     "có thông báo khi hoàn tất.",
                                 ok = "Chạy"
                             )
-                            confirmAction = {
+                            fun startBk(password: CharArray?) {
                                 if (busyKey != null || bkStatus?.running == true) {
+                                    password?.fill('\u0000')
                                     toast(ctx, "Đang có backup chạy, vui lòng đợi xong")
-                                } else {
+                                    return
+                                }
                                 busyKey = "bkrun"
                                 scope.launch {
-                                    runItems(
-                                        title = "backup",
-                                        items = listOf(RunItem("Backup ngay", "bk run")),
-                                        tau = 14,
-                                        probeBk = true,
-                                        extraLabel = "Mở thư mục",
-                                        onProgress = { p, _ -> rowPct = rowPct + ("bkrun" to p) },
-                                        set = { runUi = it }
-                                    )
+                                    try {
+                                        runItems(
+                                            title = "backup",
+                                            items = listOf(
+                                                RunItem(
+                                                    "Backup ngay", "bk run",
+                                                    post = if (password == null) null else { r ->
+                                                        // Mã hoá bản vừa tạo; lỗi thì
+                                                        // giữ bản trần, báo rõ.
+                                                        val plainName = Regex(
+                                                            "(\\d{4}-\\d{2}-\\d{2}_\\d{6}\\.tar\\.gz)"
+                                                        ).find(r.out)?.groupValues?.getOrNull(1)
+                                                        when {
+                                                            r.code != 0 || !r.out.startsWith("OK") ->
+                                                                "ERR: Backup lỗi nên chưa mã hoá được; bản dở dang (nếu có) vẫn chưa mã hoá."
+                                                            plainName == null ->
+                                                                "ERR: Không xác định được bản vừa backup để mã hoá; bản chưa mã hoá được giữ nguyên."
+                                                            else -> withContext(Dispatchers.IO) {
+                                                                BackupEncryption.encryptRootBackup(
+                                                                    ctx, plainName, password
+                                                                )
+                                                            }?.let { "ERR: $it" }
+                                                                ?: "OK: Đã mã hoá bằng mật khẩu ($plainName.enc)"
+                                                        }
+                                                    }
+                                                )
+                                            ),
+                                            tau = 14,
+                                            probeBk = true,
+                                            extraLabel = "Mở thư mục",
+                                            onProgress = { p, _ -> rowPct = rowPct + ("bkrun" to p) },
+                                            set = { runUi = it }
+                                        )
+                                    } finally {
+                                        password?.fill('\u0000')
+                                    }
                                     rowPct = rowPct - "bkrun"
                                     busyKey = null
                                     loadState()
                                     loadMrSnaps()
                                     loadBkStatus()
                                 }
+                            }
+                            confirmAction = {
+                                if (encOn) {
+                                    pwReq = PwReq(
+                                        title = "Đặt mật khẩu backup",
+                                        msg = "Bản backup module root sẽ được mã hoá bằng mật " +
+                                            "khẩu này. Khôi phục phải nhập đúng mật khẩu; " +
+                                            "reset máy/up ROM sạch vẫn mở được. Quên mật " +
+                                            "khẩu là không khôi phục được.",
+                                        needConfirm = true,
+                                        ok = "Backup"
+                                    ) { password -> startBk(password) }
+                                } else {
+                                    startBk(null)
                                 }
                             }
                         }
@@ -3473,10 +3751,12 @@ fun ModuleTabScreen(
                 }
             }
             GNote(
-                "Mỗi lần backup tạo 1 file <ngày_giờ>.tar.gz; số bản giữ lại áp dụng cho cả backup " +
-                    "thủ công và tự động. Khi bật tự động, service.sh chạy backup đúng một lần sau khi " +
-                    "khởi động rồi thoát (không chạy nền). Khôi phục ở tab Khôi phục, hoặc dòng lệnh " +
-                    "backup/restore.sh."
+                "Mỗi lần backup tạo 1 file <ngày_giờ>.tar.gz (bật mã hoá thì thành .tar.gz.enc); " +
+                    "số bản giữ lại áp dụng cho cả backup thủ công, tự động và bản mã hoá. Khi bật " +
+                    "tự động, service.sh chạy backup đúng một lần sau khi khởi động rồi thoát " +
+                    "(không chạy nền) và bản tự động chưa mã hoá vì không có mật khẩu. Khôi phục " +
+                    "ở tab Khôi phục; bản mã hoá chỉ khôi phục trong app bằng mật khẩu, bản chưa " +
+                    "mã hoá còn khôi phục được bằng dòng lệnh backup/restore.sh."
             )
         } else {
             GroupTitle("Khôi phục module root", first = true)
@@ -3504,8 +3784,11 @@ fun ModuleTabScreen(
                                         fontWeight = FontWeight.Medium, color = colors.textPrimary
                                     )
                                     Text(
-                                        size + if (name.endsWith(".tar.gz")) " · file .tar.gz"
-                                        else " · thư mục (bản cũ)",
+                                        size + when {
+                                            name.endsWith(".tar.gz.enc") -> " · mã hoá mật khẩu"
+                                            name.endsWith(".tar.gz") -> " · file .tar.gz"
+                                            else -> " · thư mục (bản cũ)"
+                                        },
                                         fontSize = 12.sp, color = colors.textSecondary
                                     )
                                 }
@@ -3553,27 +3836,69 @@ fun ModuleTabScreen(
                     ok = "Khôi phục",
                     bad = true
                 )
-                confirmAction = {
-                    if (busyKey == null) {
+                fun startRestore(password: CharArray?) {
+                    if (busyKey != null) {
+                        password?.fill('\u0000')
+                        return
+                    }
                     busyKey = "mrrestore"
+                    val plainSel = sel.removeSuffix(".enc")
                     scope.launch {
-                        val (_, errN) = runItems(
-                            title = "khôi phục",
-                            items = listOf(RunItem("Module root · ${fmtStamp(sel)}", "bk restore $sel $comps")),
-                            tau = 12,
-                            onProgress = { p, _ ->
-                                ctaPct = p
-                                ctaText = "Đang chạy · $p%"
-                            },
-                            set = { runUi = it }
-                        )
+                        val (_, errN) = try {
+                            runItems(
+                                title = "khôi phục",
+                                items = listOf(
+                                    RunItem(
+                                        "Module root · ${fmtStamp(sel)}" +
+                                            if (sel.endsWith(".enc")) " · mã hoá" else "",
+                                        "bk restore $plainSel $comps",
+                                        // Bản mã hoá: giải mã + xác thực mật
+                                        // khẩu trước lệnh khôi phục; sai mật
+                                        // khẩu thì không chạm dữ liệu hiện tại.
+                                        pre = if (password == null) null else {
+                                            withContext(Dispatchers.IO) {
+                                                BackupEncryption.decryptRootBackup(ctx, sel, password)
+                                            }
+                                        },
+                                        // Xoá bản trần tạm sau khôi phục (kể
+                                        // cả lỗi); bản .enc giữ nguyên.
+                                        post = if (password == null) null else { _ ->
+                                            withContext(Dispatchers.IO) {
+                                                BackupEncryption.removeDecryptedRootBackup(plainSel)
+                                            }?.let { "ERR: Chưa xoá được bản trần tạm: $it" }
+                                        }
+                                    )
+                                ),
+                                tau = 12,
+                                onProgress = { p, _ ->
+                                    ctaPct = p
+                                    ctaText = "Đang chạy · $p%"
+                                },
+                                set = { runUi = it }
+                            )
+                        } finally {
+                            password?.fill('\u0000')
+                        }
                         ctaPct = 100
                         ctaText = if (errN == 0) "Xong · 100%" else "Xong · có lỗi (xem log)"
                         delay(1800)
                         ctaPct = null
                         ctaText = null
                         busyKey = null
+                        loadMrSnaps()
                     }
+                }
+                confirmAction = {
+                    if (sel.endsWith(".tar.gz.enc")) {
+                        pwReq = PwReq(
+                            title = "Nhập mật khẩu khôi phục",
+                            msg = "Bản backup này mã hoá bằng mật khẩu. Sai mật khẩu sẽ " +
+                                "báo rõ và không khôi phục, dữ liệu hiện tại giữ nguyên.",
+                            needConfirm = false,
+                            ok = "Khôi phục"
+                        ) { password -> startRestore(password) }
+                    } else {
+                        startRestore(null)
                     }
                 }
             }
@@ -3599,6 +3924,7 @@ fun ModuleTabScreen(
     }
     OutSheet(outSheet) { outSheet = null }
     RunSheet(runUi, onDismiss = { runUi = null }, onExtra = { openBkDir() })
+    PasswordSheet(pwReq, onDismiss = { pwReq = null })
 }
 
 /**

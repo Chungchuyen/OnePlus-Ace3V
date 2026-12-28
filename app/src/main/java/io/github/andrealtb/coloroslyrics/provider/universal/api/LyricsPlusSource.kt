@@ -33,7 +33,14 @@ internal class LyricsPlusSource(private val client: OkHttpClient) : LyricsSource
     }
 
     override fun fetchLyricByCandidate(candidate: SearchCandidate): LyricResult? =
-        fetchLyrics(TrackQuery(candidate.title, candidate.artist, candidate.album, candidate.durationMs.takeIf { it > 0 }))
+        // Hàng do người dùng tự chọn từ kết quả tìm kiếm (title/artist/
+        // duration thật của nguồn) đã là verify; không tìm kiếm lại để
+        // tránh chặn oan khi endpoint tìm kiếm chập chờn.
+        fetchVerified(
+            TrackQuery(candidate.title, candidate.artist, candidate.album, candidate.durationMs.takeIf { it > 0 }),
+            matchScore = 1.0,
+            sourceDurationMs = candidate.durationMs.takeIf { it > 0L },
+        )
 
     override fun fetchLyrics(query: TrackQuery): LyricResult? {
         // One combined search-and-lyric call: it spends from the lyric allowance.
@@ -42,10 +49,10 @@ internal class LyricsPlusSource(private val client: OkHttpClient) : LyricsSource
         if (cleanTitle.isEmpty()) return null
         // Endpoint lấy lời không trả metadata bài khớp: verify qua endpoint tìm
         // kiếm sẵn có (title/artist/durationMs thật) rồi chấm SongMatchScorer
-        // như các nguồn khác. Có hàng tìm kiếm mà không hàng nào khớp >= 0,65
-        // thì bỏ, không áp lời sai bài. Tìm kiếm hụt/lỗi thì vẫn lấy lời nhưng
-        // ghi điểm thấp 0,60 + không duration nguồn: aggregator không publish
-        // sớm và bản đúng duration của nguồn khác luôn thắng.
+        // như các nguồn khác. CHỈ áp lời khi verify được một hàng khớp
+        // >= 0,65: tìm kiếm hụt/lỗi/rỗng hoặc không hàng nào khớp thì bỏ
+        // nguồn này, không còn fallback lấy lời chưa verify (dễ áp sai bài,
+        // nhất là bài trùng tên khác nghệ sĩ/bản thu). Nguồn khác vẫn chạy.
         val verified = runCatching {
             searchCandidates("$cleanTitle ${query.artist}".trim())
                 .map { row -> row to SongMatchScorer.calculate(
@@ -55,9 +62,21 @@ internal class LyricsPlusSource(private val client: OkHttpClient) : LyricsSource
                 ) }
                 .maxByOrNull { it.second }
         }.getOrNull()
-        if (verified != null && verified.second < MATCH_THRESHOLD) return null
-        val matchScore = verified?.second ?: UNVERIFIED_SCORE
-        val sourceDurationMs = verified?.first?.durationMs?.takeIf { it > 0L }
+        if (verified == null || verified.second < MATCH_THRESHOLD) return null
+        return fetchVerified(
+            query,
+            matchScore = verified.second,
+            sourceDurationMs = verified.first.durationMs.takeIf { it > 0L },
+        )
+    }
+
+    private fun fetchVerified(
+        query: TrackQuery,
+        matchScore: Double,
+        sourceDurationMs: Long?,
+    ): LyricResult? {
+        val cleanTitle = query.title.trim()
+        if (cleanTitle.isEmpty()) return null
         val artist = query.artist.trim()
         val primaryArtist = primaryArtistName(artist)
         val durSec = query.durationMs?.div(1000L)?.takeIf { it > 0L }
@@ -194,7 +213,6 @@ internal class LyricsPlusSource(private val client: OkHttpClient) : LyricsSource
         val SEARCH_URL = "https://lyricsplus.binimum.org/v1/songlist/search".toHttpUrl()
         const val MAX_BODY_BYTES = 2_000_000L
         const val MATCH_THRESHOLD = 0.65
-        const val UNVERIFIED_SCORE = 0.60
         val ARTIST_SEPARATOR = Regex(
             """\s*(?:/|&|,|、|;|\bfeat\.?|\bft\.?|\bwith\b|\bx\b)\s*""",
             RegexOption.IGNORE_CASE,

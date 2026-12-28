@@ -295,7 +295,7 @@ object RootUtils {
     /**
      * ARB hiện tại của máy: đọc xbl_config khe đang chạy (fallback abl) bằng
      * root rồi parse OEM metadata bằng parser gốc. Null nếu không đọc được —
-     * cổng flash sẽ cảnh báo cứng thay vì giả định an toàn.
+     * cổng flash fail-closed (chặn, trừ khi đã xác nhận cứng riêng).
      */
     fun readCurrentDeviceArb(activeSlotSuffix: String, tempDir: File?): Int? {
         if (!Shell.getShell().isRoot) return null
@@ -359,6 +359,10 @@ object RootUtils {
     fun flashPartition(
         item: FlashJobItem,
         activeSlotSuffix: String = "",
+        // Chỉ true khi người dùng đã tick xác nhận cứng riêng cho ARB
+        // chưa đọc được ở sheet xác nhận flash. Mặc định false =
+        // fail-closed: ARB không đọc được thì chặn trước khi ghi.
+        arbUnknownConfirmed: Boolean = false,
         onStepProgress: (Float, String) -> Unit,
         onLog: (String, LogLevel) -> Unit
     ): Boolean {
@@ -480,12 +484,29 @@ object RootUtils {
                     )
                 fileArb != null && deviceArb != null ->
                     onLog("✓ ARB khớp máy: file ARB $fileArb = máy ARB $deviceArb.", LogLevel.INFO)
-                else ->
+                else -> {
+                    // Fail-closed: không đọc được ARB thì KHÔNG giả định
+                    // an toàn. Chỉ ghi khi người dùng đã xác nhận cứng
+                    // riêng (arbUnknownConfirmed từ sheet xác nhận);
+                    // chưa xác nhận thì chặn tại đây, trước mọi lệnh dd.
+                    if (!arbUnknownConfirmed) {
+                        onLog(
+                            "LỖI AN TOÀN ARB: Không đọc được ARB " +
+                                "${if (fileArb == null) "của file" else "của máy"} nên không xác minh " +
+                                "được Anti-Rollback cho $targetLabel, và chưa có xác nhận riêng. " +
+                                "Đã chặn trước khi ghi — hãy tick xác nhận ARB chưa xác minh ở " +
+                                "hộp xác nhận flash nếu vẫn muốn flash.",
+                            LogLevel.ERROR
+                        )
+                        return false
+                    }
                     onLog(
                         "⚠ Không đọc được ARB ${if (fileArb == null) "của file" else "của máy"} — " +
-                            "không xác minh được Anti-Rollback cho $targetLabel.",
+                            "không xác minh được Anti-Rollback cho $targetLabel. " +
+                            "Tiếp tục theo xác nhận riêng của người dùng.",
                         LogLevel.WARNING
                     )
+                }
             }
         }
 

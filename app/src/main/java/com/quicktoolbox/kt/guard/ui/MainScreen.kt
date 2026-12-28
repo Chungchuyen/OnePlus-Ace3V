@@ -680,7 +680,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
     ConfirmFlashBottomSheet(
         jobs = state.pendingConfirmJobs,
         onDismiss = { viewModel.dismissConfirmSheet() },
-        onConfirm = { viewModel.executeConfirmedJobs() }
+        onConfirm = { arbAck -> viewModel.executeConfirmedJobs(arbAck) }
     )
 
     FlashLogBottomSheet(

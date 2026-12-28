@@ -16,9 +16,12 @@ t() { $BB "$@"; }
 STAMP=$(date +%Y-%m-%d_%H%M%S)
 OUT="$DEST/$STAMP"
 mkdir -p "$OUT/apks" || exit 1
-# Backup chua config LSPosed + du lieu module, KHONG ma hoa (ma hoa can mat
-# khau/UX rieng va se pha khoi phuc tu dong): ghi canh bao ro trong ban
-# backup va .nomedia de MediaStore khong lap chi muc thu muc nay.
+# Ban backup do script nay tao (thu cong qua app hoac tu dong sau khoi
+# dong) la .tar.gz CHUA ma hoa: ma hoa mat khau do app lam sau khi backup
+# thu cong xong (app giai ma/ma hoa bang PBKDF2/AES-GCM, file .tar.gz.enc).
+# Backup tu dong sau khoi dong khong co mat khau nen van chua ma hoa.
+# Ghi canh bao ro trong ban backup va .nomedia de MediaStore khong lap
+# chi muc thu muc nay.
 touch "$DEST/.nomedia" 2>/dev/null
 cat > "$OUT/CANH-BAO.txt" <<'EOF'
 Ban backup nay chua cau hinh LSPosed, allowlist root va du lieu/cau hinh
@@ -97,7 +100,7 @@ else
 fi
 
 # 6) Xoay vong: giu KEEP ban moi nhat (file .tar.gz va thu muc cu cua phien ban truoc); KEEP=0 = khong gioi han
-list() { ls -1d "$DEST"/20*.tar.gz "$DEST"/20*/ 2>/dev/null | sed 's#/$##' | sort; }
+list() { ls -1d "$DEST"/20*.tar.gz "$DEST"/20*.tar.gz.enc "$DEST"/20*/ 2>/dev/null | sed 's#/$##' | sort; }
 n=$(list | wc -l)
 while [ "$KEEP" -gt 0 ] && [ "$n" -gt "$KEEP" ]; do
   old=$(list | head -n1)

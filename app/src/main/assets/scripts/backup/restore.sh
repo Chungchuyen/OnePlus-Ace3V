@@ -56,7 +56,7 @@ while getopts "b:c:yh" o; do
 done
 
 # ---- 1. Chon ban backup ----
-list=$(ls -1d "$DEST"/20*.tar.gz "$DEST"/20*/ 2>/dev/null | sed 's#/$##' | sort)
+list=$(ls -1d "$DEST"/20*.tar.gz "$DEST"/20*.tar.gz.enc "$DEST"/20*/ 2>/dev/null | sed 's#/$##' | sort)
 if [ -z "$BAK" ]; then
   [ -n "$list" ] || die "Khong co ban backup nao trong $DEST"
   echo "Cac ban backup:"; i=0
@@ -72,6 +72,9 @@ else case "$BAK" in /*) BK=$BAK ;; *) BK="$DEST/$BAK" ;; esac
   [ -e "$BK" ] || { [ -f "$BK.tar.gz" ] && BK="$BK.tar.gz"; }
 fi
 [ -d "$BK" ] || [ -f "$BK" ] || die "Khong tim thay ban backup: $BK"
+case "$BK" in
+  *.enc) die "Ban backup nay ma hoa bang mat khau: hay khoi phuc trong app OnePlus Ace3V va nhap mat khau (script dong lenh khong giai ma duoc). Chua co du lieu nao bi cham toi." ;;
+esac
 echo ">> Dung ban: $BK"
 
 # ---- 2. Chon thanh phan ----
