@@ -16,13 +16,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -30,11 +27,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Color as ComposeColor
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -44,7 +41,6 @@ import net.rainview.colortweaks.config.UiSettingsState
 import net.rainview.colortweaks.download.DownloadEngine
 import net.rainview.colortweaks.download.DownloadStore
 import net.rainview.colortweaks.config.XposedBridgeState
-import net.rainview.colortweaks.ui.LocalCouiBackdropEnabled
 import net.rainview.colortweaks.ui.Route
 import net.rainview.colortweaks.ui.screens.LuckyToolScreen
 import net.rainview.colortweaks.ui.screens.MaintenanceScreen
@@ -353,20 +349,15 @@ class MainActivity : ComponentActivity() {
                                 requestedRoute?.let { currentRoute = it }
                             }
                         }
-                        // Trang chính ColorTweaks chuyển bằng HorizontalPager gốc
-                        // foundation như Coogle: vuốt theo ngón tay, ấn mục điều
-                        // hướng thì animateScrollToPage, pager giữ trạng thái
-                        // saveable từng trang. Route ngoài pager (Tải xuống
-                        // chuyển hướng, Companion, Credits trang con) hiện
-                        // riêng như cũ, không đổi hành vi.
-                        // Thứ tự trang vuốt khớp đúng thứ tự mục hiển thị
-                        // trên Home (LuckyTool -> Bảo trì -> Ẩn thanh trạng
-                        // thái -> Chặn quảng cáo -> InxLocker -> Khung hệ
-                        // thống -> Cài đặt hệ thống), Cài đặt mô-đun (bánh
-                        // răng đầu trang) ở cuối. Trước v1.6.4 thứ tự pager
-                        // lệch thứ tự menu nên vuốt sang trang không như
-                        // mắt thấy. Companion chỉ ở Cài đặt app chính
-                        // (Nguyễn chốt 2026-12-27), không vuốt tới từ đây.
+                        // ColorTweaks bỏ hiệu ứng trượt chuyển trang
+                        // (Nguyễn chốt 2026-12-28 sau video lỗi nặng
+                        // v1.6.5: pager trượt làm nội dung chồng bóng/
+                        // nhân đôi). Ấn mục hoặc vuốt ngang hiện ngay
+                        // trang đích, không trượt, không trang kề giữ
+                        // sẵn vẽ đè. Thứ tự vuốt khớp thứ tự mục hiển
+                        // thị trên Home, Cài đặt mô-đun ở cuối.
+                        // Companion chỉ ở Cài đặt app chính, không
+                        // vuốt tới từ đây.
                         val pagerRoutes = remember {
                             listOf(
                                 Route.Home,
@@ -379,56 +370,6 @@ class MainActivity : ComponentActivity() {
                                 Route.SettingsScope,
                                 Route.ModuleSettings,
                             )
-                        }
-                        // Trang đã mở mới dựng nội dung nặng (như tab chính
-                        // v1.6.1): trang kề chưa mở chỉ là nền trống, vuốt
-                        // bắt đầu hướng tới nó (targetPage đổi) mới dựng,
-                        // không chạy việc nặng của trang chưa mở và không
-                        // đen trang đích suốt lúc vuốt.
-                        var visitedRoutes by remember {
-                            mutableStateOf(setOf(currentRoute, Route.Home))
-                        }
-                        fun visit(route: Route) {
-                            if (route !in visitedRoutes) {
-                                visitedRoutes = visitedRoutes + route
-                            }
-                        }
-                        val pagerState = rememberPagerState(
-                            initialPage = pagerRoutes.indexOf(currentRoute).coerceAtLeast(0),
-                            pageCount = { pagerRoutes.size },
-                        )
-                        // Vuốt lần đầu: dựng trang đích ngay khi pager bắt
-                        // đầu hướng tới nó, như tab chính.
-                        LaunchedEffect(pagerState) {
-                            snapshotFlow { pagerState.targetPage }.collect { page ->
-                                visit(pagerRoutes[page])
-                            }
-                        }
-                        // Điều hướng bằng nút/intent/back: chỉ animate bước
-                        // cuối như ấn tab ở nơi khác. Trước v1.6.4 ấn mục xa
-                        // animate qua mọi trang trung gian, mỗi trang nặng
-                        // dựng nối tiếp nên giật lag; nay nhảy thẳng tới
-                        // trang kề đích rồi trượt một bước vào đích.
-                        LaunchedEffect(currentRoute) {
-                            val idx = pagerRoutes.indexOf(currentRoute)
-                            if (idx >= 0 && pagerState.targetPage != idx &&
-                                !pagerState.isScrollInProgress
-                            ) {
-                                visit(pagerRoutes[idx])
-                                val from = pagerState.settledPage
-                                if (kotlin.math.abs(idx - from) > 1) {
-                                    val neighbor = if (idx > from) idx - 1 else idx + 1
-                                    visit(pagerRoutes[neighbor])
-                                    pagerState.scrollToPage(neighbor)
-                                }
-                                pagerState.animateScrollToPage(idx)
-                            }
-                        }
-                        // Vuốt tay xong: route theo trang đã yên vị.
-                        LaunchedEffect(pagerState.settledPage) {
-                            if (currentRoute in pagerRoutes) {
-                                currentRoute = pagerRoutes[pagerState.settledPage]
-                            }
                         }
                         BackHandler(enabled = currentRoute != Route.Home) {
                             currentRoute = parentRouteOf(currentRoute)
@@ -491,46 +432,44 @@ class MainActivity : ComponentActivity() {
                                 )
                         }
                         }
-                        if (currentRoute in pagerRoutes) {
-                            // Trong lúc pager trượt, tắt ghi backdrop/kính
-                            // mờ từng trang: bản ghi nằm trong vùng đang
-                            // dịch chuyển vẽ lệch vị trí, nội dung chồng
-                            // bóng/nhân đôi (video v1.6.4). Yên vị bật lại.
-                            CompositionLocalProvider(
-                                LocalCouiBackdropEnabled provides
-                                    !pagerState.isScrollInProgress
-                            ) {
-                            HorizontalPager(
-                                state = pagerState,
-                                // Giữ trang kề đã mở trong viewport như tab
-                                // chính: vuốt ngắn theo ngón tay, không phải
-                                // vuốt dài chờ trang đích dựng giữa chừng.
-                                beyondViewportPageCount = 1,
-                                flingBehavior = PagerDefaults.flingBehavior(
-                                    state = pagerState, snapPositionalThreshold = 0.07f),
-                                modifier = Modifier.fillMaxSize(),
-                            ) { page ->
-                                val route = pagerRoutes[page]
-                                // Nền đặc + cắt đúng khung trang: trang kề
-                                // giữ sẵn không lộ qua khoảng trống của
-                                // trang đang trượt.
-                                Box(
-                                    Modifier.fillMaxSize()
-                                        .clipToBounds()
-                                        .background(
-                                            COUITheme.colorScheme.backgroundWithCard
-                                        )
-                                ) {
-                                    if (route in visitedRoutes ||
-                                        page == pagerState.targetPage ||
-                                        page == pagerState.currentPage
-                                    ) {
-                                        routeContent(route)
-                                    }
+                        // Hiện ngay trang đích trên nền đặc; vuốt ngang
+                        // đủ ngưỡng thì nhảy thẳng sang trang kề theo
+                        // thứ tự menu, không kéo trang theo ngón tay.
+                        // Kéo ngang trên slider/thanh cuộn con đã bị
+                        // component con tiêu thụ nên không chuyển trang.
+                        Box(
+                            Modifier.fillMaxSize()
+                                .background(
+                                    COUITheme.colorScheme.backgroundWithCard
+                                )
+                                .pointerInput(currentRoute) {
+                                    var totalDrag = 0f
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { totalDrag = 0f },
+                                        onHorizontalDrag = { _, dragAmount ->
+                                            totalDrag += dragAmount
+                                        },
+                                        onDragEnd = {
+                                            val idx = pagerRoutes.indexOf(currentRoute)
+                                            val threshold = 72.dp.toPx()
+                                            if (idx >= 0 &&
+                                                kotlin.math.abs(totalDrag) > threshold
+                                            ) {
+                                                val target = if (totalDrag < 0) {
+                                                    idx + 1
+                                                } else {
+                                                    idx - 1
+                                                }
+                                                if (target in pagerRoutes.indices) {
+                                                    currentRoute = pagerRoutes[target]
+                                                }
+                                            }
+                                            totalDrag = 0f
+                                        },
+                                        onDragCancel = { totalDrag = 0f },
+                                    )
                                 }
-                            }
-                            }
-                        } else {
+                        ) {
                             routeContent(currentRoute)
                         }
                     }
