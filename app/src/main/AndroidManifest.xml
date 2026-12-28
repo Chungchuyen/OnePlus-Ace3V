@@ -259,7 +259,7 @@
             android:name=".SoftResetConfirmActivity"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:theme="@android:style/Theme.DeviceDefault.Dialog.Alert" />
+            android:theme="@style/GuardTheme" />
 
 
         <activity
