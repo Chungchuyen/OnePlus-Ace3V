@@ -6,6 +6,17 @@ plugins {
     id("com.google.protobuf")
 }
 
+// Version lấy từ module.prop (nguồn duy nhất, giống VideoEngine):
+// trước đây versionCode/versionName ghi cứng 70/1.6.9 nên APK chính
+// không tăng version dù tag Release đã lên. Đọc thủ công bằng readText:
+// trong Kotlin DSL, `java` là accessor của Java plugin nên
+// `java.util.Properties()` không nhận diện được.
+val modulePropLines = file("src/main/assets/scripts/module.prop").readText().lines()
+fun propValue(key: String, default: String): String =
+    modulePropLines.firstOrNull { it.startsWith("$key=") }?.substringAfter("=")?.trim() ?: default
+val appVersionName = propValue("version", "v1.7.2").removePrefix("v")
+val appVersionCode = propValue("versionCode", "73").toInt()
+
 android {
     namespace = "com.quicktoolbox.kt"
     compileSdk = 37            // libxposed api 102 + COUI (ColorTweaks) yêu cầu minCompileSdk 37 (AGP 9.1 hỗ trợ chính thức)
@@ -14,8 +25,8 @@ android {
         applicationId = "com.oneplus.ace3v"
         minSdk = 31             // OnePlus Guard cần Android 12+
         targetSdk = 34
-        versionCode = 70          // = versionCode trong assets/scripts/module.prop
-        versionName = "1.6.9"     // = version trong assets/scripts/module.prop (bỏ chữ v)
+        versionCode = appVersionCode
+        versionName = appVersionName
         // Coogle gộp trong app: phiên bản upstream + revision module phụ trợ
         // (companionRevision trong version.properties của zopulus/coogle).
         buildConfigField("String", "COOGLE_VERSION", "\"1.6.1\"")
