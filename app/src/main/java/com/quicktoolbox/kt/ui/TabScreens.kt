@@ -86,7 +86,6 @@ import com.quicktoolbox.kt.BackupEncryption
 import com.quicktoolbox.kt.RootShell
 import com.quicktoolbox.kt.ScriptInstaller
 import com.quicktoolbox.kt.guard.ui.components.AquamorphicCard
-import com.quicktoolbox.kt.guard.ui.components.BasicComponent
 import com.quicktoolbox.kt.guard.ui.icons.rounded.DeleteOutline
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import java.net.HttpURLConnection
@@ -1354,72 +1353,48 @@ fun SystemTabScreen(
         Card(modifier = Modifier.fillMaxWidth()) {
             // Skill COUI mục 3-4 (v1.7.0): nhóm hàng bằng Card +
             // CardListGroup như LuckyTool (v1.6.2), thay khung
-            // AquamorphicCard + SysBtnRow cũ (không divider/bo góc).
-            // Hàng là BasicComponent gốc: tiêu đề + phụ đề + nút ở
-            // endActions, tiến độ ở bottomAction. Chữ trạng thái
-            // chạy/xong/lỗi giữ nguyên; màu chữ theo chuẩn COUI.
+            // AquamorphicCard cũ (không divider/bo góc).
+            // v1.7.1: hàng về lại SysBtnRow (ItemRow) vì BasicComponent
+            // bóp nút ở endActions thành "..." (thư viện COUI không có
+            // tiền lệ nút trong endActions; LuckyTool chỉ có switch/mũi
+            // tên). Nhóm CardListGroup giữ divider/bo góc; chữ nút và
+            // màu trạng thái chạy/xong/lỗi về như cũ.
             CardListGroup {
                 item {
-                    BasicComponent(
-                        title = "Dọn cache ứng dụng",
-                        summary = if (rowPct["cache"] != null) "Đang chạy · ${rowPct["cache"]}%" else rowDone["cache"]
-                            ?: if (cacheKB == null) "Đang tính dung lượng cache…"
-                            else "Cache của mọi app: khoảng ${fmtKB(cacheKB!!)} (bộ nhớ app + Android/data)",
-                        endActions = {
-                            PillButton("Dọn", enabled = busyKey == null) { showCache = true }
-                        },
-                        bottomAction = if (rowPct["cache"] != null) {
-                            { ProgressBar(rowPct["cache"]!!, colors.primary, heightDp = 4) }
-                        } else {
-                            null
-                        },
-                    )
+                    SysBtnRow(
+                        rowPct["cache"], rowDone["cache"], busyKey == null, "Dọn cache ứng dụng",
+                        if (cacheKB == null) "Đang tính dung lượng cache…"
+                        else "Cache của mọi app: khoảng ${fmtKB(cacheKB!!)} (bộ nhớ app + Android/data)",
+                        "Dọn"
+                    ) { showCache = true }
                 }
                 item {
-                    BasicComponent(
-                        title = "Tối ưu ART (speed-profile)",
-                        summary = if (rowPct["dexopt"] != null) "Đang chạy · ${rowPct["dexopt"]}%" else rowDone["dexopt"]
-                            ?: "Biên dịch lại app theo thói quen dùng để mở nhanh hơn · mất vài phút",
-                        endActions = {
-                            PillButton("Chạy", enabled = busyKey == null) {
-                                confirmThen(
-                                    ConfirmReq(
-                                        "Tối ưu ART toàn bộ app?",
-                                        "Có thể mất vài phút, máy nóng và tốn pin. Giữ app mở đến khi xong.",
-                                        ok = "Chạy"
-                                    )
-                                ) { runBtn("dexopt", "Tối ưu ART (speed-profile)", "act dexopt", tau = 90) }
-                            }
-                        },
-                        bottomAction = if (rowPct["dexopt"] != null) {
-                            { ProgressBar(rowPct["dexopt"]!!, colors.primary, heightDp = 4) }
-                        } else {
-                            null
-                        },
-                    )
+                    SysBtnRow(
+                        rowPct["dexopt"], rowDone["dexopt"], busyKey == null, "Tối ưu ART (speed-profile)",
+                        "Biên dịch lại app theo thói quen dùng để mở nhanh hơn · mất vài phút", "Chạy"
+                    ) {
+                        confirmThen(
+                            ConfirmReq(
+                                "Tối ưu ART toàn bộ app?",
+                                "Có thể mất vài phút, máy nóng và tốn pin. Giữ app mở đến khi xong.",
+                                ok = "Chạy"
+                            )
+                        ) { runBtn("dexopt", "Tối ưu ART (speed-profile)", "act dexopt", tau = 90) }
+                    }
                 }
                 item {
-                    BasicComponent(
-                        title = "Chạy bg-dexopt-job",
-                        summary = if (rowPct["bgdexopt"] != null) "Đang chạy · ${rowPct["bgdexopt"]}%" else rowDone["bgdexopt"]
-                            ?: "Chạy ngay tác vụ tối ưu app nền của hệ thống (thường chỉ chạy khi sạc, máy rảnh)",
-                        endActions = {
-                            PillButton("Chạy", enabled = busyKey == null) {
-                                confirmThen(
-                                    ConfirmReq(
-                                        "Chạy bg-dexopt-job?",
-                                        "Tác vụ tối ưu nền của hệ thống, chạy theo yêu cầu một lần. Giữ app mở đến khi xong.",
-                                        ok = "Chạy"
-                                    )
-                                ) { runBtn("bgdexopt", "Chạy bg-dexopt-job", "act bgdexopt", tau = 60) }
-                            }
-                        },
-                        bottomAction = if (rowPct["bgdexopt"] != null) {
-                            { ProgressBar(rowPct["bgdexopt"]!!, colors.primary, heightDp = 4) }
-                        } else {
-                            null
-                        },
-                    )
+                    SysBtnRow(
+                        rowPct["bgdexopt"], rowDone["bgdexopt"], busyKey == null, "Chạy bg-dexopt-job",
+                        "Chạy ngay tác vụ tối ưu app nền của hệ thống (thường chỉ chạy khi sạc, máy rảnh)", "Chạy"
+                    ) {
+                        confirmThen(
+                            ConfirmReq(
+                                "Chạy bg-dexopt-job?",
+                                "Tác vụ tối ưu nền của hệ thống, chạy theo yêu cầu một lần. Giữ app mở đến khi xong.",
+                                ok = "Chạy"
+                            )
+                        ) { runBtn("bgdexopt", "Chạy bg-dexopt-job", "act bgdexopt", tau = 60) }
+                    }
                 }
             }
         }
@@ -1457,6 +1432,41 @@ fun SystemTabScreen(
     }
     OutSheet(outSheet) { outSheet = null }
     RunSheet(runUi, onDismiss = { runUi = null }, onExtra = {})
+}
+
+/** Hàng Bảo trì: ItemRow cũ (chữ nút + màu trạng thái giữ nguyên). */
+@Composable
+private fun SysBtnRow(
+    pct: Int?,
+    done: String?,
+    enabled: Boolean,
+    label: String,
+    sub: String,
+    button: String,
+    onClick: () -> Unit
+) {
+    val colors = AquamorphicTheme.colors
+    // Lề ngang 16dp thay lề trong của AquamorphicCard cũ
+    // (CardListGroup không tự thêm lề cho nội dung tuỳ biến).
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        ItemRow(
+            title = label,
+            sub = when {
+                pct != null -> "Đang chạy · $pct%"
+                done != null -> done
+                else -> sub
+            },
+            subColor = when {
+                pct != null -> colors.primary
+                done != null && done.contains("lỗi") -> colors.danger
+                done != null -> colors.primary
+                else -> null
+            },
+            progressPct = pct
+        ) {
+            PillButton(button, enabled = enabled) { onClick() }
+        }
+    }
 }
 
 /** Sheet Dọn cache: tất cả ứng dụng hoặc chọn từng ứng dụng (openCacheMenu). */
