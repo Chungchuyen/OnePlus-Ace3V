@@ -29,13 +29,13 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import com.quicktoolbox.kt.guard.ui.components.CouiGlowHeader
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
-import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.utils.overScrollVertical
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Refresh
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Backup
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Memory
@@ -473,7 +473,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                             // mở thẳng app chính (onBackToMain).
                             IconButton(onClick = onBackToMain) {
                                 Icon(
-                                    imageVector = COUIIcons.Back,
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                     contentDescription = strings.back,
                                     tint = colors.textPrimary,
                                     modifier = Modifier.size(24.dp)

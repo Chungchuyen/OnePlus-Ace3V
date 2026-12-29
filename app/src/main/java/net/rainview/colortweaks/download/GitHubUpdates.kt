@@ -202,7 +202,9 @@ object GitHubUpdates {
 
     /** Mọi file trong Release để hiện mỗi file một dòng: file khuyến nghị
      *  (APK điểm cao nhất) lên đầu, còn lại theo tên. Chưa check lần nào mà
-     *  còn trường file cũ thì hiện file đó. */
+     *  còn trường file cũ thì hiện file đó. File đã bị bỏ theo dõi riêng
+     *  (v1.7.7) thì ẩn khỏi danh sách — trạng thái repo (updateState) tính
+     *  từ danh sách này nên tự không tính file ẩn nữa. */
     fun displayAssets(tracked: TrackedApp): List<ReleaseAsset> {
         val all = if (tracked.assets.isNotEmpty()) {
             tracked.assets
@@ -216,8 +218,9 @@ object GitHubUpdates {
         } else {
             emptyList()
         }
-        val primary = chooseAsset(all)
-        return all.sortedWith(
+        val visible = all.filterNot { tracked.isAssetIgnored(it) }
+        val primary = chooseAsset(visible)
+        return visible.sortedWith(
             compareByDescending<ReleaseAsset> { it == primary }
                 .thenBy { it.name.lowercase(Locale.ROOT) },
         )

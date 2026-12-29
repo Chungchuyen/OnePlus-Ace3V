@@ -56,6 +56,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -471,7 +473,7 @@ private fun BackToMainButton() {
         (context as? android.app.Activity)?.finish()
     }) {
         Icon(
-            imageVector = COUIIcons.Back,
+            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
             contentDescription = null,
             modifier = Modifier.size(24.dp)
         )

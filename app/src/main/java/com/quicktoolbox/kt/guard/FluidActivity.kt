@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.Scaffold
-import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +39,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quicktoolbox.kt.R
 import com.quicktoolbox.kt.guard.data.AppLanguage
@@ -220,7 +221,7 @@ class FluidActivity : ComponentActivity() {
                                 // trở về mở thẳng app chính, nút Home bỏ.
                                 IconButton(onClick = { backToMain() }) {
                                     Icon(
-                                        imageVector = COUIIcons.Back,
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                         contentDescription = "Quay lại",
                                         tint = colors.textPrimary,
                                         modifier = Modifier.size(24.dp)

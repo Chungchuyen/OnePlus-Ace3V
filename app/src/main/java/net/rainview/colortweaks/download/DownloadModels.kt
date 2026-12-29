@@ -114,6 +114,14 @@ fun assetLinkKey(fileName: String): String {
     return key.trim('-')
 }
 
+/** File trong Release đã bị bỏ theo dõi riêng (v1.7.7): assetKey ổn định
+ *  qua Release mới (như AssetLink), displayName là tên file lúc ẩn để
+ *  hiện lại cho đẹp. */
+data class AssetIgnore(
+    var assetKey: String = "",
+    var displayName: String = "",
+)
+
 data class TrackedApp(
     val id: String = UUID.randomUUID().toString(),
     var owner: String,
@@ -137,6 +145,7 @@ data class TrackedApp(
     var checkEnabled: Boolean = true,
     var builtin: Boolean = false,
     var assetLinks: MutableList<AssetLink> = mutableListOf(),
+    var ignoredAssets: MutableList<AssetIgnore> = mutableListOf(),
 ) {
     val repoPath: String get() = "$owner/$repo"
 
@@ -195,9 +204,28 @@ data class TrackedApp(
         }
     }
 
+    /** File có đang bị bỏ theo dõi riêng không (khớp theo assetKey ổn định). */
+    fun isAssetIgnored(asset: ReleaseAsset): Boolean =
+        ignoredAssets.any { it.assetKey == assetLinkKey(asset.name) }
+
+    /** Bỏ theo dõi riêng một file: file biến khỏi tab Cập nhật và không tính
+     *  vào trạng thái repo nữa; repo vẫn theo dõi bình thường. */
+    fun ignoreAsset(asset: ReleaseAsset) {
+        val key = assetLinkKey(asset.name)
+        if (ignoredAssets.none { it.assetKey == key }) {
+            ignoredAssets += AssetIgnore(assetKey = key, displayName = asset.name)
+        }
+    }
+
+    /** Hiện lại một file đã bỏ theo dõi riêng. */
+    fun unignoreAsset(assetKey: String) {
+        ignoredAssets.removeAll { it.assetKey == assetKey }
+    }
+
     fun copyTracked(): TrackedApp = copy(
         assets = assets.toMutableList(),
         assetLinks = assetLinks.map { it.copy() }.toMutableList(),
+        ignoredAssets = ignoredAssets.map { it.copy() }.toMutableList(),
     )
 }
 
@@ -426,6 +454,47 @@ object DownloadStore {
         }
     }
 
+    /** Hướng xếp lại một nguồn theo dõi trong tab Cập nhật (v1.7.7). */
+    enum class MoveDirection { TOP, UP, DOWN, BOTTOM }
+
+    /** Đổi vị trí một repo TRONG NHÓM của nó (nhóm "Có cập nhật" hoặc nhóm
+     *  "Đang theo dõi" — groupIds là id các repo trong cùng nhóm, theo thứ
+     *  tự hiển thị hiện tại): di chuyển trong danh sách đầy đủ tới ngay
+     *  trước/sau repo kề cùng nhóm, để repo khác nhóm không bị chen giữa.
+     *  Không cần thêm trường vào TrackedApp — thứ tự đã nằm trong mảng
+     *  "tracked" của download_center.json. */
+    fun moveTracked(id: String, direction: MoveDirection, groupIds: List<String>) {
+        synchronized(lock) {
+            val list = _trackedApps.value.toMutableList()
+            val idx = list.indexOfFirst { it.id == id }
+            if (idx < 0) return
+            val groupIdx = groupIds.indexOf(id)
+            if (groupIdx < 0) return
+            val targetGroupIdx = when (direction) {
+                MoveDirection.TOP -> 0
+                MoveDirection.UP -> groupIdx - 1
+                MoveDirection.DOWN -> groupIdx + 1
+                MoveDirection.BOTTOM -> groupIds.lastIndex
+            }
+            if (targetGroupIdx < 0 || targetGroupIdx >= groupIds.size ||
+                targetGroupIdx == groupIdx
+            ) {
+                return
+            }
+            val item = list.removeAt(idx)
+            val anchorId = groupIds[targetGroupIdx]
+            val anchorIdx = list.indexOfFirst { it.id == anchorId }
+            if (anchorIdx < 0) return
+            val insertAt = when (direction) {
+                MoveDirection.TOP, MoveDirection.UP -> anchorIdx
+                MoveDirection.DOWN, MoveDirection.BOTTOM -> anchorIdx + 1
+            }
+            list.add(insertAt.coerceIn(0, list.size), item)
+            _trackedApps.value = list
+            saveLocked()
+        }
+    }
+
     fun persist() {
         synchronized(lock) { saveLocked() }
     }
@@ -596,6 +665,15 @@ object DownloadStore {
                 )
             }
         })
+        .put("ignoredAssets", JSONArray().apply {
+            ignoredAssets.forEach { ignored ->
+                put(
+                    JSONObject()
+                        .put("assetKey", ignored.assetKey)
+                        .put("displayName", ignored.displayName),
+                )
+            }
+        })
         .put("assets", JSONArray().apply {
             assets.forEach { asset ->
                 put(
@@ -638,6 +716,18 @@ object DownloadStore {
                         )
                     }
                 }
+                // File cũ không có khoá "ignoredAssets" thì mặc định rỗng.
+                val ignoredAssets = mutableListOf<AssetIgnore>()
+                val ignoredArray = obj.optJSONArray("ignoredAssets")
+                if (ignoredArray != null) {
+                    for (j in 0 until ignoredArray.length()) {
+                        val ignored = ignoredArray.optJSONObject(j) ?: continue
+                        ignoredAssets += AssetIgnore(
+                            assetKey = ignored.optString("assetKey"),
+                            displayName = ignored.optString("displayName"),
+                        )
+                    }
+                }
                 add(
                     TrackedApp(
                         id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
@@ -662,6 +752,7 @@ object DownloadStore {
                         checkEnabled = obj.optBoolean("checkEnabled", true),
                         builtin = obj.optBoolean("builtin"),
                         assetLinks = assetLinks,
+                        ignoredAssets = ignoredAssets,
                     ).also { it.ensureMigratedLinks() },
                 )
             }

@@ -349,6 +349,16 @@
     <string name="ct_dl_copy_download_link">Copy download link</string>
     <string name="ct_dl_copy_file_name">Copy file name</string>
     <string name="ct_dl_copy_package_name">Copy package name</string>
+    <string name="ct_dl_move_to_top">Move to top</string>
+    <string name="ct_dl_move_up">Move up</string>
+    <string name="ct_dl_move_down">Move down</string>
+    <string name="ct_dl_move_to_bottom">Move to bottom</string>
+    <string name="ct_dl_unfollow_asset">Stop tracking this file</string>
+    <string name="ct_dl_unfollowed_asset">Stopped tracking %1$s</string>
+    <string name="ct_dl_hidden_assets">Hidden %1$d files</string>
+    <string name="ct_dl_hidden_assets_title">Hidden files in %1$s</string>
+    <string name="ct_dl_show_hidden">Review</string>
+    <string name="ct_dl_restore_asset">Show again</string>
     <string name="ct_dl_action_failed">Action failed: %1$s</string>
     <string name="ct_dl_http_error">Server returned HTTP %1$s</string>
     <string name="ct_dl_incomplete">The downloaded file is incomplete</string>

@@ -49,6 +49,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -1082,11 +1083,31 @@ fun DownloadsScreen(
                                     marginStartType = PreferenceCategoryMarginStartType.Small,
                                 )
                             }
-                            items(withUpdates, key = { "tracked_${it.id}" }) { tracked ->
+                            itemsIndexed(withUpdates, key = { _, it -> "tracked_${it.id}" }) { index, tracked ->
                                 TrackedAppCard(
                                     tracked = tracked,
                                     state = updateStates[tracked.id]
                                         ?: GitHubUpdates.UpdateState.UNKNOWN,
+                                    canMoveUp = index > 0,
+                                    canMoveDown = index < withUpdates.lastIndex,
+                                    onMove = { direction ->
+                                        DownloadStore.moveTracked(
+                                            tracked.id,
+                                            direction,
+                                            withUpdates.map { it.id },
+                                        )
+                                    },
+                                    onIgnoreAsset = { asset ->
+                                        DownloadStore.updateTracked(tracked.id) {
+                                            it.ignoreAsset(asset)
+                                        }
+                                        showMessage(
+                                            stringResource(
+                                                R.string.ct_dl_unfollowed_asset,
+                                                asset.name,
+                                            ),
+                                        )
+                                    },
                                     onDownloadAsset = { asset ->
                                         enqueueDownload(
                                             url = asset.url,
@@ -1127,11 +1148,31 @@ fun DownloadsScreen(
                             item(key = "tracking_title") {
                                 PreferenceCategory(title = stringResource(R.string.ct_dl_tracking), marginStartType = PreferenceCategoryMarginStartType.Small)
                             }
-                            items(others, key = { "tracked_${it.id}" }) { tracked ->
+                            itemsIndexed(others, key = { _, it -> "tracked_${it.id}" }) { index, tracked ->
                                 TrackedAppCard(
                                     tracked = tracked,
                                     state = updateStates[tracked.id]
                                         ?: GitHubUpdates.UpdateState.UNKNOWN,
+                                    canMoveUp = index > 0,
+                                    canMoveDown = index < others.lastIndex,
+                                    onMove = { direction ->
+                                        DownloadStore.moveTracked(
+                                            tracked.id,
+                                            direction,
+                                            others.map { it.id },
+                                        )
+                                    },
+                                    onIgnoreAsset = { asset ->
+                                        DownloadStore.updateTracked(tracked.id) {
+                                            it.ignoreAsset(asset)
+                                        }
+                                        showMessage(
+                                            stringResource(
+                                                R.string.ct_dl_unfollowed_asset,
+                                                asset.name,
+                                            ),
+                                        )
+                                    },
                                     onDownloadAsset = { asset ->
                                         enqueueDownload(
                                             url = asset.url,
@@ -1961,8 +2002,49 @@ private fun TrackedAppCard(
     onRemove: () -> Unit,
     onPrereleaseChange: (Boolean) -> Unit,
     onCheckChange: (Boolean) -> Unit,
+    onMove: ((DownloadStore.MoveDirection) -> Unit)? = null,
+    canMoveUp: Boolean = false,
+    canMoveDown: Boolean = false,
+    onIgnoreAsset: ((ReleaseAsset) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    var hiddenShow by remember { mutableStateOf(false) }
+    // Ẩn hết file thì đóng dialog "File đã ẩn" (không còn gì để hiện lại).
+    LaunchedEffect(tracked.ignoredAssets.isEmpty()) {
+        if (tracked.ignoredAssets.isEmpty()) hiddenShow = false
+    }
+    // Menu sắp xếp thứ tự (v1.7.7): chỉ hiện khi còn di chuyển được trong nhóm.
+    val moveItems = buildList {
+        if (canMoveUp) {
+            add(
+                DropdownItem(
+                    text = stringResource(R.string.ct_dl_move_to_top),
+                    onClick = { onMove?.invoke(DownloadStore.MoveDirection.TOP) },
+                ),
+            )
+            add(
+                DropdownItem(
+                    text = stringResource(R.string.ct_dl_move_up),
+                    onClick = { onMove?.invoke(DownloadStore.MoveDirection.UP) },
+                ),
+            )
+        }
+        if (canMoveDown) {
+            add(
+                DropdownItem(
+                    text = stringResource(R.string.ct_dl_move_down),
+                    onClick = { onMove?.invoke(DownloadStore.MoveDirection.DOWN) },
+                ),
+            )
+            add(
+                DropdownItem(
+                    text = stringResource(R.string.ct_dl_move_to_bottom),
+                    onClick = { onMove?.invoke(DownloadStore.MoveDirection.BOTTOM) },
+                ),
+            )
+        }
+    }
+    val cardContent: @Composable () -> Unit = {
     Card(
         modifier = Modifier
             .padding(horizontal = 16.dp)
@@ -2031,6 +2113,29 @@ private fun TrackedAppCard(
                 } else {
                     ""
                 }
+                // Ấn giữ một dòng file (v1.7.7): bỏ theo dõi riêng file
+                // đó, hoặc sao chép tên file như menu tab Đang tải.
+                OverlayContextMenu(
+                    entries = listOf(
+                        DropdownEntry(
+                            items = listOf(
+                                DropdownItem(
+                                    text = stringResource(R.string.ct_dl_unfollow_asset),
+                                    onClick = { onIgnoreAsset?.invoke(asset) },
+                                ),
+                                DropdownItem(
+                                    text = stringResource(R.string.ct_dl_copy_file_name),
+                                    onClick = {
+                                        com.quicktoolbox.kt.guard.ui.components.copyTextToClipboard(
+                                            context, "file", asset.name,
+                                        )
+                                    },
+                                ),
+                            ),
+                        ),
+                    ),
+                ) {
+                Column {
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = asset.name,
@@ -2096,6 +2201,29 @@ private fun TrackedAppCard(
                         )
                     }
                 }
+                }
+                }
+            }
+
+            // File đã bỏ theo dõi riêng (v1.7.7): dòng xem lại + hiện lại.
+            if (tracked.ignoredAssets.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(
+                            R.string.ct_dl_hidden_assets,
+                            tracked.ignoredAssets.size,
+                        ),
+                        color = COUITheme.colorScheme.labelSecondary,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ActionButton(
+                        text = stringResource(R.string.ct_dl_show_hidden),
+                        primary = false,
+                        onClick = { hiddenShow = true },
+                    )
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -2143,6 +2271,55 @@ private fun TrackedAppCard(
                 )
             }
         }
+    }
+    }
+    if (moveItems.isNotEmpty()) {
+        OverlayContextMenu(
+            entries = listOf(DropdownEntry(items = moveItems)),
+        ) {
+            cardContent()
+        }
+    } else {
+        cardContent()
+    }
+    if (hiddenShow) {
+        com.quicktoolbox.kt.guard.ui.components.AppDialog(
+            title = stringResource(
+                R.string.ct_dl_hidden_assets_title,
+                tracked.name,
+            ),
+            onDismiss = { hiddenShow = false },
+            negativeText = stringResource(R.string.ct_common_cancel),
+            onNegative = { hiddenShow = false },
+            customContent = {
+                Column {
+                    tracked.ignoredAssets.forEach { ignored ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = ignored.displayName.ifBlank { ignored.assetKey },
+                                color = COUITheme.colorScheme.labelPrimary,
+                                fontSize = 13.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ActionButton(
+                                text = stringResource(R.string.ct_dl_restore_asset),
+                                primary = false,
+                                onClick = {
+                                    DownloadStore.updateTracked(tracked.id) {
+                                        it.unignoreAsset(ignored.assetKey)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            },
+        )
     }
 }
 

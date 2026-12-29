@@ -4,6 +4,7 @@
 package io.github.zopulus.coogle.ui
 
 import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
+import android.content.Intent
 import android.os.Build
 import android.system.Os
 import android.system.OsConstants
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource

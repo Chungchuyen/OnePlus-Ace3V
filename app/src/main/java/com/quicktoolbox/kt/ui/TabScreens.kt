@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -52,7 +53,6 @@ import io.github.suqi8.coui.kmp.basic.DropdownItem
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.menu.OverlayContextMenu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -4059,7 +4059,7 @@ fun BackupModuleHeader(
     ) {
         IconButton(onClick = onBack) {
             Icon(
-                COUIIcons.Back, null,
+                Icons.AutoMirrored.Rounded.ArrowBack, null,
                 tint = colors.textPrimary, modifier = Modifier.size(24.dp)
             )
         }
@@ -4067,7 +4067,7 @@ fun BackupModuleHeader(
             text = "Sao lưu và khôi phục",
             fontSize = 26.sp,
             fontWeight = FontWeight.SemiBold,
-            color = colors.labelPrimary,
+            color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary,
             modifier = Modifier.weight(1f).padding(start = 8.dp)
         )
         if (refreshing) AppRefreshProgress(small = true)

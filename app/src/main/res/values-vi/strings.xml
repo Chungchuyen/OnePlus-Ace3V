@@ -344,6 +344,16 @@
     <string name="ct_dl_copy_download_link">Sao chép link tải</string>
     <string name="ct_dl_copy_file_name">Sao chép tên file</string>
     <string name="ct_dl_copy_package_name">Sao chép tên gói</string>
+    <string name="ct_dl_move_to_top">Đưa lên đầu</string>
+    <string name="ct_dl_move_up">Lên trên</string>
+    <string name="ct_dl_move_down">Xuống dưới</string>
+    <string name="ct_dl_move_to_bottom">Xuống cuối</string>
+    <string name="ct_dl_unfollow_asset">Bỏ theo dõi file này</string>
+    <string name="ct_dl_unfollowed_asset">Đã bỏ theo dõi %1$s</string>
+    <string name="ct_dl_hidden_assets">Đã ẩn %1$d file</string>
+    <string name="ct_dl_hidden_assets_title">File đã ẩn trong %1$s</string>
+    <string name="ct_dl_show_hidden">Xem lại</string>
+    <string name="ct_dl_restore_asset">Hiện lại</string>
     <string name="ct_dl_action_failed">Thao tác thất bại: %1$s</string>
     <string name="ct_dl_http_error">Máy chủ trả lỗi HTTP %1$s</string>
     <string name="ct_dl_incomplete">File tải chưa đủ dung lượng</string>
