@@ -46,9 +46,12 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Checkbox
 import io.github.suqi8.coui.kmp.basic.CheckboxDefaults
+import io.github.suqi8.coui.kmp.basic.DropdownEntry
+import io.github.suqi8.coui.kmp.basic.DropdownItem
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.menu.OverlayContextMenu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -2955,6 +2958,86 @@ fun AppsTabScreen(
     }
     val nUse = snaps.count { canRs(it) }
 
+    // Khôi phục một hoặc nhiều bản sao lưu app (v1.7.5): nút Khôi phục
+    // chung và menu "Khôi phục bản này" trên từng hàng đều qua đây,
+    // cùng một luồng xác nhận + mật khẩu. Dung lượng tính theo đúng
+    // danh sách truyền vào (nút chung = các bản đã chọn, menu = 1 bản).
+    fun restoreSnapshots(list: List<Snap>) {
+        if (list.isEmpty()) return
+        val part = partKey(rsParts)
+        val sizeText = run {
+            val per = PARTS.filter { it in rsParts }.joinToString(" · ") { k ->
+                "${PART_NAME[k]} ${fmtSize(list.sumOf { it.part(k) })}"
+            }
+            "Dung lượng trong bản lưu: $per" +
+                if (rsParts.size > 1) " · Tổng ${fmtSize(list.sumOf { rsKB(it) })}" else ""
+        }
+        val warn = listOf(
+            if ("data" in rsParts)
+                "Dữ liệu hiện tại của app sẽ bị ghi đè và không được lưu lại." else "",
+            if ("apk" in rsParts) "APK có thể ghi đè bản đang cài." else "",
+            "Mục mà bản sao lưu không có sẽ được bỏ qua."
+        ).filter { it.isNotBlank() }.joinToString(" ")
+        confirmThen(
+            ConfirmReq(
+                title = "Khôi phục ${list.size} bản?",
+                msg = "Phần khôi phục: ${partName(part)}. $sizeText",
+                warn = warn,
+                ok = "Khôi phục",
+                bad = "data" in rsParts || "apk" in rsParts
+            )
+        ) {
+            fun startRestore(password: CharArray?) {
+                runCta(
+                    key = "rs",
+                    title = "khôi phục",
+                    items = list.map { snap ->
+                        RunItem(
+                            "${slabels[snap.pkg] ?: snap.pkg} · ${fmtTs(snap.ts)}" +
+                                if (snap.enc) " · mã hoá" else "",
+                            "ab restore ${snap.pkg} ${snap.ts} $part",
+                            // Bản mã hoá: giải mã + xác thực mật
+                            // khẩu TRƯỚC lệnh khôi phục; sai mật
+                            // khẩu thì bỏ qua mục, dữ liệu hiện
+                            // tại không bị chạm tới.
+                            pre = if (!snap.enc || password == null) null else {{
+                                withContext(Dispatchers.IO) {
+                                    BackupEncryption.decryptAppSnapshot(
+                                        ctx, snap.pkg, snap.ts, password
+                                    )
+                                }
+                            }},
+                            // Xoá snapshot trần tạm sau khôi phục
+                            // (kể cả lỗi); bản .enc giữ nguyên.
+                            post = if (!snap.enc) null else { _ ->
+                                withContext(Dispatchers.IO) {
+                                    BackupEncryption.removeDecryptedAppSnapshot(
+                                        snap.pkg, snap.ts
+                                    )
+                                }?.let { "ERR: Chưa xoá được bản trần tạm: $it" }
+                            }
+                        )
+                    }
+                ) {
+                    password?.fill('\u0000')
+                    loadSnaps()
+                }
+            }
+            if (list.any { it.enc }) {
+                pwReq = PwReq(
+                    title = "Nhập mật khẩu khôi phục",
+                    msg = "Bản sao lưu đã chọn có bản mã hoá bằng mật khẩu. " +
+                        "Sai mật khẩu sẽ báo rõ và không khôi phục, dữ liệu " +
+                        "hiện tại giữ nguyên.",
+                    needConfirm = false,
+                    ok = "Khôi phục"
+                ) { password -> startRestore(password) }
+            } else {
+                startRestore(null)
+            }
+        }
+    }
+
     // Không pull to refresh ở Sao lưu và khôi phục (v1.5.2, Nguyễn chốt):
     // làm mới qua nút Làm mới ở thẻ tên app (refreshKey). topPadding (chỉ
     // chiều cao thẻ tên app cố định, v1.5.3) nằm trong nội dung cuộn
@@ -3226,10 +3309,29 @@ fun AppsTabScreen(
                             items(visSnaps, key = { it.id }) { s ->
                                 val ok = canRs(s)
                                 val label = slabels[s.pkg]
-                                Row(
-                                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                // Nhấn giữ hàng bản sao lưu (v1.7.5): menu
+                                // "Khôi phục bản này", cùng luồng xác nhận
+                                // như nút Khôi phục chung. Không đưa Xoá
+                                // vào menu vì đã có nút riêng + xác nhận.
+                                OverlayContextMenu(
+                                    enabled = ok,
+                                    entries = listOf(
+                                        DropdownEntry(
+                                            items = listOf(
+                                                DropdownItem(
+                                                    text = "Khôi phục bản này",
+                                                    onClick = {
+                                                        restoreSnapshots(listOf(s))
+                                                    },
+                                                ),
+                                            ),
+                                        ),
+                                    ),
                                 ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                     CheckBox(checked = ok && s.id in selSnaps, enabled = ok) { on ->
                                         selSnaps = if (on) selSnaps + s.id else selSnaps - s.id
                                     }
@@ -3295,6 +3397,7 @@ fun AppsTabScreen(
                                         )
                                     }
                                 }
+                                }
                             }
                         }
                     }
@@ -3342,73 +3445,7 @@ fun AppsTabScreen(
                     progressPct = if (ctaKey == "rs") ctaPct else null,
                     modifier = Modifier.weight(1f)
                 ) {
-                    val list = selSnapRows.filter { canRs(it) }
-                    if (list.isEmpty()) return@CtaButton
-                    val part = partKey(rsParts)
-                    val warn = listOf(
-                        if ("data" in rsParts)
-                            "Dữ liệu hiện tại của app sẽ bị ghi đè và không được lưu lại." else "",
-                        if ("apk" in rsParts) "APK có thể ghi đè bản đang cài." else "",
-                        "Mục mà bản sao lưu không có sẽ được bỏ qua."
-                    ).filter { it.isNotBlank() }.joinToString(" ")
-                    confirmThen(
-                        ConfirmReq(
-                            title = "Khôi phục ${list.size} bản?",
-                            msg = "Phần khôi phục: ${partName(part)}. $rsSizeText",
-                            warn = warn,
-                            ok = "Khôi phục",
-                            bad = "data" in rsParts || "apk" in rsParts
-                        )
-                    ) {
-                        fun startRestore(password: CharArray?) {
-                            runCta(
-                                key = "rs",
-                                title = "khôi phục",
-                                items = list.map { snap ->
-                                    RunItem(
-                                        "${slabels[snap.pkg] ?: snap.pkg} · ${fmtTs(snap.ts)}" +
-                                            if (snap.enc) " · mã hoá" else "",
-                                        "ab restore ${snap.pkg} ${snap.ts} $part",
-                                        // Bản mã hoá: giải mã + xác thực mật
-                                        // khẩu TRƯỚC lệnh khôi phục; sai mật
-                                        // khẩu thì bỏ qua mục, dữ liệu hiện
-                                        // tại không bị chạm tới.
-                                        pre = if (!snap.enc || password == null) null else {{
-                                            withContext(Dispatchers.IO) {
-                                                BackupEncryption.decryptAppSnapshot(
-                                                    ctx, snap.pkg, snap.ts, password
-                                                )
-                                            }
-                                        }},
-                                        // Xoá snapshot trần tạm sau khôi phục
-                                        // (kể cả lỗi); bản .enc giữ nguyên.
-                                        post = if (!snap.enc) null else { _ ->
-                                            withContext(Dispatchers.IO) {
-                                                BackupEncryption.removeDecryptedAppSnapshot(
-                                                    snap.pkg, snap.ts
-                                                )
-                                            }?.let { "ERR: Chưa xoá được bản trần tạm: $it" }
-                                        }
-                                    )
-                                }
-                            ) {
-                                password?.fill('\u0000')
-                                loadSnaps()
-                            }
-                        }
-                        if (list.any { it.enc }) {
-                            pwReq = PwReq(
-                                title = "Nhập mật khẩu khôi phục",
-                                msg = "Bản sao lưu đã chọn có bản mã hoá bằng mật khẩu. " +
-                                    "Sai mật khẩu sẽ báo rõ và không khôi phục, dữ liệu " +
-                                    "hiện tại giữ nguyên.",
-                                needConfirm = false,
-                                ok = "Khôi phục"
-                            ) { password -> startRestore(password) }
-                        } else {
-                            startRestore(null)
-                        }
-                    }
+                    restoreSnapshots(selSnapRows.filter { canRs(it) })
                 }
             }
         }
@@ -3786,74 +3823,12 @@ fun ModuleTabScreen(
             )
         } else {
             GroupTitle("Khôi phục module root", first = true)
-            AquamorphicCard {
-                if (mrSnaps.isEmpty()) {
-                    EmptyText("Chưa có bản backup module root nào")
-                } else {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                        items(mrSnaps, key = { it.first }) { (name, size) ->
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .clickable(role = Role.Checkbox) {
-                                        mrSel = if (mrSel == name) "" else name
-                                    }
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                CheckBox(checked = mrSel == name) { on ->
-                                    mrSel = if (on) name else ""
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        fmtStamp(name), fontSize = 14.5.sp,
-                                        fontWeight = FontWeight.Medium, color = colors.textPrimary
-                                    )
-                                    Text(
-                                        size + when {
-                                            name.endsWith(".tar.gz.enc") -> " · mã hoá mật khẩu"
-                                            name.endsWith(".tar.gz") -> " · file .tar.gz"
-                                            else -> " · thư mục (bản cũ)"
-                                        },
-                                        fontSize = 12.sp, color = colors.textSecondary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            AquamorphicCard {
-                Column {
-                    CardTitle("Thành phần cần khôi phục")
-                    MR_COMP.forEach { (key, title, desc) ->
-                        ItemRow(title = title, sub = desc) {
-                            QtSwitch(checked = key in mrComp) { on ->
-                                mrComp = if (on) mrComp + key else mrComp - key
-                            }
-                        }
-                    }
-                }
-            }
-            GNote(
-                "Trước khi ghi đè, script/cấu hình LSPosed hiện tại (thành phần s, l) được lưu vào " +
-                    "pre-restore/ cạnh các bản backup; APK và dữ liệu module LSPosed (k, d) không được " +
-                    "lưu trước. Module KernelSU không nằm trong sao lưu này. Khởi động lại máy sau khi khôi phục."
-            )
-            CtaButton(
-                label = ctaText ?: when {
-                    mrSel.isBlank() -> "Chọn bản backup để khôi phục"
-                    mrComp.isEmpty() -> "Chọn ít nhất một thành phần"
-                    else -> "Khôi phục bản ${fmtStamp(mrSel)}"
-                },
-                enabled = mrSel.isNotBlank() && mrComp.isNotEmpty() && busyKey == null,
-                progressPct = ctaPct,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            // Khôi phục một bản backup module root (v1.7.5): nút Khôi phục
+            // chung và menu "Khôi phục bản này" trên từng hàng đều qua
+            // đây, cùng một luồng xác nhận + mật khẩu.
+            fun restoreModuleRoot(sel: String) {
                 val comps = MR_COMP.map { it.first }.filter { it in mrComp }.joinToString("")
-                if (mrSel.isBlank() || comps.isBlank()) return@CtaButton
-                val sel = mrSel
+                if (sel.isBlank() || comps.isBlank()) return
                 confirm = ConfirmReq(
                     title = "Khôi phục module root?",
                     msg = "Bản ${fmtStamp(sel)} · ${comps.length} thành phần.",
@@ -3927,6 +3902,92 @@ fun ModuleTabScreen(
                         startRestore(null)
                     }
                 }
+            }
+            AquamorphicCard {
+                if (mrSnaps.isEmpty()) {
+                    EmptyText("Chưa có bản backup module root nào")
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                        items(mrSnaps, key = { it.first }) { (name, size) ->
+                            // Nhấn giữ hàng backup module root (v1.7.5):
+                            // menu "Khôi phục bản này", cùng luồng xác
+                            // nhận như nút Khôi phục chung. Chỉ mở khi
+                            // đã chọn ít nhất một thành phần và không
+                            // đang chạy việc khác.
+                            OverlayContextMenu(
+                                enabled = mrComp.isNotEmpty() && busyKey == null,
+                                entries = listOf(
+                                    DropdownEntry(
+                                        items = listOf(
+                                            DropdownItem(
+                                                text = "Khôi phục bản này",
+                                                onClick = { restoreModuleRoot(name) },
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .clickable(role = Role.Checkbox) {
+                                            mrSel = if (mrSel == name) "" else name
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                CheckBox(checked = mrSel == name) { on ->
+                                    mrSel = if (on) name else ""
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        fmtStamp(name), fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Medium, color = colors.textPrimary
+                                    )
+                                    Text(
+                                        size + when {
+                                            name.endsWith(".tar.gz.enc") -> " · mã hoá mật khẩu"
+                                            name.endsWith(".tar.gz") -> " · file .tar.gz"
+                                            else -> " · thư mục (bản cũ)"
+                                        },
+                                        fontSize = 12.sp, color = colors.textSecondary
+                                    )
+                                }
+                            }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            AquamorphicCard {
+                Column {
+                    CardTitle("Thành phần cần khôi phục")
+                    MR_COMP.forEach { (key, title, desc) ->
+                        ItemRow(title = title, sub = desc) {
+                            QtSwitch(checked = key in mrComp) { on ->
+                                mrComp = if (on) mrComp + key else mrComp - key
+                            }
+                        }
+                    }
+                }
+            }
+            GNote(
+                "Trước khi ghi đè, script/cấu hình LSPosed hiện tại (thành phần s, l) được lưu vào " +
+                    "pre-restore/ cạnh các bản backup; APK và dữ liệu module LSPosed (k, d) không được " +
+                    "lưu trước. Module KernelSU không nằm trong sao lưu này. Khởi động lại máy sau khi khôi phục."
+            )
+            CtaButton(
+                label = ctaText ?: when {
+                    mrSel.isBlank() -> "Chọn bản backup để khôi phục"
+                    mrComp.isEmpty() -> "Chọn ít nhất một thành phần"
+                    else -> "Khôi phục bản ${fmtStamp(mrSel)}"
+                },
+                enabled = mrSel.isNotBlank() && mrComp.isNotEmpty() && busyKey == null,
+                progressPct = ctaPct,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                restoreModuleRoot(mrSel)
             }
         }
     }

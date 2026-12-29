@@ -344,6 +344,11 @@
     <string name="ct_dl_delete_file_title">Delete downloaded file?</string>
     <string name="ct_dl_cancel_download_title">Cancel download?</string>
     <string name="ct_dl_delete_file_summary">%1$s will be deleted from this device.</string>
+    <string name="ct_dl_selected_count">Selected %1$d files</string>
+    <string name="ct_dl_delete_files_summary">%1$d files will be deleted from this device.</string>
+    <string name="ct_dl_copy_download_link">Copy download link</string>
+    <string name="ct_dl_copy_file_name">Copy file name</string>
+    <string name="ct_dl_copy_package_name">Copy package name</string>
     <string name="ct_dl_action_failed">Action failed: %1$s</string>
     <string name="ct_dl_http_error">Server returned HTTP %1$s</string>
     <string name="ct_dl_incomplete">The downloaded file is incomplete</string>

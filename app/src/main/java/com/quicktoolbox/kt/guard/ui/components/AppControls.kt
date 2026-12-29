@@ -1,5 +1,8 @@
 package com.quicktoolbox.kt.guard.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -288,6 +291,54 @@ fun AppInfoTooltip(
     }
     content()
 
+}
+
+/**
+ * Tooltip hiện khi nhấn giữ (v1.7.5): bọc nút/icon đã có sẵn thao tác
+ * bấm, chỉ thêm tooltip khi long-press (enableUserInput) — bấm thường
+ * của nội dung vẫn chạy bình thường, không bị tooltip chặn. Theo đúng
+ * pattern AppInfoTooltip (TooltipBox + Tooltip mode Info, hiện phía
+ * dưới anchor), chỉ khác là hiện bằng long-press thay vì bấm.
+ */
+@Composable
+fun AppLongPressTooltip(
+    text: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val state = io.github.suqi8.coui.kmp.basic.rememberTooltipState()
+    io.github.suqi8.coui.kmp.basic.TooltipBox(
+        state = state,
+        tooltip = {
+            Tooltip(
+                mode = io.github.suqi8.coui.kmp.basic.TooltipMode.Info,
+            ) {
+                io.github.suqi8.coui.kmp.basic.Text(
+                    text = text,
+                    style = io.github.suqi8.coui.kmp.theme.COUITheme
+                        .textStyles.bodyM,
+                    color = io.github.suqi8.coui.kmp.theme.COUITheme
+                        .colorScheme.labelPrimary,
+                )
+            }
+        },
+        modifier = modifier,
+        placement = io.github.suqi8.coui.kmp.basic.TooltipAnchorPosition.Below,
+        dismissOnTouchOutside = true,
+        enableUserInput = true,
+    ) {
+        content()
+    }
+}
+
+/**
+ * Sao chép văn bản vào clipboard (v1.7.5): dùng chung cho các menu
+ * "Sao chép..." (tên gói, link, tên file). Android 13+ tự hiện thông
+ * báo "Đã sao chép" của hệ thống nên không cần snackbar riêng.
+ */
+fun copyTextToClipboard(context: Context, label: String, text: String) {
+    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
 /**

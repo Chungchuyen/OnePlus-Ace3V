@@ -846,12 +846,19 @@ private fun SearchItemRow(
 @Composable
 private fun PinButton(pinned: Boolean, title: String, onClick: () -> Unit) {
     val colors = AquamorphicTheme.colors
-    IconButton(onClick = onClick) {
-        Icon(
-            Icons.Filled.Star,
-            contentDescription = if (pinned) "Bỏ ghim $title" else "Ghim vào Yêu thích: $title",
-            tint = if (pinned) colors.primary else colors.textSecondary.copy(alpha = 0.45f)
-        )
+    // Nhấn giữ nút sao ghim hiện tooltip (v1.7.5); bấm thường vẫn
+    // ghim/bỏ ghim như trước. Tooltip chỉ ghi hành động, không kèm tên
+    // mục như contentDescription.
+    com.quicktoolbox.kt.guard.ui.components.AppLongPressTooltip(
+        text = if (pinned) "Bỏ ghim" else "Ghim vào Yêu thích",
+    ) {
+        IconButton(onClick = onClick) {
+            Icon(
+                Icons.Filled.Star,
+                contentDescription = if (pinned) "Bỏ ghim $title" else "Ghim vào Yêu thích: $title",
+                tint = if (pinned) colors.primary else colors.textSecondary.copy(alpha = 0.45f)
+            )
+        }
     }
 }
 

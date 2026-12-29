@@ -282,14 +282,18 @@ fun OverviewHeader(
                 OvVersionBadge(versionLabel)
             }
         }
-        // 4 nút thẻ tên app cách nhau 10dp như hàng actions đầu trang
-        // Skill COUI, không dính sát nhau (v1.6.9).
+        // 4 nút thẻ tên app cách nhau 6dp như 3 nút của Guard, không
+        // dính sát nhau (v1.6.9 đặt 10dp, v1.7.5 thu về 6dp).
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-        IconButton(onClick = onOpenPremium) {
-            Icon(Icons.Filled.Star, "Premium", tint = colors.textPrimary, modifier = Modifier.size(24.dp))
+        // Nhấn giữ nút sao hiện tooltip "Premium" (v1.7.5); bấm
+        // thường vẫn mở Premium như trước.
+        com.quicktoolbox.kt.guard.ui.components.AppLongPressTooltip(text = "Premium") {
+            IconButton(onClick = onOpenPremium) {
+                Icon(Icons.Filled.Star, "Premium", tint = colors.textPrimary, modifier = Modifier.size(24.dp))
+            }
         }
         IconButton(onClick = onRefresh, enabled = !refreshing) {
             // Đang làm mới: CompProgressIndicator COUI (M3 tương

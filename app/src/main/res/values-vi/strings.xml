@@ -339,6 +339,11 @@
     <string name="ct_dl_delete_file_title">Xoá file đã tải?</string>
     <string name="ct_dl_cancel_download_title">Huỷ tải xuống?</string>
     <string name="ct_dl_delete_file_summary">%1$s sẽ bị xoá khỏi máy.</string>
+    <string name="ct_dl_selected_count">Đã chọn %1$d file</string>
+    <string name="ct_dl_delete_files_summary">%1$d file sẽ bị xoá khỏi máy.</string>
+    <string name="ct_dl_copy_download_link">Sao chép link tải</string>
+    <string name="ct_dl_copy_file_name">Sao chép tên file</string>
+    <string name="ct_dl_copy_package_name">Sao chép tên gói</string>
     <string name="ct_dl_action_failed">Thao tác thất bại: %1$s</string>
     <string name="ct_dl_http_error">Máy chủ trả lỗi HTTP %1$s</string>
     <string name="ct_dl_incomplete">File tải chưa đủ dung lượng</string>

@@ -40,13 +40,14 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Backup
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Memory
 import com.quicktoolbox.kt.guard.ui.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Refresh
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Shield
 import com.quicktoolbox.kt.guard.ui.icons.rounded.SystemUpdateAlt
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.Scaffold
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.icon.COUIIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -555,44 +556,39 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                                 }
                             }
 
-                            // Các nút tròn 40dp như .acts/.ib của app chính
+                            // Các nút tròn 40dp như .acts/.ib của app chính:
+                            // nút Home, làm mới và nguồn đều là IconButton
+                            // COUI (v1.7.5), chỉ khác glyph (Refresh lấy
+                            // từ COUIIcons, nguồn giữ vector Material cũ).
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 HomeToMainButton(tint = colors.textPrimary)
-                                listOf(
-                                    Triple(Icons.Rounded.Refresh, strings.refresh) { viewModel.refreshDeviceInfo() },
-                                    Triple(Icons.Rounded.PowerSettingsNew, strings.powerOptions) { showPowerSheet = true }
-                                ).forEach { (icon, description, action) ->
-                                    val isRefreshButton = description == strings.refresh
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = colors.cardSurface,
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder),
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .clickable(
-                                                enabled = !isRefreshButton ||
-                                                    !state.isRefreshingDevice
-                                            ) { action() }
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            if (isRefreshButton &&
-                                                state.isRefreshingDevice
-                                            ) {
-                                                AppRefreshProgress(small = true)
-                                            } else {
-                                                Icon(
-                                                    imageVector = icon,
-                                                    contentDescription = description,
-                                                    tint = colors.textPrimary,
-                                                    modifier = Modifier.size(22.dp)
-                                                )
-                                            }
-                                        }
+                                IconButton(
+                                    onClick = { viewModel.refreshDeviceInfo() },
+                                    enabled = !state.isRefreshingDevice,
+                                ) {
+                                    if (state.isRefreshingDevice) {
+                                        AppRefreshProgress(small = true)
+                                    } else {
+                                        Icon(
+                                            imageVector = COUIIcons.Refresh,
+                                            contentDescription = strings.refresh,
+                                            tint = colors.textPrimary,
+                                            modifier = Modifier.size(24.dp)
+                                        )
                                     }
+                                }
+                                IconButton(
+                                    onClick = { showPowerSheet = true },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PowerSettingsNew,
+                                        contentDescription = strings.powerOptions,
+                                        tint = colors.textPrimary,
+                                        modifier = Modifier.size(24.dp)
+                                    )
                                 }
                             }
                         }

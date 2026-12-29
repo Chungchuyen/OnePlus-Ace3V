@@ -36,7 +36,10 @@ import io.github.suqi8.coui.kmp.basic.AlphabetIndexBarDefaults
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.Checkbox as CouiCheckbox
+import io.github.suqi8.coui.kmp.basic.DropdownEntry
+import io.github.suqi8.coui.kmp.basic.DropdownItem
 import io.github.suqi8.coui.kmp.basic.RadioButton as CouiRadioButton
+import io.github.suqi8.coui.kmp.menu.OverlayContextMenu
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import java.text.Normalizer
 import kotlinx.coroutines.Dispatchers
@@ -249,6 +252,7 @@ fun AppListRow(
     onRowClick: (() -> Unit)? = null,
 ) {
     val colors = AquamorphicTheme.colors
+    val context = LocalContext.current
     val rowClick: () -> Unit = {
         if (onRowClick != null) {
             onRowClick()
@@ -256,8 +260,26 @@ fun AppListRow(
             onToggle(!entry.selected)
         }
     }
-    BasicComponent(
-        modifier = modifier,
+    // Nhấn giữ hàng app (v1.7.5): menu sao chép tên gói. Không đưa
+    // "Mở thông tin ứng dụng" vào menu vì trong picker không có đường
+    // nào khác tới đó (quy tắc accessibility COUI).
+    OverlayContextMenu(
+        enabled = entry.enabled,
+        entries = listOf(
+            DropdownEntry(
+                items = listOf(
+                    DropdownItem(
+                        text = "Sao chép tên gói",
+                        onClick = {
+                            copyTextToClipboard(context, "package", entry.pkg)
+                        },
+                    ),
+                ),
+            ),
+        ),
+    ) {
+        BasicComponent(
+            modifier = modifier,
         title = entry.label,
         summary = entry.subtitle,
         startAction = { AppListIcon(entry.pkg, entry.label) },
@@ -284,6 +306,7 @@ fun AppListRow(
         // (AdBlock/Ẩn thanh trạng thái, Nguyễn báo 28/12).
         selected = entry.selected && trailingMode != AppListTrailingMode.SWITCH,
     )
+    }
 }
 
 @Composable

@@ -1202,6 +1202,36 @@ object DownloadActions {
         context.startActivity(chooser)
     }
 
+    /**
+     * Chia sẻ nhiều file một lần (v1.7.5, chọn nhiều file tab Đã xong):
+     * ACTION_SEND_MULTIPLE + EXTRA_STREAM là danh sách URI, ClipData
+     * chứa đủ các URI để app nhận được quyền đọc từng file. Mime type
+     * "*/*" vì các file chọn có thể khác loại nhau.
+     */
+    fun shareFiles(context: Context, tasks: List<DownloadTask>): Result<Unit> =
+        runCatching {
+            require(tasks.isNotEmpty())
+            val uris = ArrayList(tasks.map { Uri.parse(it.contentUri) })
+            val clip = ClipData.newUri(
+                context.contentResolver,
+                tasks.first().fileName,
+                uris.first()
+            )
+            for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
+            val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "*/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                clipData = clip
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(send, tasks.first().fileName).apply {
+                clipData = send.clipData
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(chooser)
+        }
+
     /** Mở đúng thư mục đích của file đã tải (Nguyễn báo 2026-12-20: bản cũ
      *  chỉ vào tới Download). Đường dẫn thật lấy từ MediaStore của chính
      *  file đó; ZIP đã giải nén thì vào thư mục con đã giải nén. Thử lần

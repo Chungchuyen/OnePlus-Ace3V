@@ -899,28 +899,41 @@ fun ManualFlashCard(
 
                     // Khe đang chạy bị cấm flash: chip vô hiệu, bấm vào ViewModel cũng chặn.
                     val targetEnabled = !isBusy && target != SlotTarget.ACTIVE
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(50))
-                            .background(bgColor)
-                            .clickable(enabled = targetEnabled) { onSelectSlotTarget(target) }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "$baseLabel$suffixHint",
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (target == SlotTarget.ACTIVE) {
-                                txtColor.copy(alpha = 0.35f)
-                            } else {
-                                txtColor
-                            },
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    // Đoạn khe (v1.7.5): tách ra để đoạn ACTIVE bọc thêm
+                    // tooltip nhấn giữ, các đoạn khác giữ nguyên.
+                    val segment: @Composable (Modifier) -> Unit = { m ->
+                        Box(
+                            modifier = m
+                                .clip(RoundedCornerShape(50))
+                                .background(bgColor)
+                                .clickable(enabled = targetEnabled) { onSelectSlotTarget(target) }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$baseLabel$suffixHint",
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (target == SlotTarget.ACTIVE) {
+                                    txtColor.copy(alpha = 0.35f)
+                                } else {
+                                    txtColor
+                                },
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (target == SlotTarget.ACTIVE) {
+                        AppLongPressTooltip(
+                            text = strings.slotActiveCannotFlash,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            segment(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        segment(Modifier.weight(1f))
                     }
                 }
             }

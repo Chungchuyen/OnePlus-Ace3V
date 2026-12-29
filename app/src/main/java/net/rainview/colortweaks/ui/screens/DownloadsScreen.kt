@@ -53,6 +53,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.state.ToggleableState
 import io.github.suqi8.coui.kmp.basic.Switch as CouiSwitch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -89,7 +91,12 @@ import com.quicktoolbox.kt.R
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Download
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.Checkbox as CouiCheckbox
+import io.github.suqi8.coui.kmp.basic.DropdownEntry
+import io.github.suqi8.coui.kmp.basic.DropdownItem
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.menu.OverlayContextMenu
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
@@ -218,6 +225,12 @@ fun DownloadsScreen(
     var linkShow by remember { mutableStateOf(false) }
     var removeTarget by remember { mutableStateOf<TrackedApp?>(null) }
     var deleteTaskTarget by remember { mutableStateOf<DownloadTask?>(null) }
+    // Chọn nhiều file tab Đã xong (v1.7.5): id các file đang chọn; rỗng
+    // là chưa vào chế độ chọn. rememberSaveable để xoay màn hình không
+    // mất lựa chọn.
+    var selectedDoneIds by rememberSaveable { mutableStateOf(setOf<String>()) }
+    // Mục tiêu của ConfirmDialog xoá hàng loạt (null = không hiện).
+    var deleteDoneTargets by remember { mutableStateOf<List<DownloadTask>?>(null) }
     var pendingVideoUrl by rememberSaveable { mutableStateOf("") }
     var selectedVideoQuality by remember { mutableStateOf(VideoQuality.BEST) }
     var companionInstallOpened by remember { mutableStateOf(false) }
@@ -230,6 +243,11 @@ fun DownloadsScreen(
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
     val currentTab by rememberUpdatedState(tab)
+    // Back trong chế độ chọn nhiều file thì thoát chế độ chọn, không
+    // thoát màn; chỉ nhận khi khung Tải xuống đang hiển thị.
+    BackHandler(enabled = active && selectedDoneIds.isNotEmpty()) {
+        selectedDoneIds = emptySet()
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             isResumed = event == Lifecycle.Event.ON_RESUME ||
@@ -825,6 +843,26 @@ fun DownloadsScreen(
                 },
             )
         }
+        // Xoá hàng loạt tab Đã xong (v1.7.5): cùng ConfirmDialog phá
+        // hoại như xoá một file, chỉ khác là ghi rõ số file.
+        deleteDoneTargets?.let { targets ->
+            ConfirmDialog(
+                title = stringResource(R.string.ct_dl_delete_file_title),
+                message = stringResource(
+                    R.string.ct_dl_delete_files_summary,
+                    targets.size,
+                ),
+                confirmText = stringResource(R.string.ct_dl_delete),
+                dismissText = stringResource(R.string.ct_dl_keep),
+                destructive = true,
+                onDismiss = { deleteDoneTargets = null },
+                onConfirm = {
+                    targets.forEach { DownloadEngine.delete(context, it.id) }
+                    selectedDoneIds = emptySet()
+                    deleteDoneTargets = null
+                },
+            )
+        }
                 },
                 pagerContent = { insets, pageScrollBehavior ->
                     // Segmented tabs cố định ngay dưới thẻ tên app của
@@ -875,12 +913,43 @@ fun DownloadsScreen(
                                     ),
                                 ) {
                                     item(key = "segmented_tabs") {
-                                        DownloadSegmentedTabs(
-                                            selectedIndex = page,
-                                            onSelect = {
-                                                selectTab(DownloadTab.entries[it])
-                                            },
-                                        )
+                                        // Đang chọn nhiều file ở tab Đã xong
+                                        // (v1.7.5): thanh chọn thay chỗ hàng
+                                        // segmented tab cho tới khi thoát.
+                                        if (page == DownloadTab.DONE.ordinal &&
+                                            selectedDoneIds.isNotEmpty()
+                                        ) {
+                                            val selectedTasks = tasks.filter {
+                                                it.status == DownloadStatus.COMPLETED &&
+                                                    it.id in selectedDoneIds
+                                            }
+                                            DoneSelectionBar(
+                                                count = selectedTasks.size,
+                                                showInstall = selectedTasks.isNotEmpty() &&
+                                                    selectedTasks.all { it.isApk },
+                                                onInstall = {
+                                                    selectedTasks.forEach { installTask(it) }
+                                                    selectedDoneIds = emptySet()
+                                                },
+                                                onShare = {
+                                                    DownloadActions.shareFiles(
+                                                        context, selectedTasks,
+                                                    )
+                                                    selectedDoneIds = emptySet()
+                                                },
+                                                onDelete = {
+                                                    deleteDoneTargets = selectedTasks
+                                                },
+                                                onClear = { selectedDoneIds = emptySet() },
+                                            )
+                                        } else {
+                                            DownloadSegmentedTabs(
+                                                selectedIndex = page,
+                                                onSelect = {
+                                                    selectTab(DownloadTab.entries[it])
+                                                },
+                                            )
+                                        }
                                         Spacer(Modifier.height(12.dp))
                                     }
                 when (DownloadTab.entries[page]) {
@@ -1126,6 +1195,16 @@ fun DownloadsScreen(
                             items(doneTasks, key = { "done_${it.id}" }) { task ->
                                 CompletedTaskCard(
                                     task = task,
+                                    selectionMode = selectedDoneIds.isNotEmpty(),
+                                    selected = task.id in selectedDoneIds,
+                                    onToggleSelect = {
+                                        selectedDoneIds =
+                                            if (task.id in selectedDoneIds) {
+                                                selectedDoneIds - task.id
+                                            } else {
+                                                selectedDoneIds + task.id
+                                            }
+                                    },
                                     onInstall = { installTask(task) },
                                     onOpen = {
                                         DownloadActions.openFile(context, task).onFailure {
@@ -1256,6 +1335,60 @@ fun DownloadsScreen(
 }
 
 @Composable
+/**
+ * Thanh chọn nhiều file tab Đã xong (v1.7.5): thay chỗ hàng segmented
+ * tab khi đang chọn; số file + nút chung, X thoát chế độ chọn. Nút
+ * Cài đặt chỉ hiện khi mọi file chọn đều là APK (bố trí ở chỗ gọi).
+ */
+@Composable
+private fun DoneSelectionBar(
+    count: Int,
+    showInstall: Boolean,
+    onInstall: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        IconButton(onClick = onClear) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.ct_dl_close),
+                tint = COUITheme.colorScheme.labelPrimary,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Text(
+            text = stringResource(R.string.ct_dl_selected_count, count),
+            style = COUITheme.textStyles.bodyM,
+            color = COUITheme.colorScheme.labelPrimary,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        if (showInstall) {
+            ActionButton(
+                text = stringResource(R.string.ct_dl_install),
+                primary = true,
+                onClick = onInstall,
+            )
+        }
+        ActionButton(
+            text = stringResource(R.string.ct_dl_share),
+            primary = false,
+            onClick = onShare,
+        )
+        ActionButton(
+            text = stringResource(R.string.ct_dl_delete),
+            primary = false,
+            onClick = onDelete,
+        )
+    }
+}
+
 private fun DownloadSegmentedTabs(selectedIndex: Int, onSelect: (Int) -> Unit) {
     // Segmented tabs gốc COUI (TabRowWithContour: viên nang + chỉ báo
     // trượt của COUISegmentButtonLayout, Skill COUI mục Tabs), thay
@@ -1333,11 +1466,37 @@ private fun DownloadTaskCard(
     onSocialLogin: (SocialPlatform) -> Unit = {},
 ) {
     val context = LocalContext.current
-    Card(
-        modifier = Modifier
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 16.dp),
+    // Nhấn giữ thẻ task đang tải (v1.7.5): menu sao chép link/tên
+    // file. Tạm dừng/Hủy không đưa vào menu vì đã là nút hiện sẵn.
+    OverlayContextMenu(
+        entries = listOf(
+            DropdownEntry(
+                items = listOf(
+                    DropdownItem(
+                        text = stringResource(R.string.ct_dl_copy_download_link),
+                        onClick = {
+                            com.quicktoolbox.kt.guard.ui.components.copyTextToClipboard(
+                                context, "link", task.url,
+                            )
+                        },
+                    ),
+                    DropdownItem(
+                        text = stringResource(R.string.ct_dl_copy_file_name),
+                        onClick = {
+                            com.quicktoolbox.kt.guard.ui.components.copyTextToClipboard(
+                                context, "file", task.fileName,
+                            )
+                        },
+                    ),
+                ),
+            ),
+        ),
     ) {
+        Card(
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+        ) {
         Column(Modifier.padding(15.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FileBadge(task.fileName)
@@ -1510,6 +1669,7 @@ private fun DownloadTaskCard(
                 }
             }
         }
+    }
     }
 }
 
@@ -1990,6 +2150,9 @@ private fun TrackedAppCard(
 @Composable
 private fun CompletedTaskCard(
     task: DownloadTask,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
     onInstall: () -> Unit,
     onOpen: () -> Unit,
     onUnzip: () -> Unit,
@@ -2002,6 +2165,11 @@ private fun CompletedTaskCard(
         modifier = Modifier
             .padding(horizontal = 16.dp)
             .padding(bottom = 16.dp),
+        // Nhấn giữ vào chế độ chọn nhiều file (v1.7.5); trong chế độ
+        // chọn, bấm thẻ cũng bật/tắt chọn. Ngoài chế độ chọn, thẻ
+        // không có thao tác bấm (như trước).
+        onClick = if (selectionMode) onToggleSelect else null,
+        onLongPress = onToggleSelect,
     ) {
         Column(Modifier.padding(15.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2045,6 +2213,16 @@ private fun CompletedTaskCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+                // Ô tick chỉ hiện trong chế độ chọn (cả thẻ đã chọn lẫn
+                // chưa chọn); bấm ô tick tự nuốt chạm, không lan sang thẻ.
+                if (selectionMode) {
+                    Spacer(Modifier.width(12.dp))
+                    CouiCheckbox(
+                        state = if (selected) ToggleableState.On
+                        else ToggleableState.Off,
+                        onClick = onToggleSelect,
+                    )
                 }
             }
 

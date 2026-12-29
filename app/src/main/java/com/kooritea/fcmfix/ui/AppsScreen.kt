@@ -33,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +50,9 @@ import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.Chip as CouiChip
+import io.github.suqi8.coui.kmp.basic.DropdownEntry
+import io.github.suqi8.coui.kmp.basic.DropdownItem
+import io.github.suqi8.coui.kmp.menu.OverlayContextMenu
 import io.github.suqi8.coui.kmp.basic.TextButton as CouiTextButton
 import io.github.suqi8.coui.kmp.basic.topAppBarSearchContent
 import io.github.suqi8.coui.kmp.basic.topAppBarSearchResults
@@ -302,7 +306,27 @@ fun AppRowItem(
     val verdict = item.verdict
     val problem = verdict?.text
     val lastPush = item.check?.lastPush ?: 0
-    BasicComponent(
+    val context = LocalContext.current
+    // Nhấn giữ hàng app (v1.7.5): menu sao chép tên gói. Không đưa
+    // các mục trong sheet chi tiết vào menu vì bấm thường đã mở đúng
+    // chỗ đó.
+    OverlayContextMenu(
+        entries = listOf(
+            DropdownEntry(
+                items = listOf(
+                    DropdownItem(
+                        text = stringResource(R.string.ct_dl_copy_package_name),
+                        onClick = {
+                            com.quicktoolbox.kt.guard.ui.components.copyTextToClipboard(
+                                context, "package", item.app.packageName,
+                            )
+                        },
+                    ),
+                ),
+            ),
+        ),
+    ) {
+        BasicComponent(
         startAction = { AppIcon(item.app.packageName, item.app.label, size = 24.dp) },
         endActions = {
             AppSwitch(checked = item.allowed, onCheckedChange = onToggle, enabled = enabled)
@@ -352,6 +376,7 @@ fun AppRowItem(
                 color = COUITheme.colorScheme.primary,
             )
         }
+    }
     }
 }
 
