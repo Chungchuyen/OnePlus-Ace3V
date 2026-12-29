@@ -74,7 +74,8 @@ fun StatusTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier:
     val report = state.report
     var systemExpanded by rememberSaveable { mutableStateOf(false) }
     TabScaffold(
-        titleText = "FCMFix",
+        // v1.7.7: tiêu đề là tên module, không còn tên tab.
+        titleText = "FCMfix ColorOS",
         modifier = modifier,
         actions = {
             IconButton(onClick = actions::refreshStatus, enabled = !state.refreshing) {

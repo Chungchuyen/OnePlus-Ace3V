@@ -9,7 +9,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,13 +29,13 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import com.quicktoolbox.kt.guard.ui.components.CouiGlowHeader
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
+import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.utils.overScrollVertical
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Refresh
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Backup
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Memory
@@ -73,7 +72,6 @@ import com.quicktoolbox.kt.guard.data.MainTab
 import com.quicktoolbox.kt.guard.data.PowerAction
 import com.quicktoolbox.kt.guard.ui.components.CouiFloatingScrim
 import com.quicktoolbox.kt.guard.ui.components.CouiOverlayHost
-import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
 import com.quicktoolbox.kt.guard.ui.components.couiRecord
 import com.quicktoolbox.kt.guard.ui.components.rememberCouiBackdrop
 import io.github.suqi8.coui.kmp.basic.Card as CouiCard
@@ -469,24 +467,17 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            // Nút quay lại rõ ràng về app chính (ngoài nút Back hệ thống)
-                            Surface(
-                                shape = CircleShape,
-                                color = colors.cardSurface,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder),
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onBackToMain() }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = strings.back,
-                                        tint = colors.textPrimary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
+                            // Nút trở về COUI về app chính (v1.7.7, đồng
+                            // bộ đầu trang Premium): nút mũi tên thay nút
+                            // tròn vẽ tay 40dp; nút Home bỏ vì trở về đã
+                            // mở thẳng app chính (onBackToMain).
+                            IconButton(onClick = onBackToMain) {
+                                Icon(
+                                    imageVector = COUIIcons.Back,
+                                    contentDescription = strings.back,
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(24.dp)
+                                )
                             }
                             Text(
                                 text = "OnePlus Guard",
@@ -557,14 +548,14 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                             }
 
                             // Các nút tròn 40dp như .acts/.ib của app chính:
-                            // nút Home, làm mới và nguồn đều là IconButton
-                            // COUI (v1.7.5), chỉ khác glyph (cả hai giữ
-                            // vector Material cũ vì COUIIcons không có Refresh).
+                            // nút làm mới và nguồn đều là IconButton COUI
+                            // (v1.7.5), chỉ khác glyph (cả hai giữ vector
+                            // Material cũ vì COUIIcons không có Refresh).
+                            // Nút Home đã bỏ ở v1.7.7 (trở về = về app chính).
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                HomeToMainButton(tint = colors.textPrimary)
                                 IconButton(
                                     onClick = { viewModel.refreshDeviceInfo() },
                                     enabled = !state.isRefreshingDevice,

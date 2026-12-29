@@ -94,7 +94,8 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
     val rows = state.report?.rows(Page.EVENTS).orEmpty()
     val timeline = remember(rows) { timeline(rows) }
     TabScaffold(
-        titleText = stringResource(R.string.tab_timeline),
+        // v1.7.7: tiêu đề là tên module, không còn tên tab.
+        titleText = "FCMfix ColorOS",
         modifier = modifier,
         actions = {
             IconButton(onClick = actions::refreshStatus, enabled = !state.refreshing) {

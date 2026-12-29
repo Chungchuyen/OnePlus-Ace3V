@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Checkbox
@@ -51,6 +52,7 @@ import io.github.suqi8.coui.kmp.basic.DropdownItem
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.menu.OverlayContextMenu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -88,6 +90,7 @@ import com.quicktoolbox.kt.ActivityLog
 import com.quicktoolbox.kt.BackupEncryption
 import com.quicktoolbox.kt.RootShell
 import com.quicktoolbox.kt.ScriptInstaller
+import com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress
 import com.quicktoolbox.kt.guard.ui.components.AquamorphicCard
 import com.quicktoolbox.kt.guard.ui.icons.rounded.DeleteOutline
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
@@ -4034,6 +4037,50 @@ fun ModuleTabScreen(
 }
 
 /**
+ * Thẻ tên module "Sao lưu và khôi phục" (v1.7.7, đồng bộ đầu trang
+ * Premium): thay thẻ tên app ở đầu trang cố định khi mở màn này từ
+ * Premium — nút trở về bên trái (về danh sách Premium), tên module
+ * ở giữa, nút Làm mới của module bên phải. Cùng ngôn ngữ thẻ tên app
+ * ([OverviewHeader]): lề ngang 16dp, tiêu đề 26sp SemiBold; chiều cao
+ * đo động qua onSizeChanged ở khung nên topPadding tự theo.
+ */
+@Composable
+fun BackupModuleHeader(
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AquamorphicTheme.colors
+    Row(
+        modifier.fillMaxWidth().statusBarsPadding()
+            .padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                COUIIcons.Back, null,
+                tint = colors.textPrimary, modifier = Modifier.size(24.dp)
+            )
+        }
+        Text(
+            text = "Sao lưu và khôi phục",
+            fontSize = 26.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.labelPrimary,
+            modifier = Modifier.weight(1f).padding(start = 8.dp)
+        )
+        if (refreshing) AppRefreshProgress(small = true)
+        else IconButton(onClick = onRefresh) {
+            Icon(
+                Icons.Rounded.Refresh, "Làm mới",
+                tint = colors.textPrimary, modifier = Modifier.size(24.dp)
+            )
+        }
+    }
+}
+
+/**
  * Hàng tiêu đề + thanh chọn Ứng dụng/Module của Sao lưu và khôi phục,
  * vẽ ở ĐẦU NỘI DUNG CUỘN của từng phần (v1.5.3, Nguyễn chốt kèm ảnh
  * v1.5.2: trang này chỉ cố định thẻ tên app). Trước đây hàng này nằm
@@ -4043,34 +4090,19 @@ fun ModuleTabScreen(
  * nhau trên máy. Nay tiêu đề + cả hai thanh chọn cùng một cột cuộn
  * (TabColumn đã lề ngang 16dp), thứ tự layout tự bảo đảm không chồng;
  * chỉ thẻ tên app cố định + kính mờ khi cuộn như mọi trang.
+ * v1.7.7: tiêu đề + nút trở về chuyển lên thẻ tên module cố định
+ * ([BackupModuleHeader]), ở đây chỉ còn thanh phân đoạn.
  */
 @Composable
 fun BackupRestoreHeader(
     part: String,
     onPartChange: (String) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = AquamorphicTheme.colors
+    // v1.7.7: hàng tiêu đề + nút trở về đã lên thẻ tên module cố định
+    // ([BackupModuleHeader]); ở đây chỉ còn thanh phân đoạn cuộn theo
+    // nội dung như cũ.
     Column(modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Rounded.ArrowBack, "Quay lại",
-                    tint = colors.textPrimary, modifier = Modifier.size(24.dp)
-                )
-            }
-                io.github.suqi8.coui.kmp.basic.Text(
-                    text = "Sao lưu và khôi phục",
-                    style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.headlineXS,
-                    color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary
-                )
-
-
-        }
         SegRow(
             options = listOf("app" to "Ứng dụng", "module" to "Module"),
             selected = setOf(part),
@@ -4088,9 +4120,10 @@ fun BackupRestoreHeader(
  * qua lại không nạp lại dữ liệu root, không mất lựa chọn/cuộn.
  * [part] do khung sở hữu ("app"/"module") để tìm kiếm/intent cũ mở đúng
  * phần. Chỉ thẻ tên app cố định + kính mờ khi cuộn như mọi trang
- * (v1.5.3, Nguyễn chốt): hàng tiêu đề + thanh Ứng dụng/Module
- * ([BackupRestoreHeader]) ở đầu nội dung cuộn của từng phần qua
- * topContent, [topPadding] chỉ còn chiều cao thẻ tên app và đi thẳng
+ * (v1.7.7): hàng tiêu đề + nút trở về đã lên thẻ tên module cố định
+ * ([BackupModuleHeader]) ở đầu trang khung; thanh Ứng dụng/Module
+ * ([BackupRestoreHeader]) vẫn ở đầu nội dung cuộn của từng phần qua
+ * topContent, [topPadding] là chiều cao thẻ tên module và đi thẳng
  * vào nội dung cuộn để nội dung chui dưới kính mờ.
  */
 @Composable
@@ -4110,8 +4143,7 @@ fun BackupRestoreScreen(
     sysOn: Boolean = false,
     onExtChange: (Boolean) -> Unit = {},
     onSysChange: (Boolean) -> Unit = {},
-    onPartChange: (String) -> Unit = {},
-    onBack: () -> Unit = {}
+    onPartChange: (String) -> Unit = {}
 ) {
     val colors = AquamorphicTheme.colors
     var visited by rememberSaveable(
@@ -4151,7 +4183,7 @@ fun BackupRestoreScreen(
                 modeRequest = appModeRequest, modeNonce = appModeNonce,
                 extOn = extOn, sysOn = sysOn,
                 onExtChange = onExtChange, onSysChange = onSysChange,
-                topContent = { BackupRestoreHeader(part, onPartChange, onBack) }
+                topContent = { BackupRestoreHeader(part, onPartChange) }
             )
         }
         Part("module") {
@@ -4160,7 +4192,7 @@ fun BackupRestoreScreen(
                 onShowLog = onShowLog, bottomPadding = bottomPadding,
                 topPadding = topPadding,
                 modeRequest = moduleModeRequest, modeNonce = moduleModeNonce,
-                topContent = { BackupRestoreHeader(part, onPartChange, onBack) }
+                topContent = { BackupRestoreHeader(part, onPartChange) }
             )
         }
     }

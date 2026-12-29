@@ -3,11 +3,12 @@ package com.kooritea.fcmfix.ui
 import com.quicktoolbox.kt.guard.ui.components.CouiConfirmDialog
 import com.quicktoolbox.kt.guard.ui.components.CouiFloatingScrim
 import com.quicktoolbox.kt.guard.ui.components.CouiOverlayHost
-import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
 import com.quicktoolbox.kt.guard.ui.components.couiRecord
 import com.quicktoolbox.kt.guard.ui.components.rememberCouiBackdrop
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarDefaults
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
@@ -454,10 +455,33 @@ class Navigation(
  * tab Ứng dụng có tìm kiếm liên kết thanh trên (TopAppBarSearchBar +
  * rememberTopAppBarSearchState theo Skill, không ô tìm kiếm rời).
  */
+/**
+ * Nút trở về đầu trang module FCMfix (v1.7.7, đồng bộ đầu trang
+ * Premium): mũi tên COUI thay nút Home; mở thẳng app chính rồi đóng
+ * FCMfix — về đúng danh sách Premium dù mở từ ô cài đặt nhanh hay
+ * tìm kiếm. Màu icon lấy theo LocalContentColor do TabScaffold bọc.
+ */
+@Composable
+private fun BackToMainButton() {
+    val context = LocalContext.current
+    IconButton(onClick = {
+        val intent = Intent(context, com.quicktoolbox.kt.ComposeMainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        context.startActivity(intent)
+        (context as? android.app.Activity)?.finish()
+    }) {
+        Icon(
+            imageVector = COUIIcons.Back,
+            contentDescription = null,
+            modifier = Modifier.size(24.dp)
+        )
+    }
+}
+
 @Composable
 fun TabScaffold(
     modifier: Modifier = Modifier,
-    navigationIcon: @Composable () -> Unit = { HomeToMainButton() },
+    navigationIcon: @Composable () -> Unit = { BackToMainButton() },
     actions: @Composable RowScope.() -> Unit = {},
     titleText: String = "",
     searchQuery: String? = null,

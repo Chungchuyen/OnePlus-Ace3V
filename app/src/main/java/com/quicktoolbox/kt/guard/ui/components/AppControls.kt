@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -413,13 +414,16 @@ fun AppSearchField(
         if (!value) onQueryChange("")
     }
     val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(autoExpandNonce) {
         if (autoExpandNonce > 0) {
             setSearching(true)
-            // InputField tự focus khi expanded; vẫn xin focus tường minh
-            // cho chắc. Pane tìm kiếm ẩn ngoài màn hình thì focusRequester
-            // chưa gắn nút nào, runCatching bỏ qua.
+            // Focus thật vào InputField rồi hiện bàn phím luôn (v1.7.7):
+            // focusRequester đã gắn vào InputField (modifier bên dưới) nên
+            // requestFocus() có tác dụng; show() ngay sau đó vì focus đơn
+            // độc chưa chắc đã kéo bàn phím lên ở mọi máy.
             runCatching { focusRequester.requestFocus() }
+            keyboardController?.show()
         }
     }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -430,7 +434,7 @@ fun AppSearchField(
             expanded = searching,
             onExpandedChange = { setSearching(it) },
             label = placeholder,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).focusRequester(focusRequester),
         )
         if (searching) {
             Spacer(Modifier.width(8.dp))

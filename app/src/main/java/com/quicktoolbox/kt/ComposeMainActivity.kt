@@ -75,6 +75,7 @@ import com.quicktoolbox.kt.guard.ui.components.CouiTabItem
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Download
 import io.github.suqi8.coui.kmp.icon.extended.Home
+import com.quicktoolbox.kt.ui.BackupModuleHeader
 import com.quicktoolbox.kt.ui.BackupRestoreScreen
 import com.quicktoolbox.kt.ui.GlobalSearchSection
 import com.quicktoolbox.kt.ui.NativeActions
@@ -913,8 +914,7 @@ private fun MainShell(
                     moduleModeNonce = moduleModeNonce,
                     extOn = extSw, sysOn = sysSw,
                     onExtChange = { extSw = it }, onSysChange = { sysSw = it },
-                    onPartChange = { backupPart = it },
-                    onBack = { backupOpen = false }
+                    onPartChange = { backupPart = it }
                 )
             }
             Pane("search") {
@@ -996,35 +996,44 @@ private fun MainShell(
                 .fillMaxWidth()
                 .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
         ) {
-            OverviewHeader(
-                actions = actions,
-                rooted = rooted,
-                versionLabel = "v${BuildConfig.VERSION_NAME}",
-                refreshing = refreshingPane != null,
-                onRefresh = {
-                    triggerRefresh(
-                        when {
-                            backupOpen -> if (backupPart == "module") "mr" else "ab"
-                            settingsOpen -> "settings"
-                            searchOpen -> "search"
-                            else -> tab
-                        }
-                    )
-                },
-                onOpenSettings = {
-                    settingsOpen = true; backupOpen = false; searchOpen = false
-                    visit("settings")
-                },
-                onOpenPremium = { premiumOpen = true }
-            )
-            // Sao lưu và khôi phục (v1.5.3, Nguyễn chốt): header cố định
-            // chỉ còn thẻ tên app như mọi trang; hàng tiêu đề + thanh
-            // Ứng dụng/Module + thanh Sao lưu/Khôi phục cuộn theo nội
-            // dung pane (BackupRestoreScreen/topContent), hết chồng đè
-            // hai thanh chọn như v1.5.2. headerHeight vì vậy luôn là
-            // chiều cao thẻ tên app, topPadding cấp cho mọi pane không
-            // đổi theo trang đang mở. Nút Làm mới ở thẻ tên app vẫn nạp
-            // lại phần Sao lưu/Khôi phục đang mở (refreshKey ab/mr).
+            // Đầu trang thẻ tên module (v1.7.7): khi mở Sao lưu và khôi
+            // phục từ Premium thì thẻ tên module thay thẻ tên app; các
+            // trang khác giữ nguyên thẻ tên app. headerHeight đo động
+            // qua onSizeChanged nên topPadding tự theo chiều cao thẻ
+            // đang hiện (thẻ module ngắn hơn thẻ app).
+            if (backupOpen) {
+                BackupModuleHeader(
+                    refreshing = refreshingPane == "ab" || refreshingPane == "mr",
+                    onRefresh = {
+                        triggerRefresh(if (backupPart == "module") "mr" else "ab")
+                    },
+                    onBack = { backupOpen = false }
+                )
+            } else {
+                OverviewHeader(
+                    actions = actions,
+                    rooted = rooted,
+                    versionLabel = "v${BuildConfig.VERSION_NAME}",
+                    refreshing = refreshingPane != null,
+                    onRefresh = {
+                        triggerRefresh(
+                            when {
+                                backupOpen -> if (backupPart == "module") "mr" else "ab"
+                                settingsOpen -> "settings"
+                                searchOpen -> "search"
+                                else -> tab
+                            }
+                        )
+                    },
+                    onOpenSettings = {
+                        settingsOpen = true; backupOpen = false; searchOpen = false
+                        visit("settings")
+                    },
+                    onOpenPremium = { premiumOpen = true }
+                )
+            }
+            // Nút Làm mới ở thẻ tên module vẫn nạp lại phần Sao lưu/Khôi
+            // phục đang mở (refreshKey ab/mr) như nút ở thẻ tên app cũ.
         }
         }
         // Panel Nguồn/Premium nằm trong CouiOverlayHost dùng

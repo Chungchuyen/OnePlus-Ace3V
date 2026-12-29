@@ -27,7 +27,6 @@ import io.github.suqi8.coui.kmp.icon.extended.Hide
 import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import com.quicktoolbox.kt.R
-import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
 import com.quicktoolbox.kt.guard.ui.icons.rounded.SystemUpdate
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Tune
 import com.quicktoolbox.kt.guard.ui.icons.rounded.SettingsBrightness
@@ -46,6 +45,10 @@ fun HomeScreen(
     onNavigate: (Route) -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    // v1.7.7: màn chính độc lập luôn có nút trở về (về app chính) nên
+    // không còn suy ra kiểu tiêu đề từ onBack == null; nhúng trong
+    // Cài đặt hệ thống thì tiêu đề nhỏ, không phụ đề trạng thái.
+    isEmbedded: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -80,16 +83,14 @@ fun HomeScreen(
     CouiPage(
         title = stringResource(R.string.ct_home_title),
         modifier = modifier,
-        subtitle = if (onBack == null) statusSubtitle else "",
+        subtitle = if (isEmbedded) "" else statusSubtitle,
         onBack = onBack,
-        useLargeTitle = onBack == null,
+        useLargeTitle = !isEmbedded,
         listState = listState,
         actions = {
-            if (onBack == null) {
-                HomeToMainButton(tint = COUITheme.colorScheme.labelPrimary)
-            }
-            // Cài đặt mô-đun: icon bánh răng đầu trang cùng hàng nút home
-            // (Nguyễn chốt 2026-12-27), hiện cả khi nhúng trong Cài đặt hệ thống.
+            // v1.7.7: nút Home bỏ — nút trở về đã mở thẳng app chính.
+            // Cài đặt mô-đun: icon bánh răng đầu trang (Nguyễn chốt
+            // 2026-12-27), hiện cả khi nhúng trong Cài đặt hệ thống.
             IconButton(onClick = { onNavigate(Route.ModuleSettings) }) {
                 Icon(
                     imageVector = COUIIcons.Settings,

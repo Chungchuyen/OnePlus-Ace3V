@@ -130,6 +130,15 @@ class MainActivity : ComponentActivity() {
             intent?.hasExtra(EmbeddedActivityHost.EXTRA_EMBEDDED_ACTIVITY) == true
 
     /** Chuyển về tab Tải xuống của app chính rồi đóng ColorTweaks. */
+    /** v1.7.7: nút trở về đầu trang module — mở thẳng app chính rồi đóng ColorTweaks. */
+    private fun backToMain() {
+        val target = Intent()
+            .setClassName(packageName, "com.quicktoolbox.kt.ComposeMainActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        runCatching { startActivity(target) }
+        finish()
+    }
+
     private fun forwardDownloadsToMainTab() {
         pendingDownloadsForward = false
         val target = Intent()
@@ -379,7 +388,12 @@ class MainActivity : ComponentActivity() {
                             when (route) {
                                 Route.Home -> HomeScreen(
                                     onNavigate = { currentRoute = it },
-                                    onBack = if (isEmbedded) ({ finish() }) else null,
+                                    // v1.7.7 (đồng bộ đầu trang Premium):
+                                    // màn chính độc lập cũng có nút trở về
+                                    // (mở thẳng app chính); nhúng thì chỉ
+                                    // đóng về Cài đặt hệ thống như cũ.
+                                    onBack = { if (isEmbedded) finish() else backToMain() },
+                                    isEmbedded = isEmbedded,
                                 )
                                 Route.SettingsScope -> SettingsScopeScreen(
                                     onBack = { currentRoute = Route.Home },
@@ -396,6 +410,7 @@ class MainActivity : ComponentActivity() {
                                     HomeScreen(
                                         onNavigate = { currentRoute = it },
                                         onBack = { finish() },
+                                        isEmbedded = true,
                                     )
                                 } else {
                                     LaunchedEffect(Unit) {

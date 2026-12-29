@@ -1,6 +1,7 @@
 package com.quicktoolbox.kt.guard
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -94,7 +95,20 @@ class GuardActivity : ComponentActivity() {
                 ) {
                     MainScreen(
                         viewModel = viewModel,
-                        onBackToMain = { finishWithQtTransition() }
+                        // v1.7.7 (đồng bộ đầu trang Premium): nút trở về
+                        // mở thẳng app chính rồi đóng Guard — như nút
+                        // Home cũ — để về đúng danh sách Premium dù
+                        // Guard mở từ ô cài đặt nhanh hay tìm kiếm.
+                        onBackToMain = {
+                            val intent = Intent(
+                                this, com.quicktoolbox.kt.ComposeMainActivity::class.java
+                            ).addFlags(
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                            )
+                            startActivity(intent)
+                            finishWithQtTransition()
+                        }
                     )
                 }
             }

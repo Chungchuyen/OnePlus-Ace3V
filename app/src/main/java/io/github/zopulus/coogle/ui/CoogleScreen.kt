@@ -305,6 +305,15 @@ private fun CouiCoogleApp(
     sharedTheme: String = "auto",
     onRefresh: () -> Unit = {},
 ) {
+    // v1.7.7 (đồng bộ đầu trang Premium): nút trở về của 3 tab chính
+    // mở thẳng app chính rồi đóng Coogle — về đúng danh sách Premium.
+    val context = LocalContext.current
+    val backToMain: () -> Unit = {
+        val intent = Intent(context, com.quicktoolbox.kt.ComposeMainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        context.startActivity(intent)
+        (context as? android.app.Activity)?.finish()
+    }
     val pager = rememberPagerState(initialPage = initialTab.ordinal, pageCount = { MainTab.entries.size })
     val scope = rememberCoroutineScope()
     val openTab: (MainTab) -> Unit = { tab ->
@@ -359,6 +368,7 @@ private fun CouiCoogleApp(
                                 onRestart = onRestart,
                                 onOpenFeatures = { openTab(MainTab.FEATURES) },
                                 onRefresh = onRefresh,
+                                onBack = backToMain,
                             )
                             MainTab.FEATURES -> CouiFeaturesTab(
                                 state = state,
@@ -370,6 +380,7 @@ private fun CouiCoogleApp(
                                 onGrantMissingScopes = onGrantMissingScopes,
                                 onRestart = onRestart,
                                 onRefresh = onRefresh,
+                                onBack = backToMain,
                             )
                             MainTab.SETTINGS -> CouiSettingsTab(
                                 state = state,
@@ -381,6 +392,7 @@ private fun CouiCoogleApp(
                                 onIconVisibility = onIconVisibility,
                                 onAbout = onAbout,
                                 onRefresh = onRefresh,
+                                onBack = backToMain,
                             )
                         }
                     }
@@ -398,6 +410,9 @@ internal fun CouiPageScaffold(
     title: String,
     subtitle: String = "",
     onBack: (() -> Unit)? = null,
+    // v1.7.7: 3 tab chính ẩn nút Home (nút trở về đã mở thẳng app
+    // chính); trang con Giới thiệu/Mã nguồn mở giữ nút Home như cũ.
+    showHome: Boolean = true,
     showRestart: Boolean = false,
     restartEnabled: Boolean = false,
     onRestart: () -> Unit = {},
@@ -438,7 +453,7 @@ internal fun CouiPageScaffold(
         }
     }
     val barActions: @Composable RowScope.() -> Unit = {
-        HomeToMainButton(tint = colors.labelPrimary)
+        if (showHome) HomeToMainButton(tint = colors.labelPrimary)
         if (showRestart) {
             CouiIconButton(onClick = onRestart, enabled = restartEnabled) {
                 val scheme = COUITheme.colorScheme
@@ -550,12 +565,15 @@ private fun CouiHomeTab(
     onRestart: () -> Unit,
     onOpenFeatures: () -> Unit,
     onRefresh: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     val companionTitle = stringResource(R.string.cg_pref_companion_title)
     CouiPageScaffold(
         title = "Coogle",
         subtitle = stringResource(R.string.cg_app_subtitle),
+        onBack = onBack,
+        showHome = false,
         showRestart = true,
         restartEnabled = state.controlsEnabled,
         onRestart = onRestart,
@@ -668,10 +686,14 @@ private fun CouiFeaturesTab(
     onGrantMissingScopes: (List<String>) -> Unit,
     onRestart: () -> Unit,
     onRefresh: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     CouiPageScaffold(
-        title = stringResource(R.string.cg_tab_features),
+        // v1.7.7: tiêu đề là tên module, không còn tên tab.
+        title = "Coogle",
+        onBack = onBack,
+        showHome = false,
         showRestart = true,
         restartEnabled = state.controlsEnabled,
         onRestart = onRestart,
@@ -714,10 +736,14 @@ private fun CouiSettingsTab(
     onIconVisibility: (Boolean) -> Unit,
     onAbout: () -> Unit,
     onRefresh: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     CouiPageScaffold(
-        title = stringResource(R.string.cg_tab_settings),
+        // v1.7.7: tiêu đề là tên module, không còn tên tab.
+        title = "Coogle",
+        onBack = onBack,
+        showHome = false,
     ) { pagePadding, scrollBehavior, horizontalPadding ->
         CouiPageList(listState, pagePadding.withBottomBar(bottomBarPadding), scrollBehavior) {
             couiGroup("group_other_settings", R.string.cg_group_other_settings, horizontalPadding) {

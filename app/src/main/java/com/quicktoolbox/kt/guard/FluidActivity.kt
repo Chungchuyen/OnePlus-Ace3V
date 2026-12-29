@@ -1,6 +1,7 @@
 package com.quicktoolbox.kt.guard
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -9,28 +10,23 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.Scaffold
-import io.github.suqi8.coui.kmp.basic.Surface
+import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -40,8 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,7 +57,6 @@ import com.quicktoolbox.kt.guard.ui.components.CustomizeTabContent
 import com.quicktoolbox.kt.guard.ui.components.rememberCouiBackdrop
 import io.github.suqi8.coui.kmp.basic.SnackbarHost as CouiSnackbarHost
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState as CouiSnackbarHostState
-import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
 import com.quicktoolbox.kt.guard.ui.i18n.LocalAppStrings
 import com.quicktoolbox.kt.guard.ui.i18n.stringsFor
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
@@ -222,23 +215,16 @@ class FluidActivity : ComponentActivity() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = colors.cardSurface,
-                                    border = BorderStroke(1.dp, colors.cardBorder),
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(CircleShape)
-                                        .clickable(role = Role.Button) { finishWithQtTransition() }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                            contentDescription = "Quay lại",
-                                            tint = colors.textPrimary,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
+                                // v1.7.7 (đồng bộ đầu trang Premium): nút
+                                // trở về COUI thay nút tròn vẽ tay 48dp;
+                                // trở về mở thẳng app chính, nút Home bỏ.
+                                IconButton(onClick = { backToMain() }) {
+                                    Icon(
+                                        imageVector = COUIIcons.Back,
+                                        contentDescription = "Quay lại",
+                                        tint = colors.textPrimary,
+                                        modifier = Modifier.size(24.dp)
+                                    )
                                 }
                                 Text(
                                     text = "Lời bài hát Fluid Cloud",
@@ -247,10 +233,9 @@ class FluidActivity : ComponentActivity() {
                                     letterSpacing = (-0.2).sp,
                                     color = colors.textPrimary,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
                                 )
-                                Spacer(Modifier.weight(1f))
-                                HomeToMainButton(tint = colors.textPrimary)
                             }
                     }
                     }
@@ -263,6 +248,16 @@ class FluidActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.reloadSharedUi()
+    }
+
+    /** v1.7.7: nút trở về đầu trang module — mở thẳng app chính rồi đóng Fluid. */
+    private fun backToMain() {
+        val intent = Intent(this, com.quicktoolbox.kt.ComposeMainActivity::class.java)
+            .addFlags(
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+        startActivity(intent)
+        finishWithQtTransition()
     }
 
     private fun finishWithQtTransition() {

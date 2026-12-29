@@ -46,7 +46,6 @@ import com.kooritea.fcmfix.ui.model.AppVerdict
 import com.kooritea.fcmfix.ui.model.ReportLanguage
 import com.kooritea.fcmfix.ui.theme.levelColor
 import com.quicktoolbox.kt.guard.ui.components.GuardSheet
-import com.quicktoolbox.kt.guard.ui.components.HomeToMainButton
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
 import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.Chip as CouiChip
@@ -139,13 +138,13 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
         query = ""
     }
     TabScaffold(
-        titleText = stringResource(R.string.tab_apps),
+        // v1.7.7: tiêu đề là tên module, không còn tên tab.
+        titleText = "FCMfix ColorOS",
         searchQuery = query,
         onSearchQueryChange = { query = it },
         searching = searching,
         onSearchingChange = { searching = it },
         modifier = modifier,
-        navigationIcon = { HomeToMainButton() },
         actions = {
             IconButton(onClick = nav.openSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings)) }
         },
