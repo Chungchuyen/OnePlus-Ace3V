@@ -1102,7 +1102,7 @@ fun DownloadsScreen(
                                             it.ignoreAsset(asset)
                                         }
                                         showMessage(
-                                            stringResource(
+                                            context.getString(
                                                 R.string.ct_dl_unfollowed_asset,
                                                 asset.name,
                                             ),
@@ -1167,7 +1167,7 @@ fun DownloadsScreen(
                                             it.ignoreAsset(asset)
                                         }
                                         showMessage(
-                                            stringResource(
+                                            context.getString(
                                                 R.string.ct_dl_unfollowed_asset,
                                                 asset.name,
                                             ),
