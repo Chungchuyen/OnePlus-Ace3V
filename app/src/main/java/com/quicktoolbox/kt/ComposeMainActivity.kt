@@ -69,6 +69,8 @@ import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.quicktoolbox.kt.guard.ui.components.CouiTabItem
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Download
@@ -420,6 +422,20 @@ private fun MainShell(
     var backupOpen by rememberSaveable { mutableStateOf(false) }
     var backupPart by rememberSaveable { mutableStateOf("app") }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    // Bàn phím + focus ô tìm kiếm (v1.7.6): thoát màn tìm kiếm phải ẩn
+    // bàn phím và bỏ focus trước, không thì bàn phím ở lại màn chính.
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    // (v1.7.6): chặn mọi đường thoát khỏi tìm kiếm — ngoài nút trở về
+    // và BackHandler, còn ~10 chỗ ấn kết quả để mở module/Cài đặt/
+    // Premium/nguồn cũng gán searchOpen = false; hiệu ứng này ẩn bàn
+    // phím + bỏ focus mỗi khi searchOpen chuyển sang false, khỏi sót.
+    LaunchedEffect(searchOpen) {
+        if (!searchOpen) {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        }
+    }
     var searchExpandNonce by rememberSaveable { mutableIntStateOf(0) }
     // Đích tab Tải xuống truyền tab con/cài đặt/link chia sẻ qua nonce.
     var downloadsTabRequest by rememberSaveable {
@@ -636,7 +652,13 @@ private fun MainShell(
     // Tải xuống back như các tab con kia, về Tổng quan.)
     BackHandler(enabled = settingsOpen || backupOpen || searchOpen || tab != "home") {
         when {
-            searchOpen -> searchOpen = false
+            searchOpen -> {
+                // (v1.7.6): ẩn bàn phím + bỏ focus ô tìm kiếm trước khi
+                // đóng màn tìm kiếm, không thì bàn phím ở lại màn chính.
+                keyboardController?.hide()
+                focusManager.clearFocus()
+                searchOpen = false
+            }
             backupOpen -> backupOpen = false
             settingsOpen -> settingsOpen = false
             else -> tab = "home"
@@ -907,8 +929,19 @@ private fun MainShell(
                         .padding(top = headerHeight + 8.dp, bottom = bottomInset + 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { searchOpen = false }) {
+                    // (v1.7.6): tiêu đề cách nút trở về 8dp — trước đây
+                    // dính sát 0dp vì Row không có khoảng cách.
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        IconButton(onClick = {
+                            // (v1.7.6): ẩn bàn phím + bỏ focus ô tìm kiếm
+                            // trước khi đóng màn tìm kiếm (như BackHandler).
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                            searchOpen = false
+                        }) {
                             Icon(
                                 Icons.AutoMirrored.Rounded.ArrowBack, "Quay lại",
                                 tint = AquamorphicTheme.colors.textPrimary,

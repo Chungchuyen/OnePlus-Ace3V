@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -844,19 +845,28 @@ private fun SearchItemRow(
 }
 
 @Composable
-private fun PinButton(pinned: Boolean, title: String, onClick: () -> Unit) {
+private fun PinButton(pinned: Boolean, title: String, onClick: () -> Unit, small: Boolean = false) {
     val colors = AquamorphicTheme.colors
     // Nhấn giữ nút sao ghim hiện tooltip (v1.7.5); bấm thường vẫn
     // ghim/bỏ ghim như trước. Tooltip chỉ ghi hành động, không kèm tên
     // mục như contentDescription.
+    // small (v1.7.6): chỉ hàng kết quả tìm kiếm dùng nút sao nhỏ 32dp
+    // (mặc định 40dp, icon sao 18dp thay cho 24dp); hàng Yêu thích /
+    // Gần đây và mọi chỗ khác vẫn giữ cỡ cũ.
     com.quicktoolbox.kt.guard.ui.components.AppLongPressTooltip(
         text = if (pinned) "Bỏ ghim" else "Ghim vào Yêu thích",
     ) {
-        IconButton(onClick = onClick) {
+        IconButton(
+            onClick = onClick,
+            minWidth = if (small) 32.dp else 40.dp,
+            minHeight = if (small) 32.dp else 40.dp,
+            cornerRadius = if (small) 16.dp else 20.dp,
+        ) {
             Icon(
                 Icons.Filled.Star,
                 contentDescription = if (pinned) "Bỏ ghim $title" else "Ghim vào Yêu thích: $title",
-                tint = if (pinned) colors.primary else colors.textSecondary.copy(alpha = 0.45f)
+                tint = if (pinned) colors.primary else colors.textSecondary.copy(alpha = 0.45f),
+                modifier = Modifier.size(if (small) 18.dp else 24.dp),
             )
         }
     }
@@ -1088,9 +1098,14 @@ fun GlobalSearchSection(
                     ) {
                         PinButton(
                             pinned = state.isFavorite(item.title),
-                            title = item.title
+                            title = item.title,
+                            small = true,
                         ) { state.toggleFavorite(item.title) }
                         if (spec != null) {
+                            // (v1.7.6): sao với công tắc/dropdown cách nhau
+                            // 8dp — trước đây dính sát 0dp vì Row của hàng
+                            // kết quả không có khoảng cách.
+                            Spacer(Modifier.width(8.dp))
                             val enabled = ready && item.title !in busy
                             if (spec.options.isNotEmpty()) {
                                 val current = when (spec.kind) {
@@ -1132,7 +1147,10 @@ fun GlobalSearchSection(
                                         (optimistic["${spec.group}:${spec.key}"]
                                             ?: prefs.values["${spec.group}:${spec.key}"] ?: 0) == 1
                                 }
-                                Box(Modifier.semantics(mergeDescendants = true) {
+                                // (v1.7.6): công tắc thu nhỏ 0.85 — Switch
+                                // COUI không có tham số small nên bọc scale;
+                                // chỉ thu nhỏ ở hàng kết quả tìm kiếm.
+                                Box(Modifier.scale(0.85f).semantics(mergeDescendants = true) {
                                     contentDescription = item.title
                                 }) {
                                 AppSwitch(

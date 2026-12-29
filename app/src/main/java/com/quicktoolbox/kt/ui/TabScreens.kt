@@ -1625,12 +1625,16 @@ private fun mbpsToKbs(m: Double): Double = m * 1e6 / 8 / 1024
  * Đo tải xuống 4 luồng song song tối đa ~8 giây qua speed.cloudflare.com,
  * tương đương measureDown (fetch) của app.js nhưng bằng HttpURLConnection.
  * Trả về Mbps; ném lỗi nếu nhận dưới 1000 byte để bên gọi dùng dự phòng tb.sh.
+ * (v1.7.6) onSpeed báo tốc độ tức thời từng khoảng, giá trị trả về vẫn là
+ * trung bình cả lần đo (tổng byte / tổng thời gian).
  */
 private suspend fun measureDown(onSpeed: (Double) -> Unit): Double {
     val bytes = AtomicLong(0)
     val t0 = System.currentTimeMillis()
     val conns = java.util.Collections.synchronizedList(ArrayList<HttpURLConnection>())
     val lastReport = AtomicLong(0)
+    val lastBytes = AtomicLong(0)
+    val lastTime = AtomicLong(t0)
     coroutineScope {
         val killer = launch(Dispatchers.IO) {
             delay(8000)
@@ -1655,7 +1659,14 @@ private suspend fun measureDown(onSpeed: (Double) -> Unit): Double {
                             val now = System.currentTimeMillis()
                             if (dt > 0.4 && now - lastReport.get() > 200) {
                                 lastReport.set(now)
-                                onSpeed(total * 8 / dt / 1e6)
+                                // (v1.7.6): số live là tốc độ TỨC THỜI
+                                // từng khoảng (byte tăng thêm / thời gian
+                                // tăng thêm); số cuối vẫn là trung bình
+                                // cả lần đo (tổng byte / tổng thời gian).
+                                val prevBytes = lastBytes.getAndSet(total)
+                                val prevTime = lastTime.getAndSet(now)
+                                val dTime = (now - prevTime) / 1000.0
+                                if (dTime > 0) onSpeed((total - prevBytes) * 8 / dTime / 1e6)
                             }
                         }
                     }
@@ -1670,12 +1681,14 @@ private suspend fun measureDown(onSpeed: (Double) -> Unit): Double {
     return bytes.get() * 8 / dt / 1e6
 }
 
-/** Đo tải lên 4 luồng, mỗi luồng POST 8 MB, tối đa ~8 giây (measureUp của app.js). */
+/** Đo tải lên 4 luồng, mỗi luồng POST 8 MB, tối đa ~8 giây (measureUp của app.js). (v1.7.6) onSpeed báo tốc độ tức thời từng khoảng, giá trị trả về vẫn là trung bình cả lần đo. */
 private suspend fun measureUp(onSpeed: (Double) -> Unit): Double {
     val loaded = AtomicLong(0)
     val t0 = System.currentTimeMillis()
     val conns = java.util.Collections.synchronizedList(ArrayList<HttpURLConnection>())
     val lastReport = AtomicLong(0)
+    val lastBytes = AtomicLong(0)
+    val lastTime = AtomicLong(t0)
     coroutineScope {
         val killer = launch(Dispatchers.IO) {
             delay(8000)
@@ -1704,7 +1717,13 @@ private suspend fun measureUp(onSpeed: (Double) -> Unit): Double {
                             val now = System.currentTimeMillis()
                             if (dt > 0.4 && now - lastReport.get() > 200) {
                                 lastReport.set(now)
-                                onSpeed(total * 8 / dt / 1e6)
+                                // (v1.7.6): số live là tốc độ TỨC THỜI
+                                // từng khoảng, số cuối vẫn là trung bình
+                                // cả lần đo (như tải xuống).
+                                val prevBytes = lastBytes.getAndSet(total)
+                                val prevTime = lastTime.getAndSet(now)
+                                val dTime = (now - prevTime) / 1000.0
+                                if (dTime > 0) onSpeed((total - prevBytes) * 8 / dTime / 1e6)
                             }
                         }
                         out.flush()

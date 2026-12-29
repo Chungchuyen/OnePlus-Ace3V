@@ -2198,6 +2198,16 @@ private fun CompletedTaskCard(
                             } else {
                                 ""
                             },
+                            // Giờ tải xong (v1.7.6): completedAt đã lưu sẵn
+                            // lúc tải xong; file cũ không có giờ thì bỏ qua.
+                            if (task.completedAt > 0) {
+                                java.text.SimpleDateFormat(
+                                    "HH:mm dd/MM",
+                                    java.util.Locale.getDefault()
+                                ).format(java.util.Date(task.completedAt))
+                            } else {
+                                ""
+                            },
                         ).filter { it.isNotBlank() }.joinToString(" · "),
                         color = COUITheme.colorScheme.labelSecondary,
                         fontSize = 12.sp,
