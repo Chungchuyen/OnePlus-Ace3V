@@ -26,14 +26,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -41,8 +39,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
@@ -82,7 +78,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,6 +87,7 @@ import com.quicktoolbox.kt.BackupEncryption
 import com.quicktoolbox.kt.RootShell
 import com.quicktoolbox.kt.ScriptInstaller
 import com.quicktoolbox.kt.guard.ui.components.AppRefreshProgress
+import com.quicktoolbox.kt.ui.CouiPageScaffold
 import com.quicktoolbox.kt.guard.ui.components.AquamorphicCard
 import com.quicktoolbox.kt.guard.ui.icons.rounded.DeleteOutline
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
@@ -4036,62 +4033,19 @@ fun ModuleTabScreen(
     PasswordSheet(pwReq, onDismiss = { pwReq = null })
 }
 
-/**
- * Thẻ tên module "Sao lưu và khôi phục" (v1.7.7, đồng bộ đầu trang
- * Premium): thay thẻ tên app ở đầu trang cố định khi mở màn này từ
- * Premium — nút trở về bên trái (về danh sách Premium), tên module
- * ở giữa, nút Làm mới của module bên phải. Cùng ngôn ngữ thẻ tên app
- * ([OverviewHeader]): lề ngang 16dp, tiêu đề 26sp SemiBold; chiều cao
- * đo động qua onSizeChanged ở khung nên topPadding tự theo.
- */
-@Composable
-fun BackupModuleHeader(
-    refreshing: Boolean,
-    onRefresh: () -> Unit,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = AquamorphicTheme.colors
-    Row(
-        modifier.fillMaxWidth().statusBarsPadding()
-            .padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                Icons.AutoMirrored.Rounded.ArrowBack, null,
-                tint = colors.textPrimary, modifier = Modifier.size(24.dp)
-            )
-        }
-        Text(
-            text = "Sao lưu và khôi phục",
-            fontSize = 26.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelPrimary,
-            modifier = Modifier.weight(1f).padding(start = 8.dp)
-        )
-        if (refreshing) AppRefreshProgress(small = true)
-        else IconButton(onClick = onRefresh) {
-            Icon(
-                Icons.Rounded.Refresh, "Làm mới",
-                tint = colors.textPrimary, modifier = Modifier.size(24.dp)
-            )
-        }
-    }
-}
 
 /**
- * Hàng tiêu đề + thanh chọn Ứng dụng/Module của Sao lưu và khôi phục,
- * vẽ ở ĐẦU NỘI DUNG CUỘN của từng phần (v1.5.3, Nguyễn chốt kèm ảnh
- * v1.5.2: trang này chỉ cố định thẻ tên app). Trước đây hàng này nằm
- * trong header kính mờ cố định của khung còn thanh Sao lưu/Khôi phục ở
- * đầu nội dung cuộn, topPadding cấp cho pane phụ thuộc chiều cao header
- * đo qua onSizeChanged — hai thanh ở hai lớp khác nhau nên chồng đè
- * nhau trên máy. Nay tiêu đề + cả hai thanh chọn cùng một cột cuộn
- * (TabColumn đã lề ngang 16dp), thứ tự layout tự bảo đảm không chồng;
- * chỉ thẻ tên app cố định + kính mờ khi cuộn như mọi trang.
- * v1.7.7: tiêu đề + nút trở về chuyển lên thẻ tên module cố định
- * ([BackupModuleHeader]), ở đây chỉ còn thanh phân đoạn.
+ * Thanh chọn Ứng dụng/Module của Sao lưu và khôi phục, vẽ ở ĐẦU NỘI
+ * DUNG CUỘN của từng phần (v1.5.3, Nguyễn chốt kèm ảnh v1.5.2).
+ * Trước đây hàng này nằm trong header kính mờ cố định của khung còn
+ * thanh Sao lưu/Khôi phục ở đầu nội dung cuộn, topPadding cấp cho pane
+ * phụ thuộc chiều cao header đo qua onSizeChanged — hai thanh ở hai
+ * lớp khác nhau nên chồng đè nhau trên máy. Nay cả hai thanh chọn
+ * cùng một cột cuộn (TabColumn đã lề ngang 16dp), thứ tự layout tự
+ * bảo đảm không chồng; chỉ đầu trang cố định + kính mờ khi cuộn
+ * như mọi trang.
+ * v1.7.8: tiêu đề + nút trở về/làm mới nằm trong đầu trang chuẩn
+ * (CouiPageScaffold) của màn này; ở đây chỉ còn thanh phân đoạn.
  */
 @Composable
 fun BackupRestoreHeader(
@@ -4099,9 +4053,8 @@ fun BackupRestoreHeader(
     onPartChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // v1.7.7: hàng tiêu đề + nút trở về đã lên thẻ tên module cố định
-    // ([BackupModuleHeader]); ở đây chỉ còn thanh phân đoạn cuộn theo
-    // nội dung như cũ.
+    // v1.7.8: tiêu đề + nút trở về/làm mới nằm trong đầu trang chuẩn
+    // của màn; ở đây chỉ còn thanh phân đoạn cuộn theo nội dung.
     Column(modifier.fillMaxWidth()) {
         SegRow(
             options = listOf("app" to "Ứng dụng", "module" to "Module"),
@@ -4119,18 +4072,20 @@ fun BackupRestoreHeader(
  * Phần đã mở được giữ trong composition (ẩn ngoài màn hình) nên chuyển
  * qua lại không nạp lại dữ liệu root, không mất lựa chọn/cuộn.
  * [part] do khung sở hữu ("app"/"module") để tìm kiếm/intent cũ mở đúng
- * phần. Chỉ thẻ tên app cố định + kính mờ khi cuộn như mọi trang
- * (v1.7.7): hàng tiêu đề + nút trở về đã lên thẻ tên module cố định
- * ([BackupModuleHeader]) ở đầu trang khung; thanh Ứng dụng/Module
+ * phần. Đầu trang chuẩn COUI (tiêu đề lớn thu gọn, CouiPageScaffold)
+ * của riêng màn này (v1.7.8): nút trở về về danh sách Premium, nút
+ * Làm mới của module bên phải; thanh Ứng dụng/Module
  * ([BackupRestoreHeader]) vẫn ở đầu nội dung cuộn của từng phần qua
- * topContent, [topPadding] là chiều cao thẻ tên module và đi thẳng
- * vào nội dung cuộn để nội dung chui dưới kính mờ.
+ * topContent, khoảng chừa đầu trang lấy từ scope.contentPadding của
+ * scaffold để nội dung chui dưới kính mờ.
  */
 @Composable
 fun BackupRestoreScreen(
     modifier: Modifier = Modifier,
-    topPadding: Dp = 0.dp,
     bottomPadding: Dp = 28.dp,
+    onBack: (() -> Unit)? = null,
+    onRefresh: (() -> Unit)? = null,
+    refreshing: Boolean = false,
     part: String = "app",
     appRefreshKey: Int = 0,
     moduleRefreshKey: Int = 0,
@@ -4152,7 +4107,27 @@ fun BackupRestoreScreen(
     LaunchedEffect(part) {
         if (part !in visited) visited = visited + part
     }
-    Box(modifier.fillMaxSize()) {
+    // v1.7.8: đầu trang chuẩn COUI (tiêu đề lớn thu gọn như
+    // ColorTweaks/Coogle/FCMfix) thay thẻ tên module cố định; khung
+    // không vẽ header khi màn này mở (xem ComposeMainActivity).
+    CouiPageScaffold(
+        title = "Sao lưu và khôi phục",
+        modifier = modifier,
+        onBack = onBack,
+        actions = {
+            if (refreshing) AppRefreshProgress(small = true)
+            else IconButton(onClick = { onRefresh?.invoke() }) {
+                Icon(
+                    Icons.Rounded.Refresh, "Làm mới",
+                    tint = colors.textPrimary, modifier = Modifier.size(24.dp)
+                )
+            }
+        },
+    ) { scope ->
+    Box(
+        Modifier.fillMaxSize()
+            .nestedScroll(scope.scrollBehavior.nestedScrollConnection)
+    ) {
         @Composable
         fun Part(key: String, content: @Composable () -> Unit) {
             if (key in visited || key == part) {
@@ -4179,7 +4154,7 @@ fun BackupRestoreScreen(
             AppsTabScreen(
                 Modifier.fillMaxSize(), appRefreshKey,
                 onShowLog = onShowLog, bottomPadding = bottomPadding,
-                topPadding = topPadding,
+                topPadding = scope.contentPadding.calculateTopPadding(),
                 modeRequest = appModeRequest, modeNonce = appModeNonce,
                 extOn = extOn, sysOn = sysOn,
                 onExtChange = onExtChange, onSysChange = onSysChange,
@@ -4190,11 +4165,12 @@ fun BackupRestoreScreen(
             ModuleTabScreen(
                 Modifier.fillMaxSize(), moduleRefreshKey,
                 onShowLog = onShowLog, bottomPadding = bottomPadding,
-                topPadding = topPadding,
+                topPadding = scope.contentPadding.calculateTopPadding(),
                 modeRequest = moduleModeRequest, modeNonce = moduleModeNonce,
                 topContent = { BackupRestoreHeader(part, onPartChange) }
             )
         }
+    }
     }
 }
 
