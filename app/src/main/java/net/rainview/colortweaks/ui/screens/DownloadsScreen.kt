@@ -1334,7 +1334,6 @@ fun DownloadsScreen(
     }
 }
 
-@Composable
 /**
  * Thanh chọn nhiều file tab Đã xong (v1.7.5): thay chỗ hàng segmented
  * tab khi đang chọn; số file + nút chung, X thoát chế độ chọn. Nút
@@ -1389,6 +1388,7 @@ private fun DoneSelectionBar(
     }
 }
 
+@Composable
 private fun DownloadSegmentedTabs(selectedIndex: Int, onSelect: (Int) -> Unit) {
     // Segmented tabs gốc COUI (TabRowWithContour: viên nang + chỉ báo
     // trượt của COUISegmentButtonLayout, Skill COUI mục Tabs), thay

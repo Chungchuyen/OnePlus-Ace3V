@@ -1206,7 +1206,7 @@ object DownloadActions {
      * Chia sẻ nhiều file một lần (v1.7.5, chọn nhiều file tab Đã xong):
      * ACTION_SEND_MULTIPLE + EXTRA_STREAM là danh sách URI, ClipData
      * chứa đủ các URI để app nhận được quyền đọc từng file. Mime type
-     * "*/*" vì các file chọn có thể khác loại nhau.
+     * chung vì các file chọn có thể khác loại nhau.
      */
     fun shareFiles(context: Context, tasks: List<DownloadTask>): Result<Unit> =
         runCatching {
