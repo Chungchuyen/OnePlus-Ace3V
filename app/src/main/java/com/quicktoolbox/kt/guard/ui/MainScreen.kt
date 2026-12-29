@@ -37,6 +37,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Refresh
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Backup
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Memory
 import com.quicktoolbox.kt.guard.ui.icons.rounded.PowerSettingsNew
@@ -47,7 +48,6 @@ import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.Scaffold
 import io.github.suqi8.coui.kmp.basic.Surface
 import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.icon.COUIIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -558,8 +558,8 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
 
                             // Các nút tròn 40dp như .acts/.ib của app chính:
                             // nút Home, làm mới và nguồn đều là IconButton
-                            // COUI (v1.7.5), chỉ khác glyph (Refresh lấy
-                            // từ COUIIcons, nguồn giữ vector Material cũ).
+                            // COUI (v1.7.5), chỉ khác glyph (cả hai giữ
+                            // vector Material cũ vì COUIIcons không có Refresh).
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -573,7 +573,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                                         AppRefreshProgress(small = true)
                                     } else {
                                         Icon(
-                                            imageVector = COUIIcons.Refresh,
+                                            imageVector = Icons.Rounded.Refresh,
                                             contentDescription = strings.refresh,
                                             tint = colors.textPrimary,
                                             modifier = Modifier.size(24.dp)
