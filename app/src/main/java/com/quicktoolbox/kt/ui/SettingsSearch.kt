@@ -1099,8 +1099,9 @@ fun GlobalSearchSection(
                         PinButton(
                             pinned = state.isFavorite(item.title),
                             title = item.title,
+                            onClick = { state.toggleFavorite(item.title) },
                             small = true,
-                        ) { state.toggleFavorite(item.title) }
+                        )
                         if (spec != null) {
                             // (v1.7.6): sao với công tắc/dropdown cách nhau
                             // 8dp — trước đây dính sát 0dp vì Row của hàng
