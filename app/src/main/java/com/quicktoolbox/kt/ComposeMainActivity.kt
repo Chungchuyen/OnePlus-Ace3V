@@ -75,7 +75,6 @@ import com.quicktoolbox.kt.guard.ui.components.CouiTabItem
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Download
 import io.github.suqi8.coui.kmp.icon.extended.Home
-import com.quicktoolbox.kt.ui.BackupModuleHeader
 import com.quicktoolbox.kt.ui.BackupRestoreScreen
 import com.quicktoolbox.kt.ui.GlobalSearchSection
 import com.quicktoolbox.kt.ui.NativeActions
@@ -903,8 +902,14 @@ private fun MainShell(
             Pane("backup") {
                 BackupRestoreScreen(
                     modifier = Modifier.fillMaxSize(),
-                    topPadding = headerHeight,
                     bottomPadding = bottomInset + 16.dp,
+                    // v1.7.8: màn Sao lưu tự vẽ đầu trang chuẩn
+                    // (CouiPageScaffold); khung không vẽ header nữa.
+                    onBack = { backupOpen = false },
+                    onRefresh = {
+                        triggerRefresh(if (backupPart == "module") "mr" else "ab")
+                    },
+                    refreshing = refreshingPane == "ab" || refreshingPane == "mr",
                     part = backupPart,
                     appRefreshKey = refreshKeyFor("ab"),
                     moduleRefreshKey = refreshKeyFor("mr"),
@@ -988,28 +993,18 @@ private fun MainShell(
         // Thẻ tên app phủ trên nội dung, NGOÀI vùng ghi backdrop:
         // kính mờ qua TopAppBarGlow trong CouiGlowHeader (sàn glow
         // 30dp, heightOffsetLimit ghim 0).
-        CouiGlowHeader(
-            backdrop = tabBackdrop,
-            scrollBehavior = headerScrollBehavior,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
-        ) {
-            // Đầu trang thẻ tên module (v1.7.7): khi mở Sao lưu và khôi
-            // phục từ Premium thì thẻ tên module thay thẻ tên app; các
-            // trang khác giữ nguyên thẻ tên app. headerHeight đo động
-            // qua onSizeChanged nên topPadding tự theo chiều cao thẻ
-            // đang hiện (thẻ module ngắn hơn thẻ app).
-            if (backupOpen) {
-                BackupModuleHeader(
-                    refreshing = refreshingPane == "ab" || refreshingPane == "mr",
-                    onRefresh = {
-                        triggerRefresh(if (backupPart == "module") "mr" else "ab")
-                    },
-                    onBack = { backupOpen = false }
-                )
-            } else {
+        // v1.7.8: khung không vẽ header khi màn Sao lưu mở — màn đó
+        // tự vẽ đầu trang chuẩn (CouiPageScaffold); headerHeight khi
+        // đó không đo lại, quay lại màn khác nó đo lại như cũ.
+        if (!backupOpen) {
+            CouiGlowHeader(
+                backdrop = tabBackdrop,
+                scrollBehavior = headerScrollBehavior,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
+            ) {
                 OverviewHeader(
                     actions = actions,
                     rooted = rooted,
@@ -1032,8 +1027,6 @@ private fun MainShell(
                     onOpenPremium = { premiumOpen = true }
                 )
             }
-            // Nút Làm mới ở thẻ tên module vẫn nạp lại phần Sao lưu/Khôi
-            // phục đang mở (refreshKey ab/mr) như nút ở thẻ tên app cũ.
         }
         }
         // Panel Nguồn/Premium nằm trong CouiOverlayHost dùng

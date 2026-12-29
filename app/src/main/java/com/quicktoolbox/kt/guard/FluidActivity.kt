@@ -12,49 +12,44 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalOverscrollConfiguration
-import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.Scaffold
-import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quicktoolbox.kt.R
 import com.quicktoolbox.kt.guard.data.AppLanguage
 import com.quicktoolbox.kt.guard.data.ThemeMode
-import com.quicktoolbox.kt.guard.ui.components.CouiGlowHeader
 import com.quicktoolbox.kt.guard.ui.components.couiRecord
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import com.quicktoolbox.kt.guard.ui.components.CouiOverlayHost
 import com.quicktoolbox.kt.guard.ui.components.CustomizeTabContent
+import com.quicktoolbox.kt.guard.ui.components.CouiFloatingTabBar
+import com.quicktoolbox.kt.guard.ui.components.CouiTabItem
+import com.quicktoolbox.kt.guard.ui.icons.rounded.MusicNote
+import com.quicktoolbox.kt.guard.ui.icons.rounded.Tune
+import com.quicktoolbox.kt.guard.ui.icons.rounded.GraphicEq
+import com.quicktoolbox.kt.guard.ui.icons.rounded.Storage
+import com.quicktoolbox.kt.ui.CouiPageTopBar
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.quicktoolbox.kt.guard.ui.components.rememberCouiBackdrop
 import io.github.suqi8.coui.kmp.basic.SnackbarHost as CouiSnackbarHost
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState as CouiSnackbarHostState
@@ -139,8 +134,45 @@ class FluidActivity : ComponentActivity() {
                     val backdrop = rememberCouiBackdrop()
                     // Kính mờ đầu trang (v1.4.0): header phủ trên nội dung.
                     val headerScrollBehavior = COUIScrollBehavior()
-                    val density = LocalDensity.current
-                    var headerHeight by remember { mutableStateOf(84.dp) }
+                    // v1.7.8: trạng thái tab 4 mục (Lời bài / Hiển thị /
+                    // Hiệu ứng / Nguồn) — thanh tab đã xuống bottomBar
+                    // của Scaffold nên state ở đây; CustomizeTabContent
+                    // chỉ nhận sectionPagerState để vẽ pager nội dung.
+                    var activeSection by rememberSaveable { mutableIntStateOf(0) } // 0=Lời bài, 1=Hiển thị, 2=Hiệu ứng, 3=Nguồn
+                    // Chuyển mục con theo Skill COUI như Coogle/app chính:
+                    // HorizontalPager gốc foundation (ấn tab
+                    // animateScrollToPage, vuốt theo ngón tay, snap 0.07
+                    // như Coogle). beyondViewportPageCount = 3 giữ cả 4
+                    // mục composed nên cuộn/trạng thái từng mục không mất.
+                    val sectionPagerState = rememberPagerState(
+                        initialPage = activeSection,
+                        pageCount = { 4 }
+                    )
+                    val sectionPagerScope = rememberCoroutineScope()
+                    LaunchedEffect(activeSection) {
+                        if (sectionPagerState.settledPage != activeSection &&
+                            !sectionPagerState.isScrollInProgress
+                        ) {
+                            sectionPagerState.animateScrollToPage(activeSection)
+                        }
+                    }
+                    LaunchedEffect(sectionPagerState) {
+                        snapshotFlow { sectionPagerState.settledPage }.collect { page ->
+                            if (activeSection != page) activeSection = page
+                        }
+                    }
+                    // Icon tab sáng ổn định như Guard (v1.6.9): bỏ công thức
+                    // currentPage ± 1 theo dấu lệch gây nhảy loạn khi qua nửa trang.
+                    // Vuốt tay icon theo currentPage (đổi một lần qua nửa trang);
+                    // ấn tab activeSection là đích ngay nên icon sáng đích ngay.
+                    val displaySection =
+                        if (sectionPagerState.isScrollInProgress &&
+                            activeSection == sectionPagerState.settledPage
+                        ) {
+                            sectionPagerState.currentPage
+                        } else {
+                            activeSection
+                        }
                     LaunchedEffect(state.snackbarMessage) {
                         val msg = state.snackbarMessage
                         if (!msg.isNullOrBlank()) {
@@ -152,6 +184,35 @@ class FluidActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize()) {
                     Scaffold(
                         containerColor = colors.background,
+                        // v1.7.8: đầu trang chuẩn COUI (tiêu đề lớn thu gọn
+                        // như ColorTweaks/Coogle/FCMfix) thay header cố định
+                        // CouiGlowHeader; thanh tab 4 mục xuống cuối trang.
+                        topBar = {
+                            CouiPageTopBar(
+                                title = "Lời bài hát Fluid Cloud",
+                                scrollBehavior = headerScrollBehavior,
+                                backdrop = backdrop,
+                                onBack = { backToMain() },
+                            )
+                        },
+                        bottomBar = {
+                            CouiFloatingTabBar(
+                                items = listOf(
+                                    CouiTabItem("Lời bài", Icons.Rounded.MusicNote),
+                                    CouiTabItem("Hiển thị", Icons.Rounded.Tune),
+                                    CouiTabItem("Hiệu ứng", Icons.Rounded.GraphicEq),
+                                    CouiTabItem("Nguồn", Icons.Rounded.Storage),
+                                ),
+                                selectedIndex = displaySection,
+                                onSelect = { index ->
+                                    activeSection = index
+                                    sectionPagerScope.launch {
+                                        sectionPagerState.animateScrollToPage(index)
+                                    }
+                                },
+                                backdrop = backdrop,
+                            )
+                        },
                         snackbarHost = {
                             Box(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
                                 CouiSnackbarHost(state = couiSnackbarHostState)
@@ -163,7 +224,12 @@ class FluidActivity : ComponentActivity() {
                                 .fillMaxSize()
                                 .nestedScroll(headerScrollBehavior.nestedScrollConnection)
                                 .couiRecord(backdrop)
-                                .padding(start = 16.dp, end = 16.dp, top = headerHeight + 6.dp, bottom = 16.dp)
+                                .padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = innerPadding.calculateTopPadding() + 12.dp,
+                                    bottom = innerPadding.calculateBottomPadding() + 8.dp
+                                )
                                 .navigationBarsPadding()
                         ) {
                             CustomizeTabContent(
@@ -196,48 +262,10 @@ class FluidActivity : ComponentActivity() {
                                 },
                                 onShowMessage = { msg -> viewModel.showSnackbar(msg) },
                                 modifier = Modifier.fillMaxSize(),
-                                backdrop = null
+                                backdrop = null,
+                                sectionPagerState = sectionPagerState
                             )
                         }
-                    }
-                    CouiGlowHeader(
-                        backdrop = backdrop,
-                        scrollBehavior = headerScrollBehavior,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
-                    ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .statusBarsPadding()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                // v1.7.7 (đồng bộ đầu trang Premium): nút
-                                // trở về COUI thay nút tròn vẽ tay 48dp;
-                                // trở về mở thẳng app chính, nút Home bỏ.
-                                IconButton(onClick = { backToMain() }) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = "Quay lại",
-                                        tint = colors.textPrimary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                                Text(
-                                    text = "Lời bài hát Fluid Cloud",
-                                    fontSize = 26.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = (-0.2).sp,
-                                    color = colors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
                     }
                     }
                     }

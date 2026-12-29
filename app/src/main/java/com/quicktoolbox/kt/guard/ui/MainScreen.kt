@@ -14,28 +14,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
-import com.quicktoolbox.kt.guard.ui.components.CouiGlowHeader
 import io.github.suqi8.coui.kmp.basic.COUIScrollBehavior
 import io.github.suqi8.coui.kmp.utils.overScrollVertical
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Refresh
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Backup
 import com.quicktoolbox.kt.guard.ui.icons.rounded.Memory
@@ -45,8 +39,6 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.SystemUpdateAlt
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.Scaffold
-import io.github.suqi8.coui.kmp.basic.Surface
-import io.github.suqi8.coui.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,16 +48,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.quicktoolbox.kt.BuildConfig
 import com.quicktoolbox.kt.guard.data.AppLanguage
 import com.quicktoolbox.kt.guard.data.GuardPartition
 import com.quicktoolbox.kt.guard.data.MainTab
@@ -74,6 +61,7 @@ import com.quicktoolbox.kt.guard.ui.components.CouiFloatingScrim
 import com.quicktoolbox.kt.guard.ui.components.CouiOverlayHost
 import com.quicktoolbox.kt.guard.ui.components.couiRecord
 import com.quicktoolbox.kt.guard.ui.components.rememberCouiBackdrop
+import com.quicktoolbox.kt.ui.CouiPageTopBar
 import io.github.suqi8.coui.kmp.basic.Card as CouiCard
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.SnackbarHost as CouiSnackbarHost
@@ -108,7 +96,10 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
     val backdrop = rememberCouiBackdrop()
     // Kính mờ đầu trang (v1.4.0): header phủ trên nội dung tab.
     val headerScrollBehavior = COUIScrollBehavior()
-    var headerHeight by remember { mutableStateOf(110.dp) }
+    // v1.7.8: isBusy dùng cả trong topBar (CouiPageTopBar nằm ngoài
+    // lambda nội dung Scaffold) nên phải khai báo ở đây, không để
+    // trong lambda như trước.
+    val isBusy = state.isImportingFile || state.flashLogState.isRunning
 
     var showPowerSheet by remember { mutableStateOf(false) }
     var showPartitionPicker by remember { mutableStateOf(false) }
@@ -254,6 +245,55 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
     ) {
         Scaffold(
             containerColor = colors.background,
+            // v1.7.8: đầu trang chuẩn COUI (tiêu đề lớn thu gọn như
+            // ColorTweaks/Coogle/FCMfix) thay header cố định CouiGlowHeader.
+            // Chip Root/phiên bản đã bỏ (trùng thẻ tên app ở Tổng quan).
+            topBar = {
+                CouiPageTopBar(
+                    title = "OnePlus Guard",
+                    scrollBehavior = headerScrollBehavior,
+                    backdrop = backdrop,
+                    onBack = onBackToMain,
+                    actions = {
+                        // Các nút tròn 40dp như .acts/.ib của app chính:
+                        // nút làm mới và nguồn đều là IconButton COUI
+                        // (v1.7.5), chỉ khác glyph (cả hai giữ vector
+                        // Material cũ vì COUIIcons không có Refresh).
+                        IconButton(
+                            onClick = { viewModel.refreshDeviceInfo() },
+                            enabled = !state.isRefreshingDevice,
+                        ) {
+                            if (state.isRefreshingDevice) {
+                                AppRefreshProgress(small = true)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = strings.refresh,
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { showPowerSheet = true },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PowerSettingsNew,
+                                contentDescription = strings.powerOptions,
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    },
+                    bottomContent = {
+                        if (state.isImportingFile || state.isScanningPayload) {
+                            com.quicktoolbox.kt.guard.ui.components.AppLinearProgress(
+                                modifier = Modifier.fillMaxWidth().height(2.dp),
+                            )
+                        }
+                    },
+                )
+            },
             snackbarHost = {
                 Box(Modifier.padding(bottom = navBarHeightDp + 8.dp)) {
                     CouiSnackbarHost(state = couiSnackbarHostState)
@@ -261,7 +301,6 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
 
             },
         ) { innerPadding ->
-            val isBusy = state.isImportingFile || state.flashLogState.isRunning
 
             HorizontalPager(
                 state = pagerState,
@@ -293,7 +332,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                                 .padding(
                                     start = 16.dp,
                                     end = 16.dp,
-                                    top = headerHeight + 6.dp,
+                                    top = innerPadding.calculateTopPadding() + 12.dp,
                                     bottom = navBarHeightDp + 10.dp
                                 )
                         ) {
@@ -326,9 +365,8 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                         // đúng mẫu CouiPage/Coogle (Skill COUI): tab ít
                         // nội dung (Flash thủ công/Sau OTA) vẫn kéo cuộn
                         // lên được như các trang ít nội dung khác, nội
-                        // dung chui dưới header kính mờ cố định
-                        // (CouiGlowHeader ngoài vùng ghi backdrop, sàn
-                        // glow 30dp, heightOffsetLimit ghim 0). Cột
+                        // dung chui dưới đầu trang kính mờ chuẩn
+                        // (CouiPageTopBar ngoài vùng ghi backdrop). Cột
                         // verticalScroll cũ không có over-scroll COUI,
                         // nội dung vừa màn hình là đứng yên, đầu trang
                         // chỉ lấy mẫu nền trống. Khoảng chừa đầu/đáy
@@ -341,7 +379,7 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                             contentPadding = PaddingValues(
                                 start = 16.dp,
                                 end = 16.dp,
-                                top = headerHeight + 6.dp,
+                                top = innerPadding.calculateTopPadding() + 12.dp,
                                 bottom = navBarHeightDp + 28.dp
                             ),
                         ) {
@@ -442,156 +480,6 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
             }
         }
 
-        // Header phủ trên nội dung, ngoài vùng ghi backdrop (glow lấy
-        // mẫu nội dung cuộn qua dưới header như Coogle).
-        CouiGlowHeader(
-            backdrop = backdrop,
-            scrollBehavior = headerScrollBehavior,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
-        ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            // Nút trở về COUI về app chính (v1.7.7, đồng
-                            // bộ đầu trang Premium): nút mũi tên thay nút
-                            // tròn vẽ tay 40dp; nút Home bỏ vì trở về đã
-                            // mở thẳng app chính (onBackToMain).
-                            IconButton(onClick = onBackToMain) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = strings.back,
-                                    tint = colors.textPrimary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            Text(
-                                text = "OnePlus Guard",
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = (-0.2).sp,
-                                color = colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            // Nhãn Root + phiên bản, như .tags của app chính
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                val isRooted = state.deviceInfo.isRooted
-                                val badgeColor = if (isRooted) colors.success else colors.danger
-                                Surface(
-                                    shape = CircleShape,
-                                    color = colors.cardSurface,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
-
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(badgeColor)
-                                        )
-                                        Text(
-                                            text = if (isRooted) "Root" else strings.noRoot,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (isRooted) colors.success else colors.danger,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
-                                }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = colors.cardSurface,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
-
-                                ) {
-                                    Text(
-                                        text = "v" + BuildConfig.VERSION_NAME,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.textSecondary,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-
-                            // Các nút tròn 40dp như .acts/.ib của app chính:
-                            // nút làm mới và nguồn đều là IconButton COUI
-                            // (v1.7.5), chỉ khác glyph (cả hai giữ vector
-                            // Material cũ vì COUIIcons không có Refresh).
-                            // Nút Home đã bỏ ở v1.7.7 (trở về = về app chính).
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                IconButton(
-                                    onClick = { viewModel.refreshDeviceInfo() },
-                                    enabled = !state.isRefreshingDevice,
-                                ) {
-                                    if (state.isRefreshingDevice) {
-                                        AppRefreshProgress(small = true)
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Refresh,
-                                            contentDescription = strings.refresh,
-                                            tint = colors.textPrimary,
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                    }
-                                }
-                                IconButton(
-                                    onClick = { showPowerSheet = true },
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PowerSettingsNew,
-                                        contentDescription = strings.powerOptions,
-                                        tint = colors.textPrimary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (state.isImportingFile || state.isScanningPayload) {
-                        com.quicktoolbox.kt.guard.ui.components.AppLinearProgress(
-                            modifier = Modifier.fillMaxWidth().height(2.dp),
-                        )
-                    }
-                }
-        }
 
         // Fade đáy COUI dưới thanh tab nổi kính (Skill core rule 9).
         CouiFloatingScrim(Modifier.align(Alignment.BottomCenter))

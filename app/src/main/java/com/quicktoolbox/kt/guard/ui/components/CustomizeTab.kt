@@ -3,8 +3,7 @@ package com.quicktoolbox.kt.guard.ui.components
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.pager.PagerState
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -41,8 +40,6 @@ import com.quicktoolbox.kt.guard.ui.icons.rounded.ArrowUpward
 import com.quicktoolbox.kt.guard.ui.icons.rounded.DeleteOutline
 import com.quicktoolbox.kt.guard.ui.icons.rounded.GraphicEq
 import com.quicktoolbox.kt.guard.ui.icons.rounded.MusicNote
-import com.quicktoolbox.kt.guard.ui.icons.rounded.Storage
-import com.quicktoolbox.kt.guard.ui.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Refresh
 import com.quicktoolbox.kt.guard.ui.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
@@ -57,7 +54,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -81,13 +77,7 @@ import com.quicktoolbox.kt.guard.data.AppLanguage
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import io.github.suqi8.coui.kmp.basic.Card as CouiCard
 import io.github.suqi8.coui.kmp.basic.Chip as CouiChip
-import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
-import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarDefaults
-import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
-import io.github.suqi8.coui.kmp.blur.ViewBlurStyle
-import io.github.suqi8.coui.kmp.blur.couiViewBlur
-import io.github.suqi8.coui.kmp.effect.MaterialBackdropSpec
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import shop.terramoor.github.io.settings.ColorLyricBridge
 import shop.terramoor.github.io.settings.FluidLyricsUiState
@@ -110,47 +100,17 @@ fun CustomizeTabContent(
     onResetLyricsDefaults: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
-    backdrop: LayerBackdrop? = null
+    backdrop: LayerBackdrop? = null,
+    // v1.7.8: trạng thái mục con (pager + mục đang chọn) do FluidActivity
+    // sở hữu — thanh tab 4 mục đã chuyển xuống bottomBar của activity,
+    // ở đây chỉ còn thẻ nội dung với pager.
+    sectionPagerState: PagerState,
 ) {
     val colors = AquamorphicTheme.colors
     val isVi = true // Tab Tùy biến/Fluid Cloud chỉ dùng tiếng Việt (chốt của Nguyễn)
-    var activeSection by rememberSaveable { mutableIntStateOf(0) } // 0=Lyrics, 1=Display, 2=Effects, 3=Sources
-    // Chuyển mục con theo Skill COUI như Coogle/app chính: HorizontalPager
-    // gốc foundation (ấn tab animateScrollToPage, vuốt theo ngón tay, snap
-    // 0.07 như Coogle), thay swipeTabs tự chế đổi tức thì.
-    // beyondViewportPageCount = 3 giữ cả 4 mục composed nên cuộn/trạng
-    // thái từng mục không mất; mục con chỉ đọc lyricsState, không chạy
-    // lệnh lúc compose. Thẻ chứa vẫn ghi vào backdrop như cũ (thanh tab
-    // con kính mờ lấy mẫu), dialog/sheet nằm ngoài pager.
-    val sectionPagerState = rememberPagerState(
-        initialPage = activeSection,
-        pageCount = { 4 }
-    )
-    val sectionPagerScope = rememberCoroutineScope()
-    LaunchedEffect(activeSection) {
-        if (sectionPagerState.settledPage != activeSection &&
-            !sectionPagerState.isScrollInProgress
-        ) {
-            sectionPagerState.animateScrollToPage(activeSection)
-        }
-    }
-    LaunchedEffect(sectionPagerState) {
-        snapshotFlow { sectionPagerState.settledPage }.collect { page ->
-            if (activeSection != page) activeSection = page
-        }
-    }
-    // Icon tab sáng ổn định như Guard (v1.6.9): bỏ công thức
-    // currentPage ± 1 theo dấu lệch gây nhảy loạn khi qua nửa trang.
-    // Vuốt tay icon theo currentPage (đổi một lần qua nửa trang);
-    // ấn tab activeSection là đích ngay nên icon sáng đích ngay.
-    val displaySection =
-        if (sectionPagerState.isScrollInProgress &&
-            activeSection == sectionPagerState.settledPage
-        ) {
-            sectionPagerState.currentPage
-        } else {
-            activeSection
-        }
+    // v1.7.8: activeSection + displaySection + sectionPagerScope đã chuyển
+    // lên FluidActivity cùng thanh tab 4 mục (bottomBar); pager ở đây
+    // dùng sectionPagerState do activity truyền xuống.
 
     var showPlayersSheet by remember { mutableStateOf(false) }
     var showSourceOrderSheet by remember { mutableStateOf(false) }
@@ -323,57 +283,15 @@ fun CustomizeTabContent(
         // ─────────────────────────────────────────────────────────────────────
         FluidCloudCapsulePreview(isVi = isVi, state = lyricsState)
 
-        // ─────────────────────────────────────────────────────────────────────
-        // 3. PINNED 4-WAY CATEGORY BAR (Lyrics | Display | Effects | Sources)
-        // ─────────────────────────────────────────────────────────────────────
-        // Thanh tab con COUI gốc, nền kính blur backdrop trang; nằm giữa
-        // trang nên tắt defaultWindowInsetsPadding, không đội khoảng
-        // đáy thanh điều hướng như thanh tab đáy thật.
-        val tabBackground = if (backdrop != null) {
-            Modifier.couiViewBlur(
-                backdrop = backdrop,
-                style = FloatingNavigationBarDefaults
-                    .backdropSpec(COUITheme.colorScheme.isDark)
-                    .toFluidViewBlurStyle(),
-                shape = RoundedCornerShape(FloatingNavigationBarDefaults.CornerRadius),
-            )
-        } else {
-            Modifier
-        }
-        FloatingNavigationBar(
-            backgroundModifier = tabBackground,
-            defaultWindowInsetsPadding = false,
-            color = if (backdrop != null) Color.Transparent
-            else FloatingNavigationBarDefaults.color(),
-        ) {
-            listOf(
-                "Lời bài" to Icons.Rounded.MusicNote,
-                "Hiển thị" to Icons.Rounded.Tune,
-                "Hiệu ứng" to Icons.Rounded.GraphicEq,
-                "Nguồn" to Icons.Rounded.Storage,
-            ).forEachIndexed { index, (label, icon) ->
-                FloatingNavigationBarItem(
-                    selected = displaySection == index,
-                    onClick = {
-                        activeSection = index
-                        sectionPagerScope.launch {
-                            sectionPagerState.animateScrollToPage(index)
-                        }
-                    },
-                    icon = icon,
-                    label = label,
-                    colors = FloatingNavigationBarDefaults.itemColors(
-                        selectedColor = colors.primary
-                    ),
-                )
-            }
-        }
+        // v1.7.8: thanh tab 4 mục (Lời bài / Hiển thị / Hiệu ứng / Nguồn)
+        // đã chuyển xuống bottomBar của FluidActivity (thanh tab cuối
+        // trang như FCMfix/Coogle/Guard); ở đây chỉ còn thẻ nội dung.
 
         // ─────────────────────────────────────────────────────────────────────
-        // 4. BOUNDED SCROLLABLE CONTENT CARD (Fits cleanly above NavBar!)
+        // 3. BOUNDED SCROLLABLE CONTENT CARD (Fits cleanly above NavBar!)
         // ─────────────────────────────────────────────────────────────────────
-        // Vùng nội dung ghi vào backdrop (thanh tab con + sheet blur lấy mẫu
-        // ở đây, thanh tab nằm ngoài vùng ghi nên không tự lấy mẫu).
+        // Vùng nội dung ghi vào backdrop (sheet blur lấy mẫu ở đây, thanh
+        // tab nằm ngoài vùng ghi nên không tự lấy mẫu).
         val contentModifier = Modifier
             .fillMaxWidth()
             .weight(1f)
@@ -1288,15 +1206,6 @@ private fun CustomizeSectionContent(
     }
     }
 }
-
-/** Đổi spec backdrop của thư viện sang style blur coui-blur (như CouiTabBar). */
-private fun MaterialBackdropSpec.toFluidViewBlurStyle(): ViewBlurStyle = ViewBlurStyle(
-    blurRadiusPx = blurRadiusPx,
-    layer1 = layer1,
-    mode1 = mode1,
-    layer2 = layer2,
-    mode2 = mode2,
-)
 
 @Composable
 private fun CustomizeActionRow(
