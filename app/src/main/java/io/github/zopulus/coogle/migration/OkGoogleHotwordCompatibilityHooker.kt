@@ -1,6 +1,7 @@
 // Derived from MiToverG422/ONextBox, commit 1ce6ad3559c9c6ba33f8d8179b1ede55198961e2. GPL-3.0. See LICENSE and NOTICE.txt.
 package io.github.zopulus.coogle.migration
 
+import android.content.AttributionSource
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
@@ -31,6 +32,16 @@ internal object OkGoogleHotwordCompatibilityHooker {
     private val permissionManagerClasses = listOf(
         "com.android.server.pm.permission.PermissionManagerService",
         "com.android.server.pm.permission.PermissionManagerServiceImpl",
+        // Screen-off hotword data delivery is checked here with an
+        // AttributionSource; dropping this class in Coogle 1.6.1 broke
+        // "Ok Google" with the screen off while screen-on checks still passed.
+        "com.android.server.pm.permission.PermissionManagerService\$PermissionCheckerService",
+    )
+
+    private val enrollmentPackages = listOf(
+        "com.android.hotwordenrollment.okgoogle",
+        "com.android.hotwordenrollment.xgoogle",
+        "com.android.hotwordenrollment.ygoogle",
     )
 
     private val installedClasses = ConcurrentHashMap.newKeySet<String>()
@@ -107,39 +118,41 @@ internal object OkGoogleHotwordCompatibilityHooker {
         }
     }
 
-    // Attribution and data-delivery checks must run through Android's full permission checker.
-    // Only handle known package/UID query signatures. Never infer identity from other arguments.
+    // Identity is never trusted from a package-name string alone: every
+    // branch verifies the real UID against PackageManager. The attribution
+    // branch (PermissionCheckerService, used for screen-off hotword data
+    // delivery) verifies the UID of every link in the chain.
     private fun installPermissionCheckHook(method: Method): Boolean {
         if (method.returnType != Integer.TYPE) return false
         val text = String::class.java
-        val byUid = when (method.name) {
-            "checkUidPermission" -> {
-                val types = method.parameterTypes
-                if (!types.contentEquals(arrayOf(Integer.TYPE, text, Integer.TYPE)) &&
-                    !types.contentEquals(arrayOf(Integer.TYPE, text, text))) return false
-                true
-            }
-            "checkPermission" -> {
-                if (!method.parameterTypes.contentEquals(arrayOf(text, text, text, Integer.TYPE))) return false
-                false
-            }
+        val types = method.parameterTypes
+        val mode = when {
+            method.name == "checkPermission" && types.size >= 2 &&
+                types[0] == AttributionSource::class.java && types[1] == text -> "attribution"
+            method.name == "checkUidPermission" && types.size >= 2 &&
+                types[0] == Integer.TYPE && types[1] == text -> "uid"
+            method.name == "checkPermission" && types.size >= 2 &&
+                types[0] == text && types[1] == text -> "package"
             else -> return false
         }
         return runCatching {
             ModernHookBridge.hookInterceptor(method) { chain ->
                 val permission = chain.getArg(1) as? String
-                if (permission !in hotwordPermissions ||
-                    (!byUid && chain.getArg(0) != GOOGLE_APP_PACKAGE)) return@hookInterceptor chain.proceed()
+                if (permission !in hotwordPermissions) return@hookInterceptor chain.proceed()
                 val verified = try {
-                    val target = chain.getArg(if (byUid) 0 else 3) as Int
-                    verifiedGoogleQuery(target, byUid)
+                    when (mode) {
+                        "attribution" -> verifiedAttributionChain(chain.getArg(0) as? AttributionSource)
+                        "uid" -> verifiedGoogleQuery(chain.getArg(0) as Int, byUid = true)
+                        else -> chain.getArg(0) == GOOGLE_APP_PACKAGE &&
+                            verifiedGoogleQuery(userIdArg(chain, types.size), byUid = false)
+                    }
                 } catch (error: Exception) {
                     HookLog.w(TAG, "Hotword identity unavailable", error)
                     false
                 }
                 if (!verified) return@hookInterceptor chain.proceed()
                 if (loggedFirstCheck.compareAndSet(false, true)) {
-                    HookLog.i(TAG, "Active: verified Google hotword query $permission")
+                    HookLog.i(TAG, "Active: verified Google hotword query $permission via $mode")
                 }
                 PERMISSION_GRANTED
             }
@@ -147,6 +160,54 @@ internal object OkGoogleHotwordCompatibilityHooker {
             HookLog.w(TAG, "Failed to hook ${method.declaringClass.name}#${method.name}", it)
         }.isSuccess
     }
+
+    private fun userIdArg(chain: io.github.libxposed.api.XposedInterface.Chain, argCount: Int): Int {
+        for (index in argCount - 1 downTo 2) {
+            (chain.getArg(index) as? Int)?.let { return it }
+        }
+        return 0
+    }
+
+    private fun verifiedAttributionChain(source: AttributionSource?): Boolean {
+        if (source == null) return false
+        val caller = Binder.getCallingUid()
+        if (caller != Process.SYSTEM_UID && !isGoogleOrEnrollmentUid(caller)) return false
+        var link: AttributionSource? = source
+        var sawGoogle = false
+        var hops = 0
+        while (link != null && hops < 8) {
+            val uid = link.uid
+            when {
+                uid == Process.SYSTEM_UID -> Unit
+                isGoogleUid(uid) -> sawGoogle = true
+                isEnrollmentUid(uid) -> Unit
+                else -> return false
+            }
+            link = link.next
+            hops++
+        }
+        return sawGoogle || source.packageName == GOOGLE_APP_PACKAGE
+    }
+
+    private fun isGoogleUid(uid: Int): Boolean {
+        if (uid <= 0) return false
+        val system = AssistantRuntime.findSystemContext() ?: return false
+        val app = runCatching {
+            system.packageManager.getApplicationInfo(GOOGLE_APP_PACKAGE, 0)
+        }.getOrNull() ?: return false
+        return app.enabled && app.flags and ApplicationInfo.FLAG_SYSTEM != 0 && app.uid == uid
+    }
+
+    private fun isEnrollmentUid(uid: Int): Boolean {
+        if (uid <= 0) return false
+        val system = AssistantRuntime.findSystemContext() ?: return false
+        return enrollmentPackages.any { pkg ->
+            runCatching { system.packageManager.getApplicationInfo(pkg, 0).uid }.getOrNull() == uid
+        }
+    }
+
+    private fun isGoogleOrEnrollmentUid(uid: Int): Boolean =
+        isGoogleUid(uid) || isEnrollmentUid(uid)
 
     private fun verifiedGoogleQuery(target: Int, byUid: Boolean): Boolean {
         if (target < 0) return false
