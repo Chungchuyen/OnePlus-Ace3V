@@ -1,7 +1,10 @@
 package com.quicktoolbox.kt
 
+import android.app.BroadcastOptions
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
+import android.os.Build
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -347,6 +350,11 @@ object ConfigBackup {
                             shop.terramoor.github.io.settings.BuiltinLyricsConfig.setFluidEnabled(app, settings.enabled)
                         }
                     }
+                    // FCMfix áp muộn qua service cũng phải báo tiến trình
+                    // đã hook đọc lại cấu hình ngay.
+                    if (pending.any { it.first == "config" }) {
+                        notifyFcmfixConfigChanged(app)
+                    }
                     // Nhóm vừa áp muộn cũng phải hiện đúng trên UI module.
                     runCatching {
                         net.rainview.colortweaks.config.XposedBridgeState.refreshFromPrefs()
@@ -383,13 +391,106 @@ object ConfigBackup {
         return true
     }
 
+    /** Bản sao sâu một nhóm JSON: pendingRemote giữ bản sao này để ghi đè
+     *  sau đó lên obj gốc (vd cờ companion Coogle) không làm hỏng hàng chờ. */
+    internal fun copyGroupJson(obj: JSONObject): JSONObject = JSONObject(obj.toString())
+
+    /**
+     * Ghi cờ companion Coogle đã áp thật vào obj chờ retry remote. PHẢI giữ
+     * dạng {"t":"b","v":...} như mọi mục prefs: ghi Boolean trần làm
+     * decodeItem/localMatchesImported hỏng cả nhóm coogle, service bind
+     * muộn sẽ không áp được nhóm nào (lỗi v1.8.6).
+     */
+    internal fun markCoogleCompanionApplied(obj: JSONObject) {
+        fun flag(key: String, value: Boolean) {
+            obj.put(key, JSONObject().put("t", "b").put("v", value))
+        }
+        flag("hey_blocked", false)
+        flag("auto_blocked", false)
+        flag("caption_blocked", false)
+        flag("companion_ready", true)
+        flag("companion_known", true)
+    }
+
+    /** Hành động áp một file cờ root khi nhập. */
+    internal enum class RootFlagAction { ON, OFF, KEEP_UNKNOWN }
+
+    /**
+     * Phân biệt "vắng mặt = đang tắt" với "không đọc được lúc xuất":
+     * chỉ khi bản xuất đã kiểm chứng được bằng root (rootFilesKnown) và
+     * file nằm trong missingRootFiles mới áp chiều tắt. Bản cũ không có
+     * dấu kiểm chứng, hoặc file nằm trong unreadableRootFiles, thì giữ
+     * nguyên trạng thái hiện tại — nhập một bản xuất thiếu root không
+     * được gỡ chặn mạng/tắt giữ sáng đang chạy.
+     */
+    internal fun rootFlagAction(
+        name: String,
+        rootFiles: JSONObject?,
+        missingRootFiles: JSONArray?,
+        unreadableRootFiles: JSONArray?,
+        rootFilesKnown: Boolean,
+    ): RootFlagAction {
+        if (rootFiles?.has(name) == true) return RootFlagAction.ON
+        fun listed(arr: JSONArray?): Boolean {
+            if (arr == null) return false
+            for (i in 0 until arr.length()) if (arr.optString(i) == name) return true
+            return false
+        }
+        if (listed(unreadableRootFiles)) return RootFlagAction.KEEP_UNKNOWN
+        if (rootFilesKnown && listed(missingRootFiles)) return RootFlagAction.OFF
+        return RootFlagAction.KEEP_UNKNOWN
+    }
+
+    /** Tên broadcast FCMfix đọc lại cấu hình (đúng đường ConfigStore.save). */
+    internal fun fcmfixUpdateAction(packageName: String): String =
+        "$packageName.update.config"
+
+    /** Báo tiến trình đã hook FCMfix đọc lại cấu hình vừa nhập, như khi
+     *  người dùng bấm lưu trong màn FCMfix (ConfigStore.save). */
+    private fun notifyFcmfixConfigChanged(ctx: Context) {
+        runCatching {
+            val intent = Intent(fcmfixUpdateAction(ctx.packageName))
+            if (Build.VERSION.SDK_INT >= 34) {
+                ctx.sendBroadcast(
+                    intent, null,
+                    BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle(),
+                )
+            } else {
+                ctx.sendBroadcast(intent)
+            }
+        }
+    }
+
+    /**
+     * Hợp nhất danh sách repo đã bỏ theo dõi: quyết định bỏ của cả máy
+     * hiện tại lẫn file sao lưu đều được giữ (union, thường hoá
+     * owner/repo), để khôi phục sang máy mới không hồi sinh repo đã bỏ
+     * và nhập file cũ không xoá quyết định bỏ mới hơn trên máy này.
+     */
+    internal fun mergeUntrackedRepos(
+        current: JSONArray?,
+        imported: JSONArray?,
+    ): JSONArray {
+        val seen = linkedSetOf<String>()
+        for (arr in listOf(current, imported)) {
+            if (arr == null) continue
+            for (i in 0 until arr.length()) {
+                val v = arr.optString(i).trim().lowercase(Locale.ROOT)
+                if (v.contains("/")) seen.add(v)
+            }
+        }
+        return JSONArray(seen.toList())
+    }
+
     /**
      * Áp lại trạng thái THẬT của chặn mạng + giữ sáng sau khi khôi phục file
      * cờ. Chỉ viết lại file thì chưa đủ (xem ghi chú ở chỗ gọi): file cờ
      * chỉ là dấu hiệu, trạng thái thật sống ở rule iptables/cmd đang chạy
-     * và setting hệ thống. Vắng mặt một file cờ trong backup có nghĩa là
-     * lúc xuất nó đang TẮT (file bị xoá khi gỡ/tắt), nên áp chiều tắt cho
-     * chắc thay vì để nguyên trạng thái hiện tại.
+     * và setting hệ thống. Chỉ file cờ vắng mặt ĐÃ KIỂM CHỨNG bằng root
+     * lúc xuất (rootFilesKnown + missingRootFiles) mới nghĩa là đang TẮT;
+     * không đọc được lúc xuất (thiếu root) hoặc bản sao lưu cũ không có
+     * dấu kiểm chứng thì giữ nguyên trạng thái hiện tại, tuyệt đối không
+     * gỡ chặn mạng/tắt giữ sáng chỉ vì file nhập thiếu thông tin.
      *
      * Lệnh đúng như khi người dùng bấm công tắc trên UI: `fw.sh apply /
      * clear` như nút "Đổi" chặn mạng (TabScreens gọi `tb("fw toggle")`,
@@ -399,36 +500,46 @@ object ConfigBackup {
      * 60s mặc định) nên không kẹt UI.
      */
     private fun reapplyLiveRootState(
-        rootFiles: JSONObject,
+        root: JSONObject,
         reapplied: MutableList<String>,
         skipped: MutableList<String>,
     ) {
+        val rootFiles = root.optJSONObject("rootFiles")
+        val missing = root.optJSONArray("missingRootFiles")
+        val unreadable = root.optJSONArray("unreadableRootFiles")
+        val known = root.optBoolean("rootFilesKnown", false)
         ScriptInstaller.awaitReady()
-        if (rootFiles.has("fw_enabled")) {
-            val r = runCatching {
-                RootShell.run(ScriptInstaller.sh("fw.sh", "apply"))
-            }.getOrNull()
-            if (r != null && r.code == 0) reapplied.add("chặn mạng")
-            else skipped.add("chặn mạng (áp lại quy tắc lỗi — xem fw.log)")
-        } else {
-            val r = runCatching {
-                RootShell.run(ScriptInstaller.sh("fw.sh", "clear"))
-            }.getOrNull()
-            if (r != null && r.code == 0) reapplied.add("chặn mạng (đã gỡ)")
-            else skipped.add("chặn mạng (gỡ quy tắc lỗi — xem fw.log)")
+        fun runRoot(args: String): Boolean = runCatching {
+            RootShell.run(ScriptInstaller.sh("fw.sh", args)).code == 0
+        }.getOrDefault(false)
+        fun runTb(args: String): Boolean = runCatching {
+            RootShell.run(ScriptInstaller.sh("tb.sh", args)).code == 0
+        }.getOrDefault(false)
+        when (rootFlagAction("fw_enabled", rootFiles, missing, unreadable, known)) {
+            RootFlagAction.ON ->
+                if (runRoot("apply")) reapplied.add("chặn mạng")
+                else skipped.add("chặn mạng (áp lại quy tắc lỗi — xem fw.log)")
+            RootFlagAction.OFF ->
+                if (runRoot("clear")) reapplied.add("chặn mạng (đã gỡ)")
+                else skipped.add("chặn mạng (gỡ quy tắc lỗi — xem fw.log)")
+            RootFlagAction.KEEP_UNKNOWN ->
+                skipped.add(
+                    "chặn mạng (bản sao lưu không rõ trạng thái root lúc xuất — " +
+                        "giữ nguyên trạng thái hiện tại)",
+                )
         }
-        if (rootFiles.has("keepon.saved")) {
-            val r = runCatching {
-                RootShell.run(ScriptInstaller.sh("tb.sh", "set keepon 1"))
-            }.getOrNull()
-            if (r != null && r.code == 0) reapplied.add("giữ sáng màn hình")
-            else skipped.add("giữ sáng màn hình (áp lại lỗi)")
-        } else {
-            val r = runCatching {
-                RootShell.run(ScriptInstaller.sh("tb.sh", "set keepon 0"))
-            }.getOrNull()
-            if (r != null && r.code == 0) reapplied.add("giữ sáng màn hình (đã tắt)")
-            else skipped.add("giữ sáng màn hình (tắt lại lỗi)")
+        when (rootFlagAction("keepon.saved", rootFiles, missing, unreadable, known)) {
+            RootFlagAction.ON ->
+                if (runTb("set keepon 1")) reapplied.add("giữ sáng màn hình")
+                else skipped.add("giữ sáng màn hình (áp lại lỗi)")
+            RootFlagAction.OFF ->
+                if (runTb("set keepon 0")) reapplied.add("giữ sáng màn hình (đã tắt)")
+                else skipped.add("giữ sáng màn hình (tắt lại lỗi)")
+            RootFlagAction.KEEP_UNKNOWN ->
+                skipped.add(
+                    "giữ sáng màn hình (bản sao lưu không rõ trạng thái root lúc xuất — " +
+                        "giữ nguyên trạng thái hiện tại)",
+                )
         }
     }
 
@@ -532,21 +643,40 @@ object ConfigBackup {
         root.put("remotePrefs", remote)
         if (missing.length() > 0) root.put("missingRemoteGroups", missing)
 
-        // File cấu hình root (đọc bằng su; không có root thì bỏ qua, ghi chú trong file).
+        // File cấu hình root (đọc bằng su). Phân biệt rõ ba trạng thái:
+        // có file (rootFiles), vắng mặt đã kiểm chứng bằng root
+        // (missingRootFiles = đang tắt), không đọc được vì thiếu root
+        // (unreadableRootFiles = không rõ). Trước đây hai trạng thái sau
+        // gộp một, nhập bản xuất thiếu root bị hiểu là tắt hết.
         val rootFiles = JSONObject()
         val missingRoot = JSONArray()
+        val unreadableRoot = JSONArray()
+        var rootKnown = false
         for (name in ROOT_FILES) {
-            val r = RootShell.run("cat /data/adb/quick_toolbox/$name 2>/dev/null; echo __QT_EOF_\$?")
+            val r = RootShell.run(
+                "f=/data/adb/quick_toolbox/$name; " +
+                    "if [ -f \"\$f\" ]; then cat \"\$f\"; echo __QT_EOF_\$?; " +
+                    "elif [ \"\$(id -u 2>/dev/null)\" = 0 ]; then echo __QT_ABSENT__; " +
+                    "else echo __QT_UNREADABLE__; fi",
+            )
             val out = r.out
             val marker = out.lastIndexOf("__QT_EOF_")
-            if (marker >= 0 && out.substring(marker).contains("__QT_EOF_0")) {
-                rootFiles.put(name, out.substring(0, marker).removeSuffix("\n"))
-            } else {
-                missingRoot.put(name)
+            when {
+                marker >= 0 && out.substring(marker).contains("__QT_EOF_0") -> {
+                    rootFiles.put(name, out.substring(0, marker).removeSuffix("\n"))
+                    rootKnown = true
+                }
+                out.contains("__QT_ABSENT__") -> {
+                    missingRoot.put(name)
+                    rootKnown = true
+                }
+                else -> unreadableRoot.put(name)
             }
         }
         root.put("rootFiles", rootFiles)
+        root.put("rootFilesKnown", rootKnown)
         if (missingRoot.length() > 0) root.put("missingRootFiles", missingRoot)
+        if (unreadableRoot.length() > 0) root.put("unreadableRootFiles", unreadableRoot)
 
         // Danh sách kho GitHub đang theo dõi + hàng đợi/lịch sử tải.
         // download_center.json dùng khoá "tracked" (không phải "trackedApps")
@@ -558,6 +688,11 @@ object ConfigBackup {
             if (tracked != null) root.put("trackedApps", tracked)
             val tasks = dlJson.optJSONArray("tasks")
             if (tasks != null) root.put("downloadTasks", tasks)
+            // Danh sách repo đã bỏ theo dõi đi theo file: khôi phục sang
+            // máy mới mà thiếu danh sách này thì repo đã bỏ hồi sinh khi
+            // seed/theo dõi lại.
+            val untracked = dlJson.optJSONArray("untrackedRepos")
+            if (untracked != null) root.put("untrackedRepos", untracked)
         }
 
         // Meta profile Guard (guard_profile/profile_meta.json trong filesDir).
@@ -618,13 +753,55 @@ object ConfigBackup {
         } else ""
         // Ảnh firmware Guard (.img, hàng trăm MB) KHÔNG nằm trong file này:
         // nhập xong profile sẽ trống nếu file .img gốc không còn trên máy.
+        // Thiếu root lúc xuất: file cấu hình root không đọc được, nhập sẽ
+        // giữ nguyên chặn mạng/giữ sáng hiện tại — nói rõ trước khi nhập.
+        val unreadable = root.optJSONArray("unreadableRootFiles")
+        val rootNote = when {
+            unreadable != null && unreadable.length() > 0 -> {
+                val names = (0 until unreadable.length())
+                    .joinToString(", ") { unreadable.optString(it) }
+                " Thiếu quyền root lúc xuất nên không đọc được file cấu hình root: $names" +
+                    " (nhập sẽ giữ nguyên chặn mạng/giữ sáng hiện tại)."
+            }
+            !root.has("rootFiles") || !root.optBoolean("rootFilesKnown", false) ->
+                " Bản này không rõ trạng thái file cấu hình root lúc xuất (thiếu root" +
+                    " hoặc bản sao lưu cũ — nhập sẽ giữ nguyên chặn mạng/giữ sáng hiện tại)."
+            else -> ""
+        }
         val guardNote = if (root.has("guardProfileMeta")) {
             " Ảnh firmware Guard (.img) không nằm trong file này — sau khi nhập, chọn lại file .img cho từng phân vùng (hoặc nạp từ bản Backup trong /sdcard/OnePlus Guard/Backup/)."
         } else ""
-        return "Cấu hình OnePlus Ace3V v$ver, xuất lúc $at ($local nhóm cài đặt trong app, $remote nhóm module LSPosed).$missingNote$guardNote Nhập sẽ ghi đè cài đặt hiện tại."
+        return "Cấu hình OnePlus Ace3V v$ver, xuất lúc $at ($local nhóm cài đặt trong app, $remote nhóm module LSPosed).$missingNote$rootNote$guardNote Nhập sẽ ghi đè cài đặt hiện tại."
     }
 
     private fun autoBackupFile(ctx: Context) = File(ctx.applicationContext.filesDir, "config_auto_backup.json")
+
+    // Trạng thái hiện tại lưu ngay trước khi khôi phục bản tự động, để
+    // khôi phục nhầm vẫn quay lại được (khôi phục bản tự động không còn
+    // là đường một chiều ghi đè mất trạng thái đang dùng).
+    private fun preRestoreFile(ctx: Context) =
+        File(ctx.applicationContext.filesDir, "config_pre_restore_backup.json")
+
+    fun hasPreRestoreBackup(ctx: Context): Boolean = preRestoreFile(ctx).isFile
+
+    fun preRestoreDescribe(ctx: Context): String? {
+        val f = preRestoreFile(ctx)
+        if (!f.isFile) return null
+        return describe(runCatching { f.readText() }.getOrNull() ?: return null)
+    }
+
+    /** Lưu trạng thái hiện tại vào ô trước-khôi-phục (ghi qua file tạm). */
+    private fun savePreRestoreBackup(ctx: Context): Boolean = runCatching {
+        val (_, json) = export(ctx)
+        val target = preRestoreFile(ctx)
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        tmp.writeText(json)
+        if (!tmp.renameTo(target)) {
+            target.writeText(json)
+            tmp.delete()
+        }
+        true
+    }.getOrDefault(false)
 
     fun hasAutoBackup(ctx: Context): Boolean = autoBackupFile(ctx).isFile
 
@@ -636,9 +813,11 @@ object ConfigBackup {
     }
 
     /**
-     * Bản export mới có "tệ hơn" bản auto-backup cũ không — theo nghĩa hẹp:
-     * bản mới thiếu nhóm remote LSPosed mà bản cũ có (vd export lúc module
-     * đang tắt/chưa bind nên cả 5 nhóm remote đều trống). Chỉ so sánh tương
+     * Bản export mới có "tệ hơn" bản auto-backup cũ không — bản mới thiếu
+     * nhóm remote LSPosed mà bản cũ có (vd export lúc module đang
+     * tắt/chưa bind), mất trạng thái file root (thiếu root lúc xuất),
+     * mất danh sách tải xuống/repo đã bỏ theo dõi, Guard meta hoặc font
+     * lời tự chọn mà bản cũ có. Chỉ so sánh tương
      * đối với bản cũ, không định nghĩa "hỏng" tuyệt đối: thiếu nhóm remote
      * cũng có thể là người dùng cố ý tắt module, nhưng khi bản cũ đã có
      * nhóm đó thì giữ bản cũ an toàn hơn là ghi đè bằng bản thiếu.
@@ -648,13 +827,41 @@ object ConfigBackup {
         if (oldText == null) return false
         val oldRoot = runCatching { JSONObject(oldText) }.getOrNull() ?: return false
         val newRoot = runCatching { JSONObject(newText) }.getOrNull() ?: return false
-        val oldRemote = oldRoot.optJSONObject("remotePrefs") ?: return false
-        val newMissing = newRoot.optJSONArray("missingRemoteGroups") ?: return false
-        for (i in 0 until newMissing.length()) {
-            val group = newMissing.optString(i)
-            val oldGroup = oldRemote.optJSONObject(group)
-            if (oldGroup != null && oldGroup.length() > 0) return true
+        // Nhóm remote LSPosed: bản mới thiếu nhóm bản cũ có.
+        val oldRemote = oldRoot.optJSONObject("remotePrefs")
+        val newMissing = newRoot.optJSONArray("missingRemoteGroups")
+        if (oldRemote != null && newMissing != null) {
+            for (i in 0 until newMissing.length()) {
+                val group = newMissing.optString(i)
+                val oldGroup = oldRemote.optJSONObject(group)
+                if (oldGroup != null && oldGroup.length() > 0) return true
+            }
         }
+        // File cấu hình root: bản cũ đọc được (có file) mà bản mới không
+        // rõ trạng thái root / không đọc được đúng file đó (thiếu root
+        // lúc xuất) thì bản mới tệ hơn. File vắng mặt đã kiểm chứng
+        // (người dùng tắt thật) không tính là tệ hơn.
+        val oldRootFiles = oldRoot.optJSONObject("rootFiles")
+        if (oldRootFiles != null && oldRootFiles.length() > 0) {
+            if (!newRoot.optBoolean("rootFilesKnown", false)) return true
+            val unreadable = newRoot.optJSONArray("unreadableRootFiles")
+            if (unreadable != null) {
+                for (i in 0 until unreadable.length()) {
+                    if (oldRootFiles.has(unreadable.optString(i))) return true
+                }
+            }
+        }
+        // Tải xuống: bản cũ có danh sách theo dõi/hàng đợi/repo đã bỏ mà
+        // bản mới mất hẳn khoá (file download_center.json không đọc được
+        // lúc xuất). Danh sách rỗng tường minh là lựa chọn của người
+        // dùng, không tính tệ hơn.
+        for (key in listOf("trackedApps", "downloadTasks", "untrackedRepos")) {
+            val oldArr = oldRoot.optJSONArray(key)
+            if (oldArr != null && oldArr.length() > 0 && !newRoot.has(key)) return true
+        }
+        // Guard meta + font lời tự chọn: bản cũ có, bản mới mất hẳn.
+        if (oldRoot.has("guardProfileMeta") && !newRoot.has("guardProfileMeta")) return true
+        if (oldRoot.has("customLyricFont") && !newRoot.has("customLyricFont")) return true
         return false
     }
 
@@ -709,6 +916,42 @@ object ConfigBackup {
             ?: return Result(false, "Không đọc được bản sao lưu tự động, chưa ghi đè gì.")
         if (describe(text) == null) {
             return Result(false, "Bản sao lưu tự động không hợp lệ, chưa ghi đè gì.")
+        }
+        // Lưu trạng thái hiện tại trước khi ghi đè: khôi phục nhầm vẫn
+        // quay lại được bằng "Khôi phục trạng thái trước lần khôi phục
+        // gần nhất". Không lưu được thì huỷ khôi phục để an toàn.
+        if (!savePreRestoreBackup(ctx)) {
+            return Result(
+                false,
+                "Không lưu được cấu hình hiện tại trước khi khôi phục, đã huỷ để an toàn.",
+            )
+        }
+        val result = import(ctx, text)
+        return Result(
+            result.ok,
+            result.msg + " Cấu hình trước khi khôi phục đã được lưu riêng để quay lại nếu cần.",
+        )
+    }
+
+    /**
+     * Khôi phục trạng thái đã lưu ngay trước lần khôi phục bản tự động
+     * gần nhất. Trước khi ghi đè lại lưu trạng thái hiện tại vào ô
+     * trước-khôi-phục (đổi chỗ), nên bấm qua lại hai bản vẫn quay về
+     * đúng bản trước đó.
+     */
+    fun restorePreRestoreBackup(ctx: Context): Result {
+        val f = preRestoreFile(ctx)
+        if (!f.isFile) return Result(false, "Chưa có bản trạng thái trước khôi phục nào.")
+        val text = runCatching { f.readText() }.getOrNull()
+            ?: return Result(false, "Không đọc được bản trạng thái trước khôi phục, chưa ghi đè gì.")
+        if (describe(text) == null) {
+            return Result(false, "Bản trạng thái trước khôi phục không hợp lệ, chưa ghi đè gì.")
+        }
+        if (!savePreRestoreBackup(ctx)) {
+            return Result(
+                false,
+                "Không lưu được cấu hình hiện tại trước khi khôi phục, đã huỷ để an toàn.",
+            )
         }
         return import(ctx, text)
     }
@@ -829,7 +1072,7 @@ object ConfigBackup {
                             runCatching { CapsuleRemoteSync.sync(app, obj) }
                         }
                     }
-                    if (localOk && !remoteOk) pendingRemote.add(group to obj)
+                    if (localOk && !remoteOk) pendingRemote.add(group to copyGroupJson(obj))
                 } else {
                     skipped.add(group)
                 }
@@ -887,29 +1130,68 @@ object ConfigBackup {
         // iptables/cmd đang chạy (chặn mạng), setting hệ thống (giữ sáng)
         // và Private DNS hệ thống — nhập trước đây bỏ qua bước này nên sau
         // nhập công tắc vẫn hiện trạng thái cũ tới khi khởi động lại máy.
-        // Chỉ chạy khi backup có mục rootFiles (backup cũ không có mục này
-        // thì không đụng tới trạng thái hiện tại). Đường lệnh đúng như khi
+        // Backup không có thông tin root thì không đụng trạng thái hiện
+        // tại và báo rõ trong kết quả. Đường lệnh đúng như khi
         // người dùng bấm công tắc trên UI (Tiles / TabScreens).
         // Kết quả áp lại trạng thái thật ghi riêng, không cho vào `done`
         // để không làm sai số đếm "(N nhóm)" trong thông báo nhập.
         val reapplied = mutableListOf<String>()
-        if (rootFiles != null) {
-            reapplyLiveRootState(rootFiles, reapplied, skipped)
+        // File cờ vắng mặt đã kiểm chứng = đang tắt: xoá file cờ trên máy
+        // để UI/boot không còn thấy trạng thái bật cũ (trước đây chỉ áp
+        // chiều tắt live, file cờ vẫn nằm lại). Không rõ trạng thái thì
+        // không đụng file nào.
+        if (root.optBoolean("rootFilesKnown", false)) {
+            val missing = root.optJSONArray("missingRootFiles")
+            if (missing != null) for (name in ROOT_FILES) {
+                var listed = false
+                for (i in 0 until missing.length()) {
+                    if (missing.optString(i) == name) listed = true
+                }
+                if (listed && rootFiles?.has(name) != true) {
+                    runCatching {
+                        RootShell.run("rm -f /data/adb/quick_toolbox/$name")
+                    }
+                }
+            }
+        }
+        if (rootFiles != null || root.has("missingRootFiles") ||
+            root.has("unreadableRootFiles")
+        ) {
+            reapplyLiveRootState(root, reapplied, skipped)
             reapplyDns(local, reapplied, skipped)
+        } else {
+            skipped.add(
+                "chặn mạng/giữ sáng (bản sao lưu không có thông tin file root — " +
+                    "giữ nguyên trạng thái hiện tại)",
+            )
         }
 
         // Danh sách kho GitHub đang theo dõi + hàng đợi/lịch sử tải.
         // download_center.json dùng khoá "tracked" (không phải "trackedApps").
         val tracked = root.optJSONArray("trackedApps")
         val tasks = root.optJSONArray("downloadTasks")
-        if (tracked != null || tasks != null) runCatching {
+        val importedUntracked = root.optJSONArray("untrackedRepos")
+        if (tracked != null || tasks != null || importedUntracked != null) runCatching {
             val dlFile = File(app.filesDir, "download_center.json")
             val cur = if (dlFile.isFile) runCatching { JSONObject(dlFile.readText()) }.getOrNull() ?: JSONObject() else JSONObject()
+            // Repo đã bỏ theo dõi: hợp nhất quyết định của máy hiện tại
+            // với danh sách trong file sao lưu (union) rồi mới lọc tracked
+            // — khôi phục sang máy mới không hồi sinh repo đã bỏ, nhập
+            // file cũ không xoá quyết định bỏ mới hơn trên máy này.
+            val mergedUntracked = mergeUntrackedRepos(
+                cur.optJSONArray("untrackedRepos"),
+                importedUntracked,
+            )
+            cur.put("untrackedRepos", mergedUntracked)
+            if (importedUntracked != null) done.add("untrackedRepos")
             if (tracked != null) {
-                // Bỏ theo dõi là quyết định dứt khoát: repo đã bỏ không được
-                // hồi sinh từ file sao lưu cũ (xuất trước lúc bỏ theo dõi).
+                val untrackedSet = (0 until mergedUntracked.length())
+                    .map { mergedUntracked.optString(it) }.toSet()
                 val kept = filterUntrackedTracked(tracked) { owner, repo ->
-                    net.rainview.colortweaks.download.DownloadStore.isUntracked(owner, repo)
+                    "${owner.lowercase(Locale.ROOT)}/${repo.lowercase(Locale.ROOT)}" in
+                        untrackedSet ||
+                        net.rainview.colortweaks.download.DownloadStore
+                            .isUntracked(owner, repo)
                 }
                 cur.put("tracked", kept)
                 done.add("trackedApps")
@@ -921,7 +1203,7 @@ object ConfigBackup {
             if (!cur.has("tasks")) cur.put("tasks", JSONArray())
             // Luôn ghi cờ seed: file do import ghi mà thiếu cờ sẽ khiến lần
             // mở app sau seed lại cả 14 repo mặc định, hồi sinh repo vừa bỏ.
-            // "untrackedRepos" đã có trong cur (đọc từ file cũ) được giữ nguyên.
+            // "untrackedRepos" vừa hợp nhất ở trên được giữ nguyên.
             cur.put("builtin_seeded_v1", true)
             dlFile.writeText(cur.toString())
             // Nạp lại DownloadStore từ file vừa ghi (xem reload()): import
@@ -941,6 +1223,7 @@ object ConfigBackup {
         }.onFailure {
             if (tracked != null) skipped.add("trackedApps")
             if (tasks != null) skipped.add("downloadTasks")
+            if (importedUntracked != null) skipped.add("untrackedRepos")
         }
 
         // Meta profile Guard (chỉ file meta, không khôi phục file *.img).
@@ -1032,16 +1315,23 @@ object ConfigBackup {
                 reapplied.add("công tắc companion Coogle (Hey Google/Android Auto/Live Caption)")
                 // Obj chờ retry remote phải mang giá trị đã áp thật, không
                 // ghi lại hey_blocked/companion_ready cũ của file sao lưu.
-                coogleImportedObj?.apply {
-                    put("hey_blocked", false)
-                    put("auto_blocked", false)
-                    put("caption_blocked", false)
-                    put("companion_ready", true)
-                    put("companion_known", true)
-                }
+                // Giữ dạng {"t","v"}: ghi Boolean trần làm hỏng cả nhóm
+                // coogle khi service bind muộn (lỗi v1.8.6).
+                coogleImportedObj?.let { markCoogleCompanionApplied(it) }
+                pendingRemote.firstOrNull { it.first == "coogle" }
+                    ?.let { markCoogleCompanionApplied(it.second) }
             }.onFailure {
                 skipped.add("công tắc companion Coogle (chưa áp được xuống companion)")
             }
+        }
+
+        // FCMfix: báo tiến trình đã hook đọc lại cấu hình ngay như khi
+        // bấm lưu trong màn FCMfix; thiếu broadcast này thì công tắc vừa
+        // nhập chỉ có tác dụng sau khởi động lại. Áp muộn qua service
+        // (retryRemoteGroups) cũng gửi lại broadcast khi bind xong.
+        if ("config" in done) {
+            notifyFcmfixConfigChanged(app)
+            reapplied.add("FCMfix")
         }
 
         // Lưới an toàn: nhóm remote đã áp vào file local nhưng chưa áp qua

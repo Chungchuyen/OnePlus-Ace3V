@@ -1276,6 +1276,7 @@ fun SettingsScreen(
     // bằng enabled, nhưng trạng thái chạy hiện riêng từng nút.
     var diagBusy by remember { mutableStateOf(false) }
     var pendingRestoreDesc by remember { mutableStateOf<String?>(null) }
+    var pendingPreRestoreDesc by remember { mutableStateOf<String?>(null) }
 
     fun afterConfigApplied(ok: Boolean, msg: String) {
         configBusy = false
@@ -1516,6 +1517,28 @@ fun SettingsScreen(
                 enabled = !configBusy,
             )
             Spacer(Modifier.height(8.dp))
+            // Trạng thái lưu ngay trước lần khôi phục bản tự động gần
+            // nhất (v1.8.7): khôi phục nhầm vẫn quay lại được.
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+                label = "Khôi phục trạng thái trước lần khôi phục gần nhất",
+                onClick = {
+                    scope.launch {
+                        val desc = withContext(Dispatchers.IO) {
+                            ConfigBackup.preRestoreDescribe(ctx)
+                        }
+                        if (desc == null) {
+                            Toast.makeText(
+                                ctx,
+                                "Chưa có bản trạng thái trước khôi phục nào",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else pendingPreRestoreDesc = desc
+                    }
+                },
+                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                enabled = !configBusy,
+            )
+            Spacer(Modifier.height(8.dp))
             // Xuất log chẩn đoán (v1.8.4): gom logcat + fw/backup/ab.log +
             // nhật ký hoạt động + bản xuất cấu hình hiện tại vào một file
             // .txt trong /sdcard/Download, rồi mở share sheet để gửi.
@@ -1739,10 +1762,33 @@ fun SettingsScreen(
         }
         AppDialog(
             title = "Khôi phục sao lưu gần nhất?",
-            summary = "$desc\nBản sao lưu tự động được giữ nguyên sau khi khôi phục, có thể khôi phục lại lần nữa.",
+            summary = "$desc\nBản sao lưu tự động được giữ nguyên sau khi khôi phục; cấu hình hiện tại được lưu riêng để quay lại nếu khôi phục nhầm.",
             onDismiss = { pendingRestoreDesc = null },
             negativeText = "Huỷ",
             onNegative = { pendingRestoreDesc = null },
+            neutralText = "Khôi phục",
+            onNeutral = doRestore,
+        )
+    }
+    // ----- Xác nhận khôi phục trạng thái trước lần khôi phục gần nhất -----
+    pendingPreRestoreDesc?.let { desc ->
+        val doRestore: () -> Unit = {
+            pendingPreRestoreDesc = null
+            configBusy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    ConfigBackup.restorePreRestoreBackup(ctx)
+                }
+                afterConfigApplied(result.ok, result.msg)
+            }
+        }
+        AppDialog(
+            title = "Khôi phục trạng thái trước khôi phục?",
+            summary = "$desc\nCấu hình hiện tại sẽ được lưu lại trước khi ghi đè, " +
+                "nên vẫn quay lại được.",
+            onDismiss = { pendingPreRestoreDesc = null },
+            negativeText = "Huỷ",
+            onNegative = { pendingPreRestoreDesc = null },
             neutralText = "Khôi phục",
             onNeutral = doRestore,
         )

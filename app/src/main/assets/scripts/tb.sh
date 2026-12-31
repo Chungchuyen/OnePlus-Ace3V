@@ -594,6 +594,15 @@ bk_enc_rm_plain() {
   [ -f "$d/$1.enc" ] || { echo "ERR: không có bản mã hoá $1.enc, giữ nguyên bản trần"; return 1; }
   rm -f "$d/$1" && echo "OK: đã xoá bản trần $1" || { echo "ERR: không xoá được $1"; return 1; }
 }
+# bk rm-plain <tên-bản.tar.gz>: xoá CHỈ bản trần (mã hoá lỗi, không để
+# bản trần); không đụng bản .enc cùng tên nếu có.
+bk_rm_plain() {
+  case "$1" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz) ;; *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;; esac
+  d=$(bk_dest)
+  [ -f "$d/$1" ] && [ ! -L "$d/$1" ] || { echo "ERR: không thấy bản trần $1"; return 1; }
+  rm -f "$d/$1" || { echo "ERR: không xoá được bản trần $1"; return 1; }
+  echo "OK: đã xoá bản trần $1"
+}
 # Mở thư mục chứa backup bằng trình quản lý tệp (DocumentsUI/ColorOS Files)
 bk_open() {
   d=$(bk_dest); mkdir -p "$d" 2>/dev/null
@@ -640,6 +649,7 @@ do_bk() {
     enc-stage-in) bk_enc_stage_in "$2" "$3" ;;
     enc-stage-out) bk_enc_stage_out "$2" "$3" ;;
     enc-rm-plain) bk_enc_rm_plain "$2" ;;
+    rm-plain) bk_rm_plain "$2" ;;
     restore) # bk restore <tên-bản> <thành-phần: s|k|l|d>   (không còn khôi phục module KernelSU)
       case "$2" in *.enc) echo "ERR: bản backup mã hoá bằng mật khẩu — hãy khôi phục trong app và nhập mật khẩu"; return 1 ;; esac
       case "$2" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]|20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz) ;; *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;; esac
@@ -735,6 +745,13 @@ pack() {
   [ $r -eq 3 ] && { rm -f "$out"; return 3; }
   if [ $r -eq 0 ] && [ -s "$out" ] && [ "${rc:-9}" -le 1 ] 2>/dev/null; then
     [ "$rc" = 1 ] && ablog "CẢNH BÁO: tar báo file thay đổi/không đọc được khi nén $par/$nm (xem dòng tar phía trên)"
+    # Kiểm tra ngay bằng đúng luật khôi phục (check_arch): bản sao lưu
+    # không khôi phục được (vd symlink tuyệt đối trong data) phải báo
+    # lỗi ngay lúc sao lưu, không để tới lúc khôi phục mới phát hiện.
+    if ! check_arch "$out" "$nm"; then
+      ablog "LỖI pack $par/$nm: archive không qua kiểm tra khôi phục (check_arch), huỷ thành phần này"
+      rm -f "$out"; return 1
+    fi
     return 0
   fi
   ablog "LỖI pack $par/$nm: r=$r tar_rc=${rc:-?}"
@@ -767,8 +784,9 @@ arch_unpacked_kb() { # tổng dung lượng file thường trong archive, KB (l�
 # check_arch <file> <gói> -> 0 an toàn, khác = từ chối (chưa đụng dữ liệu).
 check_arch() {
   _f="$1"; _pkg="$2"
-  arch_list "$_f" >/dev/null || { ablog "check_arch: không đọc được $_f"; return 1; }
-  arch_list "$_f" | while IFS= read -r _e; do
+  _list=$(arch_list "$_f") || { ablog "check_arch: không đọc được $_f"; return 1; }
+  [ -n "$_list" ] || { ablog "check_arch: archive rỗng $_f"; return 1; }
+  printf '%s\n' "$_list" | while IFS= read -r _e; do
     case "$_e" in
       "$_pkg"|"$_pkg/"|"$_pkg/"*) ;;
       *) echo "entry ngoài thư mục gói: $_e" >>"$ABLOG"; exit 1 ;;
@@ -776,35 +794,65 @@ check_arch() {
     case "/$_e/" in
       */../*) echo "entry chứa ..: $_e" >>"$ABLOG"; exit 1 ;;
     esac
+    # Tên entry chứa " -> "/" link to " làm dòng tar -tv không phân biệt
+    # được tên với đích liên kết: từ chối để không bị lừa qua mặt kiểm tra.
+    case "$_e" in
+      *" -> "*|*" link to "*)
+        echo "entry chứa dấu liên kết trong tên: $_e" >>"$ABLOG"; exit 1 ;;
+    esac
+    # cache/code_cache/lib/no_backup/.ota ở cấp 1 không bao giờ nằm trong
+    # bản sao lưu hợp lệ (pack loại trừ, wipe_data giữ lại bản trên máy):
+    # archive chứa chúng là archive độc/sai cấu trúc, khôi phục sẽ ghi
+    # đè đúng phần phải giữ nguyên.
+    case "$_e" in
+      "$_pkg/cache"|"$_pkg/cache/"*|"$_pkg/code_cache"|"$_pkg/code_cache/"*|\
+"$_pkg/lib"|"$_pkg/lib/"*|"$_pkg/no_backup"|"$_pkg/no_backup/"*|\
+"$_pkg/.ota"|"$_pkg/.ota/"*)
+        echo "entry cache/lib/no_backup/.ota không được phép: $_e" >>"$ABLOG"; exit 1 ;;
+    esac
   done || { ablog "check_arch: archive không an toàn: $_f"; return 1; }
-  arch_list_v "$_f" >/dev/null || { ablog "check_arch: không đọc được chi tiết $_f"; return 1; }
-  arch_list_v "$_f" | while IFS= read -r _line; do
+  _listv=$(arch_list_v "$_f") || { ablog "check_arch: không đọc được chi tiết $_f"; return 1; }
+  printf '%s\n' "$_listv" | while IFS= read -r _line; do
+    # Entry gốc "<gói>"/"<gói>/" phải là thư mục thật: symlink/file ở gốc
+    # sẽ lái toàn bộ giải nén ra ngoài thư mục đích.
     case "$_line" in
-      c*|b*|p*|s*)
-        echo "entry device/fifo/socket: $_line" >>"$ABLOG"; exit 1 ;;
+      *" $_pkg"|*" $_pkg/")
+        case "$_line" in
+          d*) ;;
+          *) echo "entry gốc không phải thư mục: $_line" >>"$ABLOG"; exit 1 ;;
+        esac ;;
+    esac
+    case "$_line" in
+      -*) ;;
+      d*) ;;
       l*)
         case "$_line" in
           *" -> "*)
-            _t=${_line##* -> }
+            _t=${_line#* -> }
             case "$_t" in
-              /*|..|../*|*/..|*/../*)
-                echo "symlink trỏ ra ngoài: $_line" >>"$ABLOG"; exit 1 ;;
+              ''|*" -> "*|/*|..|../*|*/..|*/../*)
+                echo "symlink trỏ ra ngoài/không rõ đích: $_line" >>"$ABLOG"; exit 1 ;;
             esac ;;
           *) echo "symlink không rõ đích: $_line" >>"$ABLOG"; exit 1 ;;
         esac ;;
       h*)
         case "$_line" in
-          *" link to "*) _t=${_line##* link to } ;;
-          *" -> "*) _t=${_line##* -> } ;;
+          *" link to "*) _t=${_line#* link to } ;;
+          *" -> "*) _t=${_line#* -> } ;;
           *) echo "hardlink không rõ đích: $_line" >>"$ABLOG"; exit 1 ;;
         esac
         case "$_t" in
+          ''|*" -> "*|*" link to "*)
+            echo "hardlink không rõ đích: $_line" >>"$ABLOG"; exit 1 ;;
           "$_pkg"|"$_pkg/"*) ;;
           *) echo "hardlink trỏ ra ngoài: $_line" >>"$ABLOG"; exit 1 ;;
         esac
         case "/$_t/" in
           */../*) echo "hardlink chứa ..: $_line" >>"$ABLOG"; exit 1 ;;
         esac ;;
+      *)
+        # c/b/p/s (device/fifo/socket) và mọi loại lạ khác đều từ chối.
+        echo "entry device/fifo/socket/loại lạ: $_line" >>"$ABLOG"; exit 1 ;;
     esac
   done || { ablog "check_arch: archive chứa liên kết/loại file không an toàn: $_f"; return 1; }
   return 0
@@ -829,6 +877,12 @@ wipe_data() { # xoá nội dung cũ (trừ cache/lib/no_backup/.ota) TRƯỚC kh
 find_arch() { for c in "$1/$2.tar.gz" "$1/$2.tar"; do [ -s "$c" ] && { echo "$c"; return 0; }; done; return 1; }
 fix_owner() { # fix_owner <thư mục app> <uid> <gid> <ctx|""> <bỏ-qua-cache 1|0>  -> 0 nếu chown+chcon đều thành công
   t="$1"; u="$2"; g="$3"; x="$4"; sk="$5"
+  [ -d "$t" ] && [ ! -L "$t" ] || { ablog "fix_owner: $t không phải thư mục thật"; return 1; }
+  # Sửa cả chính thư mục gốc (không chỉ nội dung): archive có thể mang
+  # owner/context gốc sai, app không vào được thư mục của chính nó.
+  sx chown "$u:$g" "$t" 2>>"$ABLOG" || return 1
+  if [ -n "$x" ]; then sx chcon "$x" "$t" 2>>"$ABLOG" || return 1
+  else sx restorecon "$t" 2>>"$ABLOG" || return 1; fi
   ( cd "$t" || exit 1; bad=0
     for f in .[!.]* ..?* *; do
       [ -e "$f" ] || [ -L "$f" ] || continue
@@ -954,20 +1008,22 @@ ab_do() { # ab do <pkg> <apk|data|full> <ext:0|1>
     case $r in 0) has_de=1;; 3) skipped="$skipped data_de";; 2) ;; *) fail="$fail data_de";; esac
     if [ "$ext" = 1 ]; then
       PACK_NOBK=1
-      pack "$D_EXT" "$p" "$dir/ext_data$ZEXT" cache; r=$?
+      pack "$D_EXT" "$p" "$dir/ext_data$ZEXT" cache code_cache lib no_backup .ota; r=$?
       case $r in 0) has_ext=1;; 3|2) ;; *) fail="$fail ext_data";; esac
-      pack "$D_MED" "$p" "$dir/ext_media$ZEXT"; r=$?
+      pack "$D_MED" "$p" "$dir/ext_media$ZEXT" cache code_cache lib no_backup .ota; r=$?
       case $r in 0) has_med=1;; 3|2) ;; *) fail="$fail ext_media";; esac
       if [ $want_apk = 1 ]; then  # APK + Data thì gồm cả obb
-        pack "$D_OBB" "$p" "$dir/ext_obb$ZEXT"; r=$?
+        pack "$D_OBB" "$p" "$dir/ext_obb$ZEXT" cache code_cache lib no_backup .ota; r=$?
         case $r in 0) has_obb=1;; 3|2) ;; *) fail="$fail ext_obb";; esac
       fi
       PACK_NOBK=""
     fi
-    # kiểm tra lại từng archive vừa tạo
+    # pack() đã chạy check_arch ngay sau khi nén từng archive; kiểm tra
+    # lại lần cuối trước khi ghi meta để bản không khôi phục được không
+    # bao giờ được báo sao lưu thành công.
     for f in "$dir"/*$ZEXT; do
       [ -f "$f" ] || continue
-      verify_arch "$f" || { ablog "LỖI archive hỏng: $f"; fail="$fail hỏng:${f##*/}"; rm -f "$f"; }
+      check_arch "$f" "$p" || { ablog "LỖI archive không khôi phục được: $f"; fail="$fail không-khôi-phục-được:${f##*/}"; rm -f "$f"; }
     done
     [ -s "$dir/data$ZEXT" ] || has_ce=0; [ -s "$dir/data_de$ZEXT" ] || has_de=0
     [ -s "$dir/ext_data$ZEXT" ] || has_ext=0; [ -s "$dir/ext_media$ZEXT" ] || has_med=0; [ -s "$dir/ext_obb$ZEXT" ] || has_obb=0
@@ -984,12 +1040,17 @@ ab_do() { # ab do <pkg> <apk|data|full> <ext:0|1>
   ablog "ns=$(readlink /proc/self/ns/mnt 2>/dev/null) media0=$MEDIA0 phần:$parts"
   for f in "$dir"/*$ZEXT; do [ -f "$f" ] && ablog "  ${f##*/} = $(size_h "$f")"; done
   vi=$(vinfo "$p")
+  # Snapshot một phần KHÔNG ghi meta.txt như bản thường: ghi
+  # meta.partial.txt để không hiện trong danh sách khôi phục và không
+  # khôi phục nhầm tưởng là bản đủ; thư mục giữ lại để xem log/xoá tay.
+  if [ -n "$fail" ]; then _meta="$dir/meta.partial.txt"; else _meta="$dir/meta.txt"; fi
   { echo "pkg=$p"; echo "mode=$mode"; echo "ts=$ts"
     echo "version_name=${vi%%|*}"; echo "version_code=${vi##*|}"; echo "uid=$(app_uid "$p")"
     echo "apk=$has_apk"; echo "ce=$has_ce"; echo "de=$has_de"; echo "ext=$has_ext"; echo "obb=$has_obb"; echo "media=$has_med"; echo "perm=$has_perm"
     echo "ctx_ce=$(ctx_of "$D_CE/$p")"; echo "ctx_de=$(ctx_of "$D_DE/$p")"
-  } > "$dir/meta.txt"   # meta.txt ghi CUỐI CÙNG: bản chưa xong sẽ không hiện trong danh sách khôi phục
-  if [ -n "$fail" ]; then ablog "backup một phần $p:$fail"; echo "ERR: $p -> $ts chỉ sao lưu một phần ($(size_h "$dir")), lỗi:$fail · chi tiết: $ABLOG"; return 1; fi
+    [ -n "$fail" ] && echo "partial_fail=$fail"
+  } > "$_meta"   # meta ghi CUỐI CÙNG: bản chưa xong sẽ không hiện trong danh sách khôi phục
+  if [ -n "$fail" ]; then ablog "backup một phần $p:$fail"; echo "ERR: $p -> $ts chỉ sao lưu một phần ($(size_h "$dir")), lỗi:$fail — bản một phần không hiện trong danh sách khôi phục · chi tiết: $ABLOG"; return 1; fi
   ablog "OK backup $p -> $ts"
   echo "OK: $p -> $ts ($(size_h "$dir")) [${parts# }]"
 }
@@ -1297,6 +1358,13 @@ ab_enc_unpack() { # ab enc-unpack <pkg> <ts> <staging tar.gz đã giải mã>: g
     echo "ERR: không giải nén được bản đã giải mã"; return 1
   fi
 }
+ab_enc_rm_plain() { # ab enc-rm-plain <pkg> <ts>: xoá CHỈ snapshot trần (mã hoá lỗi, không để bản trần); giữ .enc/.meta nếu có
+  okpkg "$1" && okts "$2" || { echo "ERR: tham số không hợp lệ"; return 1; }
+  [ -d "$AB_ROOT/$1/$2" ] || { echo "ERR: không thấy snapshot trần $1 ($2)"; return 1; }
+  rm -rf "$AB_ROOT/$1/$2"
+  [ ! -e "$AB_ROOT/$1/$2" ] || { echo "ERR: không xoá được snapshot trần $1 ($2)"; return 1; }
+  echo "OK: đã xoá snapshot trần $1 ($2)"
+}
 ab_enc_clean() { # ab enc-clean <pkg> <ts>: xoá snapshot trần tạm, chỉ khi .enc còn tồn tại
   okpkg "$1" && okts "$2" || { echo "ERR: tham số không hợp lệ"; return 1; }
   [ -f "$AB_ROOT/$1/$2.enc" ] || { echo "ERR: không có bản mã hoá, giữ nguyên snapshot trần"; return 1; }
@@ -1316,6 +1384,7 @@ do_ab() {
     enc-stage-in) ab_enc_stage_in "$2" "$3" "$4" ;;
     enc-unpack)   ab_enc_unpack "$2" "$3" "$4" ;;
     enc-clean)    ab_enc_clean "$2" "$3" ;;
+    enc-rm-plain) ab_enc_rm_plain "$2" "$3" ;;
     root)    echo "$AB_ROOT" ;;
     log)     tail -n 60 "$ABLOG" 2>/dev/null || echo "(chưa có log)" ;;
     *) echo "Lệnh ab không hợp lệ"; return 1 ;;

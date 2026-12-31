@@ -13,10 +13,12 @@ import java.io.File
  * chặt trong script, còn mã hoá/giải mã (PBKDF2/AES-GCM, [BackupCrypto])
  * chạy trong tiến trình app trên bản staging ở filesDir riêng.
  *
- * Nguyên tắc không mất dữ liệu:
+ * Nguyên tắc không mất dữ liệu + không để bản trần trái ý người dùng:
  * - Mã hoá: chỉ xoá bản chưa mã hoá SAU KHI file .enc đã nằm ở thư mục
- *   backup và đã verify giải mã toàn bộ bằng đúng mật khẩu. Lỗi bất kỳ
- *   bước nào thì giữ nguyên bản chưa mã hoá và báo rõ.
+ *   backup và đã verify giải mã toàn bộ bằng đúng mật khẩu. Người dùng
+ *   đã chọn đặt mật khẩu nên mã hoá lỗi ở bất kỳ bước nào cũng XOÁ bản
+ *   trần vừa tạo và báo rõ đã xoá (không âm thầm để lại bản không mã
+ *   hoá); không xoá được thì cảnh báo xoá tay ngay.
  * - Giải mã để khôi phục: xác thực mật khẩu trên staging trước; sai mật
  *   khẩu thì dừng, không chạm dữ liệu hiện tại, không tạo bản trần nào
  *   ở thư mục backup. Bản trần tạm chỉ tồn tại trong lúc khôi phục rồi
@@ -61,11 +63,32 @@ object BackupEncryption {
         return line?.removePrefix("ERR: ")?.takeIf { it.isNotBlank() } ?: fallback
     }
 
+    /** Xoá bản trần RootBackup sau mã hoá lỗi; trả hậu tố thông báo. */
+    private fun deletePlainRootBackup(plainName: String): String {
+        val r = tb("bk rm-plain $plainName")
+        return if (r.code == 0) {
+            " Bản chưa mã hoá đã bị xoá để không để lại bản trần trái ý đặt mật khẩu — hãy backup lại."
+        } else {
+            " CHƯA xoá được bản chưa mã hoá $plainName (${errOf(r, "lỗi root")}) — hãy xoá tay ngay."
+        }
+    }
+
+    /** Xoá snapshot trần AppBackup sau mã hoá lỗi; trả hậu tố thông báo. */
+    private fun deletePlainAppSnapshot(pkg: String, ts: String): String {
+        val r = tb("ab enc-rm-plain $pkg $ts")
+        return if (r.code == 0) {
+            " Bản sao lưu chưa mã hoá đã bị xoá để không để lại bản trần trái ý đặt mật khẩu — hãy sao lưu lại."
+        } else {
+            " CHƯA xoá được bản sao lưu chưa mã hoá $pkg ($ts) (${errOf(r, "lỗi root")}) — hãy xoá tay ngay."
+        }
+    }
+
     // ---------- RootBackup (module root): <stamp>.tar.gz <-> .tar.gz.enc ----------
 
     /**
      * Mã hoá bản RootBackup trần [plainName] vừa tạo. Thành công: thư mục
-     * backup chỉ còn <plainName>.enc. Thất bại: bản trần giữ nguyên.
+     * backup chỉ còn <plainName>.enc. Thất bại: bản trần bị xoá (người
+     * dùng đã chọn mật khẩu, không để lại bản không mã hoá).
      */
     fun encryptRootBackup(ctx: Context, plainName: String, password: CharArray): String? {
         if (!RE_ROOT_PLAIN.matches(plainName)) return "Tên bản backup không hợp lệ: $plainName"
@@ -75,11 +98,13 @@ object BackupEncryption {
         try {
             var r = tb("bk enc-stage-in $plainName ${plainStage.absolutePath}")
             if (r.code != 0 || !plainStage.isFile) {
-                return "Không chép được bản backup vào vùng mã hoá: ${errOf(r, "lỗi root")}"
+                return "Không chép được bản backup vào vùng mã hoá: ${errOf(r, "lỗi root")}." +
+                    deletePlainRootBackup(plainName)
             }
             if (freeBytes(stagingDir(ctx)) < plainStage.length()) {
                 return "Không đủ dung lượng trống để mã hoá (cần thêm khoảng " +
-                    "${plainStage.length() / (1024 * 1024)} MB). Bản backup chưa mã hoá được giữ nguyên."
+                    "${plainStage.length() / (1024 * 1024)} MB)." +
+                    deletePlainRootBackup(plainName)
             }
             BackupCrypto.encrypt(plainStage, encStage, password)
             // Verify toàn bộ bằng đúng mật khẩu trước khi đặt vào thư mục
@@ -87,8 +112,8 @@ object BackupEncryption {
             BackupCrypto.verify(encStage, password)
             r = tb("bk enc-stage-out ${encStage.absolutePath} $encName")
             if (r.code != 0) {
-                return "Không đặt được file mã hoá vào thư mục backup: ${errOf(r, "lỗi root")}. " +
-                    "Bản backup chưa mã hoá được giữ nguyên."
+                return "Không đặt được file mã hoá vào thư mục backup: ${errOf(r, "lỗi root")}." +
+                    deletePlainRootBackup(plainName)
             }
             r = tb("bk enc-rm-plain $plainName")
             if (r.code != 0) {
@@ -97,7 +122,7 @@ object BackupEncryption {
             }
             return null
         } catch (e: Exception) {
-            return "Mã hoá thất bại: ${e.message}. Bản backup chưa mã hoá được giữ nguyên."
+            return "Mã hoá thất bại: ${e.message}." + deletePlainRootBackup(plainName)
         } finally {
             plainStage.delete()
             encStage.delete()
@@ -163,22 +188,23 @@ object BackupEncryption {
         try {
             var r = tb("ab enc-pack $pkg $ts ${plainStage.absolutePath}")
             if (r.code != 0 || !plainStage.isFile) {
-                return "Không gói được bản sao lưu để mã hoá: ${errOf(r, "lỗi root")}. " +
-                    "Bản sao lưu chưa mã hoá được giữ nguyên."
+                return "Không gói được bản sao lưu để mã hoá: ${errOf(r, "lỗi root")}." +
+                    deletePlainAppSnapshot(pkg, ts)
             }
             if (freeBytes(stagingDir(ctx)) < plainStage.length()) {
-                return "Không đủ dung lượng trống để mã hoá. Bản sao lưu chưa mã hoá được giữ nguyên."
+                return "Không đủ dung lượng trống để mã hoá." +
+                    deletePlainAppSnapshot(pkg, ts)
             }
             BackupCrypto.encrypt(plainStage, encStage, password)
             BackupCrypto.verify(encStage, password)
             r = tb("ab enc-commit $pkg $ts ${encStage.absolutePath}")
             if (r.code != 0) {
-                return "Không đặt được bản mã hoá vào thư mục sao lưu: ${errOf(r, "lỗi root")}. " +
-                    "Bản sao lưu chưa mã hoá được giữ nguyên."
+                return "Không đặt được bản mã hoá vào thư mục sao lưu: ${errOf(r, "lỗi root")}." +
+                    deletePlainAppSnapshot(pkg, ts)
             }
             return null
         } catch (e: Exception) {
-            return "Mã hoá thất bại: ${e.message}. Bản sao lưu chưa mã hoá được giữ nguyên."
+            return "Mã hoá thất bại: ${e.message}." + deletePlainAppSnapshot(pkg, ts)
         } finally {
             plainStage.delete()
             encStage.delete()

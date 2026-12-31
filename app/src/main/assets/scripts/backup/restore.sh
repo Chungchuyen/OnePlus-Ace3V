@@ -21,30 +21,57 @@ okpkg() { printf '%s' "$1" | grep -Eq '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0
 # check_tar <file> <z|''>
 check_tar() {
   _f=$1; _z=$2
-  t tar -t${_z}f "$_f" >/dev/null 2>&1 || die "Khong doc duoc archive: $_f"
-  t tar -t${_z}f "$_f" 2>/dev/null | while IFS= read -r _e; do
+  _list=$(t tar -t${_z}f "$_f" 2>/dev/null) || die "Khong doc duoc archive: $_f"
+  [ -n "$_list" ] || die "Archive rong: $_f"
+  printf '%s\n' "$_list" | while IFS= read -r _e; do
     case "$_e" in
       /*|..|../*|*/..|*/../*) echo "LOI: entry archive khong an toan: $_e" >&2; exit 1 ;;
+      # Ten entry chua " -> "/" link to " lam dong -tv khong phan biet
+      # duoc ten voi dich lien ket (symlink dich "/evil -> innocent"
+      # tung qua mat ban kiem tra cu): tu choi thang.
+      *" -> "*|*" link to "*) echo "LOI: entry chua dau lien ket trong ten: $_e" >&2; exit 1 ;;
     esac
   done || die "Archive chua duong dan khong an toan: $_f"
-  # Dong -tv: ky tu dau l/h = symlink/hardlink, dich nam sau " -> ".
-  t tar -tv${_z}f "$_f" 2>/dev/null | while IFS= read -r _line; do
+  # Dong -tv: ky tu dau la loai file. Chi chap nhan file thuong (-),
+  # thu muc (d), symlink (l), hardlink (h); device/fifo/socket
+  # (c/b/p/s) va loai la deu tu choi. Dich lien ket lay sau dau phan
+  # cach DAU TIEN va khong duoc chua dau phan cach nua.
+  _listv=$(t tar -tv${_z}f "$_f" 2>/dev/null) || die "Khong doc duoc chi tiet archive: $_f"
+  printf '%s\n' "$_listv" | while IFS= read -r _line; do
     case "$_line" in
-      l*|h*)
+      -*|d*) ;;
+      l*)
         case "$_line" in
           *" -> "*)
-            _target=${_line##* -> }
+            _target=${_line#* -> }
             case "$_target" in
-              /*|..|../*|*/..|*/../*)
+              ''|*" -> "*|*" link to "*|/*|..|../*|*/..|*/../*)
                 echo "LOI: lien ket archive tro ra ngoai: $_line" >&2; exit 1 ;;
             esac
             ;;
+          *) echo "LOI: symlink khong ro dich: $_line" >&2; exit 1 ;;
         esac
         ;;
+      h*)
+        case "$_line" in
+          *" link to "*) _target=${_line#* link to } ;;
+          *" -> "*) _target=${_line#* -> } ;;
+          *) echo "LOI: hardlink khong ro dich: $_line" >&2; exit 1 ;;
+        esac
+        case "$_target" in
+          ''|*" -> "*|*" link to "*|/*|..|../*|*/..|*/../*)
+            echo "LOI: hardlink archive tro ra ngoai: $_line" >&2; exit 1 ;;
+        esac
+        ;;
+      *)
+        echo "LOI: entry device/fifo/socket/loai la: $_line" >&2; exit 1 ;;
     esac
-  done || die "Archive chua lien ket khong an toan: $_f"
+  done || die "Archive chua lien ket/loai file khong an toan: $_f"
 }
-
+# Theo doi loi tung thanh phan: co loi thi cuoi cung bao LOI + exit 1,
+# khong in "Xong" gia.
+FAIL=""
+fail_comp() { FAIL="$FAIL $1"; echo "   ! LOI thanh phan $1: $2" >&2; }
 [ -n "$ROOT" ] || [ "$(id -u)" = 0 ] || die "Can chay bang root (su)"
 
 BAK=""; COMP=""; YES=0
@@ -114,6 +141,18 @@ if has s || has l; then
   [ -f "$BK/adb_root.tar" ] || [ -f "$BK/adb_root.tar.gz" ] || die "Thieu adb_root trong ban backup"
   xt adb_root "$TMP" || die "Giai nen adb_root that bai"
 fi
+# Kiem tra + giai nen san lsposed_appdata ra thu muc tam TRUOC moi ghi
+# de du lieu that: archive appdata doc/hong phai bi tu choi khi s/k/l
+# con chua cham vao may (truoc day kiem o muc d, sau khi s/k/l da ghi de).
+APPDATA_OK=0
+if has d; then
+  if [ -f "$BK/lsposed_appdata.tar" ] || [ -f "$BK/lsposed_appdata.tar.gz" ]; then
+    [ -f "$BK/lsposed_modules.txt" ] || die "Thieu lsposed_modules.txt trong ban backup"
+    mkdir -p "$TMP/ad"
+    xt lsposed_appdata "$TMP/ad" || die "Giai nen appdata that bai (chua ghi de gi)"
+    APPDATA_OK=1
+  fi
+fi
 
 if [ "$YES" = 0 ]; then
   echo "Se khoi phuc: [$COMP] tu $(basename "$BK")"
@@ -136,31 +175,37 @@ fi
 # ---- 5. Thuc hien ----
 if has s; then
   echo ">> Khoi phuc script khoi dong + allowlist"
+  _s_any=0
   for n in service.d post-fs-data.d boot-completed.d; do
     if [ -d "$TMP/data/adb/$n" ] && [ ! -L "$TMP/data/adb/$n" ]; then
+      _s_any=1
       mkdir -p "$ROOT/data/adb/$n"
-      cp -a "$TMP/data/adb/$n/." "$ROOT/data/adb/$n/" && echo "   + $n"
+      if cp -a "$TMP/data/adb/$n/." "$ROOT/data/adb/$n/"; then echo "   + $n"
+      else fail_comp s "chep $n that bai"; fi
     fi
   done
   if [ -f "$TMP/data/adb/ksu/.allowlist" ] && [ ! -L "$TMP/data/adb/ksu/.allowlist" ]; then
+    _s_any=1
     mkdir -p "$ROOT/data/adb/ksu"
-    cp -a "$TMP/data/adb/ksu/.allowlist" "$ROOT/data/adb/ksu/.allowlist" && echo "   + ksu/.allowlist"
+    if cp -a "$TMP/data/adb/ksu/.allowlist" "$ROOT/data/adb/ksu/.allowlist"; then echo "   + ksu/.allowlist"
+    else fail_comp s "chep ksu/.allowlist that bai"; fi
   fi
+  [ "$_s_any" = 1 ] || fail_comp s "ban backup khong co script khoi dong/allowlist nao"
 fi
 
 if has k; then
   echo ">> Cai lai APK module LSPosed"
-  if ! command -v pm >/dev/null 2>&1; then echo "   (khong co lenh pm, bo qua)"
+  if ! command -v pm >/dev/null 2>&1; then fail_comp k "khong co lenh pm"
   else
     for f in "$BK"/apks/*.apk; do
       [ -f "$f" ] || continue
       pkg=$(basename "$f" .apk)
-      okpkg "$pkg" || { echo "   ! $pkg: ten goi khong hop le, bo qua"; continue; }
-      [ -L "$f" ] && { echo "   ! $pkg: APK la symlink, bo qua"; continue; }
+      okpkg "$pkg" || { fail_comp k "$pkg: ten goi khong hop le"; continue; }
+      [ -L "$f" ] && { fail_comp k "$pkg: APK la symlink"; continue; }
       if pm path "$pkg" >/dev/null 2>&1; then echo "   = $pkg (da cai, bo qua)"; continue; fi
       cp "$f" "$TMPBASE/_rb_install.apk" && chmod 644 "$TMPBASE/_rb_install.apk"
       if pm install -r "$TMPBASE/_rb_install.apk" >/dev/null 2>&1; then echo "   + $pkg"
-      else echo "   ! $pkg: cai that bai (co the la APK split hoac xung dot chu ky)"; fi
+      else fail_comp k "$pkg: cai that bai (co the la APK split hoac xung dot chu ky)"; fi
       rm -f "$TMPBASE/_rb_install.apk"
     done
   fi
@@ -171,32 +216,63 @@ if has l; then
   if [ -d "$TMP/data/adb/lspd/config" ] && [ ! -L "$TMP/data/adb/lspd/config" ]; then
     PEND="$ROOT/data/adb/rootbackup_pending"
     mkdir -p "$PEND"; rm -rf "$PEND/lspd_config"
-    cp -a "$TMP/data/adb/lspd/config" "$PEND/lspd_config" && echo "   + da xep hang doi, se ap dung luc boot"
-  else echo "   (ban backup khong co config LSPosed)"; fi
+    if cp -a "$TMP/data/adb/lspd/config" "$PEND/lspd_config"; then
+      echo "   + da xep hang doi, se ap dung luc boot"
+    else
+      fail_comp l "xep hang doi config LSPosed that bai"
+    fi
+    # Hang doi chi duoc ap dung neu module Boot Helper ton tai va khong
+    # bi disable: thieu thi tu cai tu script cung goi (an toan: dung
+    # post-fs-data.sh cua app), bi disable/remove thi bao ro va khong
+    # tu bat lai lua chon cua nguoi dung.
+    BH="$ROOT/data/adb/modules/quick_toolbox_boot"
+    if [ -f "$BH/disable" ] || [ -f "$BH/remove" ]; then
+      fail_comp l "Boot Helper dang bi tat/xoa (disable/remove) - config da xep hang doi nhung se KHONG ap dung luc boot; hay bat lai Boot Helper trong Companion/KernelSU roi reboot"
+    elif [ -f "$BH/post-fs-data.sh" ] && [ -f "$BH/module.prop" ]; then
+      echo "   + Boot Helper san sang"
+    elif [ -f "$MODDIR/../boot/post-fs-data.sh" ] && [ -d "$ROOT/data/adb/modules" ]; then
+      if mkdir -p "$BH" && cp "$MODDIR/../boot/post-fs-data.sh" "$BH/post-fs-data.sh" && chmod 755 "$BH/post-fs-data.sh"; then
+        _v=$(sed -n 's/^version=//p' "$MODDIR/../module.prop" 2>/dev/null | head -n1)
+        _vc=$(sed -n 's/^versionCode=//p' "$MODDIR/../module.prop" 2>/dev/null | head -n1)
+        case "$_vc" in ''|*[!0-9]*) _vc=1 ;; esac
+        [ -n "$_v" ] || _v=v0
+        printf 'id=quick_toolbox_boot\nname=OnePlus Ace3V - Boot Helper\nversion=%s\nversionCode=%s\nauthor=Nguyen Chung\ndescription=Ap dung cau hinh LSPosed da khoi phuc khi khoi dong (post-fs-data).\n' "$_v" "$_vc" > "$BH/module.prop"
+        rm -f "$BH/disable" "$BH/remove"
+        echo "   + da tu cai Boot Helper (thieu truoc do)"
+      else
+        fail_comp l "khong tu cai duoc Boot Helper - config se khong ap dung luc boot"
+      fi
+    else
+      fail_comp l "thieu Boot Helper va khong tu cai duoc (khong co thu muc modules/script nguon) - hay mo app OnePlus Ace3V de cai Boot Helper roi reboot"
+    fi
+  else fail_comp l "ban backup khong co config LSPosed"; fi
 fi
 
 if has d; then
   echo ">> Khoi phuc du lieu module LSPosed"
-  if [ ! -f "$BK/lsposed_appdata.tar" ] && [ ! -f "$BK/lsposed_appdata.tar.gz" ]; then echo "   (ban backup khong co lsposed_appdata)"
-  elif ! command -v pm >/dev/null 2>&1; then echo "   (khong co lenh pm, bo qua)"
+  if [ "$APPDATA_OK" != 1 ]; then fail_comp d "ban backup khong co lsposed_appdata"
+  elif ! command -v pm >/dev/null 2>&1; then fail_comp d "khong co lenh pm"
   else
-    [ -f "$BK/lsposed_modules.txt" ] || die "Thieu lsposed_modules.txt trong ban backup"
-    mkdir -p "$TMP/ad"
-    xt lsposed_appdata "$TMP/ad" || die "Giai nen appdata that bai"
     while read -r pkg; do
       [ -n "$pkg" ] || continue
-      okpkg "$pkg" || { echo "   ! $pkg: ten goi khong hop le, bo qua"; continue; }
-      if ! pm path "$pkg" >/dev/null 2>&1; then echo "   ! $pkg chua cai, bo qua"; continue; fi
-      { [ -d "$TMP/ad/data/data/$pkg" ] && [ ! -L "$TMP/ad/data/data/$pkg" ]; } || continue
-      { [ -d "$ROOT/data/data/$pkg" ] && [ ! -L "$ROOT/data/data/$pkg" ]; } || continue
+      okpkg "$pkg" || { fail_comp d "$pkg: ten goi khong hop le"; continue; }
+      if ! pm path "$pkg" >/dev/null 2>&1; then fail_comp d "$pkg chua cai (khoi phuc k truoc)"; continue; fi
+      { [ -d "$TMP/ad/data/data/$pkg" ] && [ ! -L "$TMP/ad/data/data/$pkg" ]; } || { fail_comp d "$pkg: ban backup khong co du lieu"; continue; }
+      { [ -d "$ROOT/data/data/$pkg" ] && [ ! -L "$ROOT/data/data/$pkg" ]; } || { fail_comp d "$pkg: khong co thu muc du lieu tren may"; continue; }
       am force-stop "$pkg" 2>/dev/null
       uid=$(stat -c %u "$ROOT/data/data/$pkg")
-      cp -a "$TMP/ad/data/data/$pkg/." "$ROOT/data/data/$pkg/"
-      chown -R "$uid:$uid" "$ROOT/data/data/$pkg"
-      restorecon -R "$ROOT/data/data/$pkg" 2>/dev/null
-      echo "   + $pkg"
+      if cp -a "$TMP/ad/data/data/$pkg/." "$ROOT/data/data/$pkg/" && chown -R "$uid:$uid" "$ROOT/data/data/$pkg"; then
+        restorecon -R "$ROOT/data/data/$pkg" 2>/dev/null
+        echo "   + $pkg"
+      else
+        fail_comp d "$pkg: chep/chown du lieu that bai"
+      fi
     done < "$BK/lsposed_modules.txt"
   fi
 fi
 
+if [ -n "$FAIL" ]; then
+  echo "LOI: khoi phuc loi thanh phan:$FAIL. Cac thanh phan con lai da ap dung; hay xem dong ! o tren.${E:+ Ban cu nam trong $DEST/pre-restore/}" >&2
+  exit 1
+fi
 echo ">> Xong. Hay REBOOT de ap dung.${E:+ Neu loi, ban cu nam trong $DEST/pre-restore/}"

@@ -59,8 +59,11 @@ for p in data/adb/lspd data/adb/service.d data/adb/post-fs-data.d \
   [ -e "$ROOT/$p" ] && PATHS="$PATHS $p"
 done
 if [ -n "$PATHS" ]; then
-  t tar -cf "$OUT/adb_root.tar" -C "${ROOT:-/}" $PATHS 2>>"$LOG" \
-    && log "OK adb_root.tar" || { log "LOI khi nen adb_root"; OK=0; }
+  if t tar -cf "$OUT/adb_root.tar" -C "${ROOT:-/}" $PATHS 2>>"$LOG" && t tar -tf "$OUT/adb_root.tar" >/dev/null 2>&1; then
+    log "OK adb_root.tar"
+  else log "LOI khi nen adb_root"; OK=0; fi
+else
+  log "LOI: khong co thanh phan root nao de backup (lspd/service.d/allowlist deu thieu)"; OK=0
 fi
 
 # 3) Module LSPosed (APK) - nhan dien bang cau truc Xposed trong APK
@@ -69,9 +72,11 @@ if command -v pm >/dev/null 2>&1; then
   pm list packages -3 -f 2>/dev/null | sed 's/^package://; s/=\([^=]*\)$/ \1/' | \
   while read -r apk pkg; do
     if t unzip -l "$apk" 2>/dev/null | t grep -qE 'assets/xposed_init|META-INF/xposed/'; then
-      cp "$apk" "$OUT/apks/$pkg.apk" && echo "$pkg" >> "$OUT/lsposed_modules.txt"
+      if cp "$apk" "$OUT/apks/$pkg.apk"; then echo "$pkg" >> "$OUT/lsposed_modules.txt"
+      else echo "LOI chep APK module $pkg" >> "$LOG"; echo "$pkg" >> "$OUT/.apk_fail"; fi
     fi
   done
+  [ -f "$OUT/.apk_fail" ] && { log "LOI: khong chep duoc APK module: $(cat "$OUT/.apk_fail")"; OK=0; rm -f "$OUT/.apk_fail"; }
 fi
 log "Module LSPosed: $(wc -l < "$OUT/lsposed_modules.txt") (APK trong apks/)"
 
@@ -83,10 +88,14 @@ if [ "$BACKUP_APPDATA" = "1" ] && [ -s "$OUT/lsposed_modules.txt" ]; then
     [ -d "$ROOT/data/data/$pkg" ] && [ ! -L "$ROOT/data/data/$pkg" ] && DPATHS="$DPATHS data/data/$pkg"
   done < "$OUT/lsposed_modules.txt"
   if [ -n "$DPATHS" ]; then
-    t tar -cf "$OUT/lsposed_appdata.tar" --exclude='cache' --exclude='code_cache' \
-      -C "${ROOT:-/}" $DPATHS 2>>"$LOG" \
-    || t tar -cf "$OUT/lsposed_appdata.tar" -C "${ROOT:-/}" $DPATHS 2>>"$LOG"
-    log "OK lsposed_appdata.tar"
+    if { t tar -cf "$OUT/lsposed_appdata.tar" --exclude='cache' --exclude='code_cache' \
+        -C "${ROOT:-/}" $DPATHS 2>>"$LOG" \
+      || t tar -cf "$OUT/lsposed_appdata.tar" -C "${ROOT:-/}" $DPATHS 2>>"$LOG"; } \
+      && t tar -tf "$OUT/lsposed_appdata.tar" >/dev/null 2>&1; then
+      log "OK lsposed_appdata.tar"
+    else
+      log "LOI khi nen lsposed_appdata"; OK=0
+    fi
   fi
 fi
 
@@ -99,18 +108,32 @@ else
   rm -f "$ARC.tmp"; FINAL="$OUT"; OK=0; log "LOI khi nen $STAMP.tar.gz (giu lai thu muc $OUT)"
 fi
 
-# 6) Xoay vong: giu KEEP ban moi nhat (file .tar.gz va thu muc cu cua phien ban truoc); KEEP=0 = khong gioi han
+# Ban loi/thieu thanh phan: danh dau .partial de khong hien nhu ban
+# thuong trong danh sach khoi phuc (giu lai de xem log/xoa tay).
+if [ "$OK" != 1 ]; then
+  if [ -e "$FINAL" ] && mv "$FINAL" "$FINAL.partial" 2>/dev/null; then
+    FINAL="$FINAL.partial"; log "Ban backup loi da danh dau: $FINAL"
+  fi
+fi
+# 6) Xoay vong CHI khi backup thanh cong: ban loi/thieu thanh phan
+# khong duoc xoa ban cu tot. Giu KEEP ban moi nhat; KEEP=0 = khong gioi han
 list() { ls -1d "$DEST"/20*.tar.gz "$DEST"/20*.tar.gz.enc "$DEST"/20*/ 2>/dev/null | sed 's#/$##' | sort; }
-n=$(list | wc -l)
-while [ "$KEEP" -gt 0 ] && [ "$n" -gt "$KEEP" ]; do
-  old=$(list | head -n1)
-  [ -n "$old" ] || break
-  rm -rf "$old"; log "Xoa ban cu: $old"; n=$((n-1))
-done
+if [ "$OK" = 1 ]; then
+  n=$(list | wc -l)
+  while [ "$KEEP" -gt 0 ] && [ "$n" -gt "$KEEP" ]; do
+    old=$(list | head -n1)
+    [ -n "$old" ] || break
+    rm -rf "$old"; log "Xoa ban cu: $old"; n=$((n-1))
+  done
+else
+  log "Backup loi: khong xoay vong, giu nguyen cac ban cu"
+fi
 SIZE=$(du -sh "$FINAL" 2>/dev/null | cut -f1)
 log "=== Xong ($SIZE) -> $FINAL ==="
 if [ "$OK" = 1 ]; then
   notify "Auto Root Backup" "Backup root thành công ($SIZE, ${NMOD:-0} module LSPosed) → $STAMP.tar.gz. Lưu ý: file không mã hoá, đừng chia sẻ."
+  exit 0
 else
   notify "Auto Root Backup" "Backup root thất bại, xem backup.log"
+  exit 1
 fi

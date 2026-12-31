@@ -314,6 +314,162 @@ class ConfigBackupTest {
         assertEquals("khong-ro-chu", kept.getJSONObject(0).optString("name"))
     }
 
+    @Test
+    fun `coogle pending remote keeps typed flags and applies late`() {
+        // Lỗi v1.8.6: pendingRemote dùng chung obj với nhóm coogle, cờ
+        // companion ghi Boolean trần làm localMatchesImported hỏng cả
+        // nhóm khi LSPosed bind muộn.
+        val obj = JSONObject()
+            .put("hey_google", JSONObject().put("t", "b").put("v", true))
+            .put("gms", JSONObject().put("t", "b").put("v", true))
+            .put("hey_blocked", JSONObject().put("t", "b").put("v", true))
+        val pending = ConfigBackup.copyGroupJson(obj)
+        ConfigBackup.markCoogleCompanionApplied(obj)
+        ConfigBackup.markCoogleCompanionApplied(pending)
+        // Ghi đè obj gốc sau đó không làm hỏng bản sao chờ retry.
+        obj.put("gms", false)
+        val local = FakePrefs(
+            mutableMapOf<String, Any>(
+                "hey_google" to true, "gms" to true, "hey_blocked" to false,
+                "auto_blocked" to false, "caption_blocked" to false,
+                "companion_ready" to true, "companion_known" to true,
+            ),
+        )
+        assertTrue(ConfigBackup.localMatchesImported(local, pending, "coogle"))
+        val remote = FakePrefs(mutableMapOf())
+        assertTrue(ConfigBackup.applyPrefs(remote, pending, "coogle"))
+        assertEquals(true, remote.all["hey_google"])
+        assertEquals(false, remote.all["hey_blocked"])
+        assertEquals(true, remote.all["companion_ready"])
+    }
+
+    @Test
+    fun `root flag absent is off only when verified, unreadable keeps current`() {
+        val missing = JSONArray().put("fw_enabled").put("keepon.saved")
+        val unreadable = JSONArray().put("fw_enabled")
+        val empty = JSONObject()
+        // Vắng mặt đã kiểm chứng bằng root = tắt thật.
+        assertEquals(
+            ConfigBackup.RootFlagAction.OFF,
+            ConfigBackup.rootFlagAction("fw_enabled", empty, missing, null, true),
+        )
+        // Không đọc được lúc xuất (thiếu root) = giữ nguyên, không gỡ.
+        assertEquals(
+            ConfigBackup.RootFlagAction.KEEP_UNKNOWN,
+            ConfigBackup.rootFlagAction("fw_enabled", empty, missing, unreadable, true),
+        )
+        // Bản cũ không có dấu kiểm chứng: missing có thể là thiếu root.
+        assertEquals(
+            ConfigBackup.RootFlagAction.KEEP_UNKNOWN,
+            ConfigBackup.rootFlagAction("fw_enabled", empty, missing, null, false),
+        )
+        // Thiếu hẳn rootFiles/missingRootFiles: giữ nguyên.
+        assertEquals(
+            ConfigBackup.RootFlagAction.KEEP_UNKNOWN,
+            ConfigBackup.rootFlagAction("keepon.saved", null, null, null, false),
+        )
+        // Có file = bật.
+        assertEquals(
+            ConfigBackup.RootFlagAction.ON,
+            ConfigBackup.rootFlagAction(
+                "fw_enabled", JSONObject().put("fw_enabled", "1"), missing, null, true,
+            ),
+        )
+    }
+
+    @Test
+    fun `describe warns when root files unreadable or unknown`() {
+        fun backup(extra: JSONObject.() -> Unit): String = JSONObject()
+            .put("format", "coloros-plus-config").put("schema", 1)
+            .put("versionName", "1.8.7").put("exportedAt", "2027-01-01T00:00:00")
+            .put("localPrefs", JSONObject()).put("remotePrefs", JSONObject())
+            .apply(extra).toString()
+        val unreadable = ConfigBackup.describe(backup {
+            put("rootFiles", JSONObject())
+            put("rootFilesKnown", false)
+            put("unreadableRootFiles", JSONArray().put("fw_enabled"))
+        })
+        assertTrue(unreadable!!.contains("Thiếu quyền root"))
+        assertTrue(unreadable.contains("fw_enabled"))
+        val unknown = ConfigBackup.describe(backup { })
+        assertTrue(unknown!!.contains("không rõ trạng thái file cấu hình root"))
+        val known = ConfigBackup.describe(backup {
+            put("rootFiles", JSONObject().put("fw_enabled", "1"))
+            put("rootFilesKnown", true)
+        })
+        assertFalse(known!!.contains("Thiếu quyền root"))
+        assertFalse(known.contains("không rõ trạng thái"))
+    }
+
+    @Test
+    fun `auto backup guard covers root download guard and font`() {
+        fun base(): JSONObject = JSONObject()
+            .put("format", "coloros-plus-config").put("schema", 1)
+            .put("remotePrefs", JSONObject())
+            .put("rootFiles", JSONObject().put("fw_enabled", "1"))
+            .put("rootFilesKnown", true)
+            .put("trackedApps", JSONArray().put(JSONObject().put("owner", "a").put("repo", "b")))
+            .put("untrackedRepos", JSONArray().put("c/d"))
+            .put("guardProfileMeta", JSONObject().put("init_boot", JSONObject()))
+            .put("customLyricFont", JSONObject().put("id", "x"))
+        val old = base().toString()
+        // Mất trạng thái root (thiếu root lúc xuất).
+        assertTrue(ConfigBackup.newAutoBackupIsWorse(old, base()
+            .put("rootFilesKnown", false).toString()))
+        assertTrue(ConfigBackup.newAutoBackupIsWorse(old, base()
+            .put("unreadableRootFiles", JSONArray().put("fw_enabled")).toString()))
+        // Tắt chặn mạng thật (vắng mặt đã kiểm chứng) không tệ hơn.
+        assertFalse(ConfigBackup.newAutoBackupIsWorse(old, base()
+            .put("rootFiles", JSONObject())
+            .put("missingRootFiles", JSONArray().put("fw_enabled")).toString()))
+        // Mất danh sách tải xuống / repo đã bỏ / Guard meta / font.
+        assertTrue(ConfigBackup.newAutoBackupIsWorse(old, base()
+            .apply { remove("trackedApps") }.toString()))
+        assertTrue(ConfigBackup.newAutoBackupIsWorse(old, base()
+            .apply { remove("untrackedRepos") }.toString()))
+        assertTrue(ConfigBackup.newAutoBackupIsWorse(old, base()
+            .apply { remove("guardProfileMeta") }.toString()))
+        assertTrue(ConfigBackup.newAutoBackupIsWorse(old, base()
+            .apply { remove("customLyricFont") }.toString()))
+        // Danh sách rỗng tường minh là lựa chọn người dùng.
+        assertFalse(ConfigBackup.newAutoBackupIsWorse(old, base()
+            .put("trackedApps", JSONArray()).toString()))
+        assertFalse(ConfigBackup.newAutoBackupIsWorse(old, base().toString()))
+    }
+
+    @Test
+    fun `untracked repos merge is union normalized`() {
+        val merged = ConfigBackup.mergeUntrackedRepos(
+            JSONArray().put("Owner/Repo").put("a/b"),
+            JSONArray().put("owner/repo").put("C/D").put("khong-co-gach"),
+        )
+        assertEquals(3, merged.length())
+        val values = (0 until merged.length()).map { merged.optString(it) }.toSet()
+        assertEquals(setOf("owner/repo", "a/b", "c/d"), values)
+        assertEquals(0, ConfigBackup.mergeUntrackedRepos(null, null).length())
+    }
+
+    @Test
+    fun `fcmfix update broadcast action matches ConfigStore`() {
+        assertEquals(
+            "com.oneplus.ace3v.update.config",
+            ConfigBackup.fcmfixUpdateAction("com.oneplus.ace3v"),
+        )
+    }
+
+    @Test
+    fun `config round trip typed values survive export shape`() {
+        // Round-trip dạng xuất: prefs -> {t,v} -> nhập vào prefs trống.
+        val group = JSONObject()
+            .put("enabled", JSONObject().put("t", "b").put("v", false))
+            .put("allowList", JSONObject().put("t", "ss")
+                .put("v", JSONArray().put("com.example.app")))
+        val prefs = FakePrefs(mutableMapOf())
+        assertTrue(ConfigBackup.applyPrefs(prefs, group, "config"))
+        assertEquals(false, prefs.all["enabled"])
+        assertEquals(setOf("com.example.app"), prefs.all["allowList"])
+    }
+
     /** SharedPreferences giả lập tối thiểu cho applyPrefs trên JVM. */
     private class FakePrefs(
         private val data: MutableMap<String, Any>,

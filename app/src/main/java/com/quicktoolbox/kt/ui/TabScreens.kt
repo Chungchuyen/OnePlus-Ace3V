@@ -3250,15 +3250,15 @@ fun AppsTabScreen(
                                     "ab do $pkg $partMode $ext",
                                     post = if (password == null) null else { r ->
                                         // Mã hoá ngay sau khi sao lưu xong;
-                                        // lỗi mã hoá thì giữ bản trần và
-                                        // báo rõ, không mất bản sao lưu.
+                                        // lỗi mã hoá thì xoá bản trần và
+                                        // báo rõ (đã chọn mật khẩu).
                                         val ts = Regex("-> (\\d{8}_\\d{6})")
                                             .find(r.out)?.groupValues?.getOrNull(1)
                                         when {
                                             r.code != 0 || !r.out.startsWith("OK") ->
-                                                "ERR: Sao lưu lỗi nên chưa mã hoá được; bản dở dang (nếu có) vẫn chưa mã hoá."
+                                                "ERR: Sao lưu lỗi nên chưa mã hoá được; bản một phần (nếu có) không hiện trong danh sách khôi phục."
                                             ts == null ->
-                                                "ERR: Không xác định được bản vừa sao lưu để mã hoá; bản chưa mã hoá được giữ nguyên."
+                                                "ERR: Không xác định được bản vừa sao lưu để mã hoá; kiểm tra danh sách sao lưu và xoá tay bản chưa mã hoá nếu có."
                                             else -> withContext(Dispatchers.IO) {
                                                 BackupEncryption.encryptAppSnapshot(ctx, pkg, ts, password)
                                             }?.let { "ERR: $it" }
@@ -3761,15 +3761,15 @@ fun ModuleTabScreen(
                                                     "Backup ngay", "bk run",
                                                     post = if (password == null) null else { r ->
                                                         // Mã hoá bản vừa tạo; lỗi thì
-                                                        // giữ bản trần, báo rõ.
+                                                        // xoá bản trần, báo rõ.
                                                         val plainName = Regex(
                                                             "(\\d{4}-\\d{2}-\\d{2}_\\d{6}\\.tar\\.gz)"
                                                         ).find(r.out)?.groupValues?.getOrNull(1)
                                                         when {
                                                             r.code != 0 || !r.out.startsWith("OK") ->
-                                                                "ERR: Backup lỗi nên chưa mã hoá được; bản dở dang (nếu có) vẫn chưa mã hoá."
+                                                                "ERR: Backup lỗi nên chưa mã hoá được; bản dở dang (nếu có) đã đánh dấu .partial, không hiện trong danh sách — xoá tay nếu không cần."
                                                             plainName == null ->
-                                                                "ERR: Không xác định được bản vừa backup để mã hoá; bản chưa mã hoá được giữ nguyên."
+                                                                "ERR: Không xác định được bản vừa backup để mã hoá; kiểm tra thư mục backup và xoá tay bản chưa mã hoá nếu có."
                                                             else -> withContext(Dispatchers.IO) {
                                                                 BackupEncryption.encryptRootBackup(
                                                                     ctx, plainName, password
