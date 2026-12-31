@@ -3,6 +3,11 @@
     <cache-path
         name="reports"
         path="reports/" />
+    <!-- Log chẩn đoán (DiagnosticsExporter): file xuất vào /sdcard/Download,
+         chia sẻ cùng file đó qua FileProvider nên cần external-path. -->
+    <external-path
+        name="download"
+        path="Download/" />
     <!-- Tải SuperLyric cho Lời bài hát Fluid Cloud (authority .ProviderInstall). -->
     <cache-path
         name="provider_install"

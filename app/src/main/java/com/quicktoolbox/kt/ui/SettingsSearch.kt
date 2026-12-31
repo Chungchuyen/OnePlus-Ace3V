@@ -62,8 +62,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.quicktoolbox.kt.ActivityLog
 import com.quicktoolbox.kt.AppHealth
 import com.quicktoolbox.kt.ConfigBackup
+import com.quicktoolbox.kt.DiagnosticsExporter
 import com.quicktoolbox.kt.RootShell
 import com.quicktoolbox.kt.ScriptInstaller
 import com.quicktoolbox.kt.UiPrefs
@@ -187,6 +189,7 @@ object GlobalSearchIndex {
         SearchItem("Sửa thông báo đẩy bị chậm", "FCMfix", "Giữ kết nối FCM để thông báo ứng dụng đến đúng lúc", "push notification delayed fcm thong bao cham", "fcm", "", ""),
         SearchItem("Kiểm tra trạng thái FCMfix", "FCMfix", "Xem hook LSPosed và trạng thái kết nối thông báo đẩy", "fcm status lsposed hook trang thai", "fcm", "", ""),
         SearchItem("Báo cáo chẩn đoán FCMfix", "FCMfix", "Thu thập báo cáo khi thông báo đẩy vẫn bị chặn", "fcm report diagnostic bao cao chan doan", "fcm", "", ""),
+        SearchItem("Xuất log chẩn đoán", "OnePlus Ace3V", "Xuất file log chẩn đoán: logcat, fw.log, backup.log, ab.log, nhật ký hoạt động và cấu hình hiện tại", "log diagnostic chan doan xuat log nhat ky", "settings", "", ""),
         SearchItem("Bật FCMfix", "FCMfix", "Công tắc tổng FCMfix: tắt thì ngừng sửa thông báo đẩy và ngừng giữ kết nối FCM", "fcmfix master switch enabled bat tat cong tac tong fcm", "fcm", "", ""),
         SearchItem("Tự cho phép FCM", "FCMfix", "Tự cho phép ứng dụng có FCM nhận thông báo đẩy", "auto allow fcm tu cho phep thong bao", "fcm", "", ""),
         SearchItem("Giữ thông báo, không tự dọn", "FCMfix", "Không để ColorOS tự xoá thông báo của ứng dụng", "keep notifications disable auto clean giu thong bao", "fcm", "", ""),
@@ -1268,6 +1271,10 @@ fun SettingsScreen(
 
     // ----- Xuất/nhập cấu hình + khôi phục sao lưu gần nhất (ConfigBackup) -----
     var configBusy by remember { mutableStateOf(false) }
+    // Xuất log chẩn đoán (DiagnosticsExporter): nút riêng, không dùng chung
+    // configBusy để bấm xuất log lúc đang xuất/nhập cấu hình vẫn bị chặn
+    // bằng enabled, nhưng trạng thái chạy hiện riêng từng nút.
+    var diagBusy by remember { mutableStateOf(false) }
     var pendingRestoreDesc by remember { mutableStateOf<String?>(null) }
 
     fun afterConfigApplied(ok: Boolean, msg: String) {
@@ -1507,6 +1514,43 @@ fun SettingsScreen(
                 },
                 kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
                 enabled = !configBusy,
+            )
+            Spacer(Modifier.height(8.dp))
+            // Xuất log chẩn đoán (v1.8.4): gom logcat + fw/backup/ab.log +
+            // nhật ký hoạt động + bản xuất cấu hình hiện tại vào một file
+            // .txt trong /sdcard/Download, rồi mở share sheet để gửi.
+            com.quicktoolbox.kt.guard.ui.components.AppButton(
+                label = if (diagBusy) "Đang xuất log…" else "Xuất log chẩn đoán",
+                onClick = {
+                    diagBusy = true
+                    Toast.makeText(ctx, "Đang gom log chẩn đoán…", Toast.LENGTH_SHORT).show()
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching { DiagnosticsExporter.export(ctx) }
+                        }
+                        diagBusy = false
+                        result.onSuccess { file ->
+                            ActivityLog.record(
+                                ctx, ActivityLog.SRC_APP,
+                                "Đã xuất log chẩn đoán (${file.name})"
+                            )
+                            Toast.makeText(
+                                ctx,
+                                "Đã xuất log chẩn đoán: ${file.name}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            DiagnosticsExporter.share(ctx, file)
+                        }.onFailure { e ->
+                            Toast.makeText(
+                                ctx,
+                                "Xuất log chẩn đoán lỗi: ${e.message}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                },
+                kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
+                enabled = !diagBusy && !configBusy,
             )
         }
 
