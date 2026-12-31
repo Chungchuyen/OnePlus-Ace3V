@@ -335,6 +335,10 @@ object ConfigBackup {
                             applyPrefs(prefs, obj, group)
                         }
                     }
+                    // Nhóm vừa áp muộn cũng phải hiện đúng trên UI module.
+                    runCatching {
+                        net.rainview.colortweaks.config.XposedBridgeState.refreshFromPrefs()
+                    }
                     return@thread
                 }
                 try {
@@ -363,6 +367,109 @@ object ConfigBackup {
             if (value != current) return false
         }
         return true
+    }
+
+    /**
+     * Áp lại trạng thái THẬT của chặn mạng + giữ sáng sau khi khôi phục file
+     * cờ. Chỉ viết lại file thì chưa đủ (xem ghi chú ở chỗ gọi): file cờ
+     * chỉ là dấu hiệu, trạng thái thật sống ở rule iptables/cmd đang chạy
+     * và setting hệ thống. Vắng mặt một file cờ trong backup có nghĩa là
+     * lúc xuất nó đang TẮT (file bị xoá khi gỡ/tắt), nên áp chiều tắt cho
+     * chắc thay vì để nguyên trạng thái hiện tại.
+     *
+     * Lệnh đúng như khi người dùng bấm công tắc trên UI: `fw.sh apply /
+     * clear` như nút "Đổi" chặn mạng (TabScreens gọi `tb("fw toggle")`,
+     * ở đây gọi thẳng apply/clear cho chắc chắn đúng chiều, không lật
+     * theo trạng thái live lúc nhập) và `tb.sh set keepon 0/1` như ô
+     * KeepOnTile. Chạy trên luồng IO của import (RootShell chặn có timeout
+     * 60s mặc định) nên không kẹt UI.
+     */
+    private fun reapplyLiveRootState(
+        rootFiles: JSONObject,
+        reapplied: MutableList<String>,
+        skipped: MutableList<String>,
+    ) {
+        ScriptInstaller.awaitReady()
+        if (rootFiles.has("fw_enabled")) {
+            val r = runCatching {
+                RootShell.run(ScriptInstaller.sh("fw.sh", "apply"))
+            }.getOrNull()
+            if (r != null && r.code == 0) reapplied.add("chặn mạng")
+            else skipped.add("chặn mạng (áp lại quy tắc lỗi — xem fw.log)")
+        } else {
+            val r = runCatching {
+                RootShell.run(ScriptInstaller.sh("fw.sh", "clear"))
+            }.getOrNull()
+            if (r != null && r.code == 0) reapplied.add("chặn mạng (đã gỡ)")
+            else skipped.add("chặn mạng (gỡ quy tắc lỗi — xem fw.log)")
+        }
+        if (rootFiles.has("keepon.saved")) {
+            val r = runCatching {
+                RootShell.run(ScriptInstaller.sh("tb.sh", "set keepon 1"))
+            }.getOrNull()
+            if (r != null && r.code == 0) reapplied.add("giữ sáng màn hình")
+            else skipped.add("giữ sáng màn hình (áp lại lỗi)")
+        } else {
+            val r = runCatching {
+                RootShell.run(ScriptInstaller.sh("tb.sh", "set keepon 0"))
+            }.getOrNull()
+            if (r != null && r.code == 0) reapplied.add("giữ sáng màn hình (đã tắt)")
+            else skipped.add("giữ sáng màn hình (tắt lại lỗi)")
+        }
+    }
+
+    /**
+     * Áp lại Private DNS hệ thống từ nhóm localPrefs "tiles" vừa nhập.
+     * Trạng thái thật sống trong Settings Provider (`private_dns_mode` /
+     * `private_dns_specifier`), file `dns_saved.list` chỉ là danh sách
+     * host đã lưu — nhập trước đây chỉ viết lại prefs + file nên DNS hệ
+     * thống vẫn là giá trị cũ tới khi người dùng bấm lại. Ánh xạ đúng như
+     * ô DnsTile khi bật: mode "hostname" + host hợp lệ thì `dns host`,
+     * "off" thì `dns off`, còn lại (opportunistic) thì `dns auto`.
+     * Chỉ chạy khi backup có khoá dns_mode trong nhóm tiles.
+     */
+    private fun reapplyDns(
+        local: JSONObject?,
+        reapplied: MutableList<String>,
+        skipped: MutableList<String>,
+    ) {
+        val tiles = local?.optJSONObject("tiles") ?: return
+        val modeItem = tiles.optJSONObject("dns_mode") ?: return
+        val mode = decodeItem("dns_mode", modeItem) as? String ?: return
+        ScriptInstaller.awaitReady()
+        val args = when (mode) {
+            "off" -> "dns off"
+            "hostname" -> {
+                val hostItem = tiles.optJSONObject("dns_host")
+                val host = hostItem?.let { decodeItem("dns_host", it) } as? String
+                    ?: ""
+                if (!isValidDnsHost(host)) {
+                    skipped.add("Private DNS (hostname không hợp lệ: $host)")
+                    return
+                }
+                "dns host $host"
+            }
+            else -> "dns auto"
+        }
+        val r = runCatching {
+            RootShell.run(ScriptInstaller.sh("tb.sh", args))
+        }.getOrNull()
+        if (r != null && r.code == 0) reapplied.add("Private DNS")
+        else skipped.add("Private DNS (áp lại lỗi)")
+    }
+
+    /**
+     * Hostname DNS hợp lệ — đúng luật của `tb.sh valid_host` và
+     * `TabScreens.validHost`: tên miền (có dấu chấm, mỗi nhãn tối đa 63 ký
+     * tự), không dùng IP. Dùng để không đưa hostname hỏng từ file nhập
+     * vào `settings put global`.
+     */
+    internal fun isValidDnsHost(host: String): Boolean {
+        val re = Regex(
+            "^(?=.{4,253}\$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+" +
+                "[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\$",
+        )
+        return re.matches(host) && !host.matches(Regex("^[0-9.]+\$"))
     }
 
     fun export(ctx: Context): Pair<String, String> {
@@ -628,6 +735,11 @@ object ConfigBackup {
         // Nhóm remote đã áp vào file local nhưng chưa áp qua service (service
         // chưa bind lúc nhập) — thử lại ở cuối hàm khi service bind xong.
         val pendingRemote = mutableListOf<Pair<String, JSONObject>>()
+        // Nhóm remote vừa nhập thành công (local hoặc remote): đánh dấu
+        // "đang chờ khởi động lại" để UI hiện đúng giá trị nhưng xám đi
+        // (xem PendingReboot) — hook trong app đích chỉ đọc cấu hình lúc
+        // tiến trình khởi động nên giá trị mới chưa có tác dụng ngay.
+        val importedRemoteGroups = mutableListOf<String>()
         // Nhập có đổi 3 toggle companion Coogle không — để nhắc đồng bộ
         // features.conf (file này không tự viết lại sau import, xem cuối hàm).
         var coogleCompanionImported = false
@@ -651,6 +763,7 @@ object ConfigBackup {
                 val remoteOk = remotePrefs?.let { applyPrefs(it, obj, group) } ?: false
                 if (localOk || remoteOk) {
                     done.add(group)
+                    importedRemoteGroups.add(group)
                     if (remoteOk && group == "capsule") runCatching {
                         // Báo SystemUI đọc lại cài đặt Fluid Cloud ngay.
                         val prefs = remotePrefs ?: return@runCatching
@@ -672,6 +785,7 @@ object ConfigBackup {
                 .getSharedPreferences(MOD_SETTINGS, Context.MODE_PRIVATE)
             if (applyPrefs(modPrefs, modObj, MOD_SETTINGS)) {
                 done.add(MOD_SETTINGS)
+                importedRemoteGroups.add(MOD_SETTINGS)
                 runCatching {
                     tw.fatminmin.xposed.minminguard.next.SettingsUriGrantManager
                         .syncAsync(app, modPrefs)
@@ -707,6 +821,22 @@ object ConfigBackup {
                 "mkdir -p /data/adb/quick_toolbox && printf %s '$b64' | base64 -d > /data/adb/quick_toolbox/$name"
             )
             if (r.code == 0) done.add(name) else skipped.add(name)
+        }
+
+        // Áp lại trạng thái THẬT của các cờ root vừa khôi phục file: chỉ
+        // viết lại file thì chưa đủ, vì trạng thái thật sống ở rule
+        // iptables/cmd đang chạy (chặn mạng), setting hệ thống (giữ sáng)
+        // và Private DNS hệ thống — nhập trước đây bỏ qua bước này nên sau
+        // nhập công tắc vẫn hiện trạng thái cũ tới khi khởi động lại máy.
+        // Chỉ chạy khi backup có mục rootFiles (backup cũ không có mục này
+        // thì không đụng tới trạng thái hiện tại). Đường lệnh đúng như khi
+        // người dùng bấm công tắc trên UI (Tiles / TabScreens).
+        // Kết quả áp lại trạng thái thật ghi riêng, không cho vào `done`
+        // để không làm sai số đếm "(N nhóm)" trong thông báo nhập.
+        val reapplied = mutableListOf<String>()
+        if (rootFiles != null) {
+            reapplyLiveRootState(rootFiles, reapplied, skipped)
+            reapplyDns(local, reapplied, skipped)
         }
 
         // Danh sách kho GitHub đang theo dõi + hàng đợi/lịch sử tải.
@@ -781,9 +911,24 @@ object ConfigBackup {
         // service (service chưa bind lúc nhập) — thử lại khi service bind.
         if (pendingRemote.isNotEmpty()) retryRemoteGroups(app, pendingRemote)
 
+        // Đánh dấu các nhóm remote vừa nhập là "đang chờ khởi động lại"
+        // (hook trong app đích chỉ đọc cấu hình lúc khởi động) và nạp lại
+        // trạng thái hiển thị của module từ prefs vừa nhập để công tắc hiện
+        // đúng ngay, không phải chờ khởi động lại mới hiện đúng.
+        if (importedRemoteGroups.isNotEmpty()) {
+            runCatching { PendingReboot.mark(app, importedRemoteGroups) }
+            runCatching {
+                net.rainview.colortweaks.config.XposedBridgeState.refreshFromPrefs()
+            }
+        }
+
         val msg = buildString {
             append("Đã nhập cấu hình (${done.size} nhóm).")
+            if (reapplied.isNotEmpty()) append(" Đã áp lại trạng thái thật: ${reapplied.joinToString(", ")}.")
             if (skipped.isNotEmpty()) append(" Chưa áp được: ${skipped.joinToString(", ")} (LSPosed chưa kết nối hoặc chưa có root).")
+            if (importedRemoteGroups.isNotEmpty()) {
+                append(" Công tắc vừa nhập đã hiện đúng; công tắc nào xám đi thì khởi động lại máy để có tác dụng.")
+            }
             if (coogleCompanionImported) {
                 append(" Coogle: bấm lại 1 công tắc companion (Hey Google / Android Auto / Live Caption) hoặc cài lại companion để đồng bộ features.conf cho lần khởi động sau.")
             }

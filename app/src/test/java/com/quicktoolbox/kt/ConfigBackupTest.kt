@@ -254,6 +254,19 @@ class ConfigBackupTest {
     }
 
     @Test
+    fun `dns host validation matches tb sh valid_host`() {
+        assertTrue(ConfigBackup.isValidDnsHost("dns.google"))
+        assertTrue(ConfigBackup.isValidDnsHost("one.one.one.one"))
+        assertTrue(ConfigBackup.isValidDnsHost("b31f13.dns.nextdns.io"))
+        assertFalse(ConfigBackup.isValidDnsHost("1.1.1.1"))
+        assertFalse(ConfigBackup.isValidDnsHost("localhost"))
+        assertFalse(ConfigBackup.isValidDnsHost(""))
+        assertFalse(ConfigBackup.isValidDnsHost("a..b"))
+        assertFalse(ConfigBackup.isValidDnsHost("-bad.example.com"))
+        assertFalse(ConfigBackup.isValidDnsHost("bad host.example.com"))
+    }
+
+    @Test
     fun `describe warns guard images are not in the backup`() {
         val text = JSONObject()
             .put("format", "coloros-plus-config")

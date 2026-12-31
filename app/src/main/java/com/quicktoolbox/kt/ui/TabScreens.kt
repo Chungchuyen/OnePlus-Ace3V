@@ -2139,20 +2139,29 @@ fun NetworkTabScreen(
             Column {
                 val fwPct = rowPct["fwtoggle"]
                 val fwDone = rowDone["fwtoggle"]
+                // v1.8.3: công tắc thật như hàng "Giữ quy tắc" bên dưới (trước
+                // đây là nút "Đổi" + dòng chữ nhỏ, phải đọc mới biết đang
+                // chặn hay không). Trạng thái lấy từ rule thật đang chạy
+                // (fwInfo["active"], do fw.sh tính từ chain iptables +
+                // STATE), không lấy từ file cờ fw_enabled. Chặn mạng áp
+                // dụng được ngay nên công tắc này không xám khi chờ reboot.
+                val fwActive = fwInfo["active"] == "yes"
                 ItemRow(
                     title = "Bật/tắt chặn mạng nhanh",
                     sub = when {
                         fwPct != null -> "Đang chạy · $fwPct%"
                         fwDone != null -> fwDone
-                        else -> (if (fwInfo["active"] == "yes")
-                            "Đang chặn ${applied.size} UID · bấm để gỡ quy tắc"
-                        else "Đang không chặn · bấm để áp dụng danh sách") +
+                        else -> (if (fwActive)
+                            "Đang chặn ${applied.size} UID · tắt để gỡ quy tắc"
+                        else "Đang không chặn · bật để áp dụng danh sách") +
                             " · đã lưu ${blocked.size} UID"
                     },
                     subColor = if (fwPct != null || fwDone != null) colors.primary else null,
-                    progressPct = fwPct
+                    progressPct = fwPct,
+                    pillOn = if (stateLoaded) fwActive else null
                 ) {
-                    PillButton("Đổi", enabled = busyKey == null && stateLoaded) {
+                    QtSwitch(checked = fwActive, enabled = busyKey == null && stateLoaded) { on ->
+                        if (on == fwActive) return@QtSwitch
                         busyKey = "fwtoggle"
                         rowDone = rowDone - "fwtoggle"
                         scope.launch {
@@ -2206,7 +2215,7 @@ fun NetworkTabScreen(
         }
         GNote(
             "Quy tắc chặn (iptables / cmd connectivity) không tự giữ qua lần khởi động lại, trừ khi " +
-                "bật “Giữ quy tắc sau khi khởi động lại”. Nếu tắt, hãy mở lại và bấm “Áp dụng ngay” hoặc “Đổi”."
+                "bật “Giữ quy tắc sau khi khởi động lại”. Nếu tắt, hãy mở lại và bật công tắc “Bật/tắt chặn mạng nhanh”."
         )
     }
 }

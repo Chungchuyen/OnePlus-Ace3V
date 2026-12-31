@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,12 @@ fun SettingsScopeScreen(
     val otaCardMode = XposedBridgeState.settingsOtaCardMode
     val systemUpdateMode = XposedBridgeState.settingsSystemUpdateMode
     val serviceBound = XposedBridgeState.isServiceBound
+    // v1.8.3: như SystemFrameworkScreen — nhóm vừa nhập thì xám đi nhưng
+    // vẫn bấm được, bấm vào báo cần khởi động lại để áp dụng.
+    val pendingReboot = XposedBridgeState.pendingReboot
+    val rebootMsg = stringResource(R.string.pending_reboot_apply)
+    val pendingNotice = stringResource(R.string.pending_reboot_notice)
+    val pendingAlpha = if (pendingReboot) 0.45f else 1f
     val unavailableMsg = stringResource(R.string.ct_prefs_unavailable)
     val readonlyMsg = stringResource(R.string.prefs_readonly_reboot)
     val scopeName = remember(context) {
@@ -77,6 +84,25 @@ fun SettingsScopeScreen(
             }
         }
 
+        if (pendingReboot) {
+            item(key = "pending_reboot_notice") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 16.dp),
+                ) {
+                    CardListGroup {
+                        item {
+                            BasicComponent(
+                                title = stringResource(R.string.pending_reboot_title),
+                                summary = pendingNotice,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item(key = "app_manager") {
             PreferenceCategory(title = stringResource(R.string.ct_scope_settings_category_app_manager), marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
@@ -91,10 +117,13 @@ fun SettingsScopeScreen(
                             summary = stringResource(R.string.ct_scope_settings_show_system_summary),
                             checked = defaultShowSystemApps,
                             enabled = serviceBound,
+                            modifier = Modifier.alpha(pendingAlpha),
                             onCheckedChange = { checked ->
                                 val saved = XposedBridgeState.setSettingsDefaultShowSystemApps(checked)
                                 if (!saved) {
                                     scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                } else if (pendingReboot) {
+                                    scope.launch { snackbarHostState.showSnackbar(rebootMsg) }
                                 }
                             },
                         )
@@ -105,10 +134,13 @@ fun SettingsScopeScreen(
                             summary = stringResource(R.string.ct_scope_settings_show_app_size_summary),
                             checked = showAppSize,
                             enabled = serviceBound,
+                            modifier = Modifier.alpha(pendingAlpha),
                             onCheckedChange = { checked ->
                                 val saved = XposedBridgeState.setSettingsShowAppSize(checked)
                                 if (!saved) {
                                     scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                } else if (pendingReboot) {
+                                    scope.launch { snackbarHostState.showSnackbar(rebootMsg) }
                                 }
                             },
                         )
@@ -131,10 +163,13 @@ fun SettingsScopeScreen(
                             summary = stringResource(R.string.ct_scope_settings_disable_no_pwd_summary),
                             checked = disableWithoutPassword,
                             enabled = serviceBound,
+                            modifier = Modifier.alpha(pendingAlpha),
                             onCheckedChange = { checked ->
                                 val saved = XposedBridgeState.setSettingsDisableAppWithoutPassword(checked)
                                 if (!saved) {
                                     scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                } else if (pendingReboot) {
+                                    scope.launch { snackbarHostState.showSnackbar(rebootMsg) }
                                 }
                             },
                         )
@@ -158,10 +193,13 @@ fun SettingsScopeScreen(
                             items = otaVisibilityItems,
                             selectedIndex = systemUpdateMode.coerceIn(0, 2),
                             enabled = serviceBound,
+                            modifier = Modifier.alpha(pendingAlpha),
                             onSelectedIndexChange = { mode ->
                                 val saved = XposedBridgeState.setSettingsSystemUpdateMode(mode)
                                 if (!saved) {
                                     scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                } else if (pendingReboot) {
+                                    scope.launch { snackbarHostState.showSnackbar(rebootMsg) }
                                 }
                             },
                         )
@@ -185,10 +223,13 @@ fun SettingsScopeScreen(
                             items = otaVisibilityItems,
                             selectedIndex = otaCardMode.coerceIn(0, 2),
                             enabled = serviceBound,
+                            modifier = Modifier.alpha(pendingAlpha),
                             onSelectedIndexChange = { mode ->
                                 val saved = XposedBridgeState.setSettingsOtaCardMode(mode)
                                 if (!saved) {
                                     scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                } else if (pendingReboot) {
+                                    scope.launch { snackbarHostState.showSnackbar(rebootMsg) }
                                 }
                             },
                         )

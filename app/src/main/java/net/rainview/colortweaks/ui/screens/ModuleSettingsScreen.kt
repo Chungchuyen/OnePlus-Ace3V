@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -42,6 +43,11 @@ fun ModuleSettingsScreen(
     val openUrlFailedMsg = stringResource(R.string.ct_credits_open_url_failed)
     val repoUrl = stringResource(R.string.ct_settings_about_repo_url)
     val showModuleEntry = XposedBridgeState.settingsShowModuleEntry
+    // v1.8.3: như SystemFrameworkScreen — nhóm vừa nhập thì xám đi nhưng
+    // vẫn bấm được, bấm vào báo cần khởi động lại để áp dụng.
+    val pendingReboot = XposedBridgeState.pendingReboot
+    val rebootMsg = stringResource(R.string.pending_reboot_apply)
+    val pendingNotice = stringResource(R.string.pending_reboot_notice)
     val frameworkInfo = XposedBridgeState.hostFrameworkInfo ?: XposedBridgeState.service?.let {
         Triple(it.frameworkName, it.frameworkVersion, it.apiVersion)
     }
@@ -74,6 +80,25 @@ fun ModuleSettingsScreen(
                             BasicComponent(
                                 title = stringResource(R.string.ct_home_status_inactive),
                                 summary = "$unavailableMsg\n$readonlyMsg",
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (pendingReboot) {
+            item(key = "pending_reboot_notice") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 16.dp),
+                ) {
+                    CardListGroup {
+                        item {
+                            BasicComponent(
+                                title = stringResource(R.string.pending_reboot_title),
+                                summary = pendingNotice,
                             )
                         }
                     }
@@ -119,9 +144,12 @@ fun ModuleSettingsScreen(
                             summary = stringResource(R.string.ct_settings_module_entry_summary),
                             checked = showModuleEntry,
                             enabled = serviceBound,
+                            modifier = Modifier.alpha(if (pendingReboot) 0.45f else 1f),
                             onCheckedChange = { enabled ->
                                 if (!XposedBridgeState.setSettingsShowModuleEntry(enabled)) {
                                     scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }
+                                } else if (pendingReboot) {
+                                    scope.launch { snackbarHostState.showSnackbar(rebootMsg) }
                                 }
                             },
                         )

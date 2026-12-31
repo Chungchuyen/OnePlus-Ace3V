@@ -84,6 +84,29 @@ object XposedBridgeState {
     var remotePrefs by mutableStateOf<SharedPreferences?>(null)
         private set
 
+    /**
+     * Nhóm `colortweaks_prefs` vừa nhập từ file sao lưu, hook trong app
+     * đích chưa đọc lại nên giá trị mới chưa có tác dụng — UI hiện đúng
+     * giá trị vừa nhập nhưng xám đi (xem [PendingReboot]). Chỉ xoá khi
+     * khởi động lại máy thật; mở lại app không xoá.
+     */
+    var pendingReboot by mutableStateOf(false)
+        private set
+
+    /** Nạp lại toàn bộ biến trạng thái hiển thị từ prefs hiện tại. */
+    fun refreshFromPrefs() {
+        val prefs = remotePrefs
+        if (prefs != null) loadFromPrefs(prefs) else loadLocalFallback()
+        refreshPendingReboot()
+    }
+
+    fun refreshPendingReboot() {
+        val ctx = appContext
+        pendingReboot = ctx?.let {
+            com.quicktoolbox.kt.PendingReboot.isPending(it, PrefKeys.REMOTE_PREFS_NAME)
+        } ?: false
+    }
+
     /** Service LSPosed đã bind (remote prefs dùng được) hay chưa. */
     val isServiceBound: Boolean get() = remotePrefs != null
 
@@ -162,6 +185,7 @@ object XposedBridgeState {
                         val prefs = boundService.getRemotePreferences(PrefKeys.REMOTE_PREFS_NAME)
                         remotePrefs = prefs
                         loadFromPrefs(prefs)
+                        refreshPendingReboot()
                     }.onFailure {
                         Log.e(TAG, "Failed to get remote preferences", it)
                     }
@@ -187,6 +211,7 @@ object XposedBridgeState {
         // từ remote (nguồn thật — file local chỉ là bản sao, có thể
         // thiếu/cũ hơn nên giá trị có thể khác).
         if (remotePrefs == null) loadLocalFallback()
+        refreshPendingReboot()
     }
 
     fun refreshActiveScopes() {

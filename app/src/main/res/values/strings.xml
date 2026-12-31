@@ -190,6 +190,9 @@
     <string name="ct_credits_open_url_failed">No browser available to open link</string>
     <string name="ct_prefs_unavailable">Xposed service is not bound; settings cannot be synced to target apps</string>
     <string name="prefs_readonly_reboot">Showing the saved configuration on this device. Options are temporarily locked — reboot to apply changes.</string>
+    <string name="pending_reboot_apply">Changed — restart the device to apply.</string>
+    <string name="pending_reboot_title">Restart required</string>
+    <string name="pending_reboot_notice">Configuration just imported from a backup file. The switches below show the correct values, but are greyed out because they need a device restart to take effect — you can still tap them to change them.</string>
     <string name="ct_action_config_backup">Backup &amp; Restore</string>
     <string name="ct_config_export_title">Export Config</string>
     <string name="ct_config_import_title">Import Config</string>
