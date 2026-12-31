@@ -779,6 +779,7 @@ object ConfigBackup {
         // Nhập có đổi 3 toggle companion Coogle không — để nhắc đồng bộ
         // features.conf (file này không tự viết lại sau import, xem cuối hàm).
         var coogleCompanionImported = false
+        var coogleImportedObj: JSONObject? = null
         if (remote != null && remote.length() > 0) {
             for (group in REMOTE_GROUPS) {
                 val obj = remote.optJSONObject(group) ?: continue
@@ -786,6 +787,7 @@ object ConfigBackup {
                     (obj.has("hey_google") || obj.has("android_auto") || obj.has("live_caption"))
                 ) {
                     coogleCompanionImported = true
+                    coogleImportedObj = obj
                 }
                 // Ghi thẳng file local trước: file local KHÔNG cùng backing
                 // store với remote prefs (remote sống trong SQLite của daemon
@@ -1006,6 +1008,42 @@ object ConfigBackup {
             }
         }
 
+        // Áp thật 3 công tắc companion Coogle vừa nhập xuống companion
+        // (features.conf) ngay, đúng đường lệnh tắt/bật tay: nhập trước đây
+        // chỉ ghi prefs nên công tắc Hey Google hiện bật mà trạng thái thật
+        // chưa áp, refresh() đánh dấu hey_blocked và tắt màn hình không gọi
+        // được Ok Google tới khi người dùng tắt/bật tay + khởi động lại.
+        var coogleCompanionApplied = false
+        if (coogleCompanionImported) {
+            val localCoogle = app.getSharedPreferences("coogle", Context.MODE_PRIVATE)
+            val remoteCoogle = service?.let {
+                runCatching { it.getRemotePreferences("coogle") }.getOrNull()
+            }
+            runCatching {
+                io.github.zopulus.coogle.CompanionSettings.INSTANCE.applyImported(
+                    app,
+                    remoteCoogle ?: localCoogle,
+                    localCoogle.getBoolean("hey_google", false),
+                    localCoogle.getBoolean("android_auto", false),
+                    localCoogle.getBoolean("live_caption", false),
+                )
+            }.onSuccess {
+                coogleCompanionApplied = true
+                reapplied.add("công tắc companion Coogle (Hey Google/Android Auto/Live Caption)")
+                // Obj chờ retry remote phải mang giá trị đã áp thật, không
+                // ghi lại hey_blocked/companion_ready cũ của file sao lưu.
+                coogleImportedObj?.apply {
+                    put("hey_blocked", false)
+                    put("auto_blocked", false)
+                    put("caption_blocked", false)
+                    put("companion_ready", true)
+                    put("companion_known", true)
+                }
+            }.onFailure {
+                skipped.add("công tắc companion Coogle (chưa áp được xuống companion)")
+            }
+        }
+
         // Lưới an toàn: nhóm remote đã áp vào file local nhưng chưa áp qua
         // service (service chưa bind lúc nhập) — thử lại khi service bind.
         if (pendingRemote.isNotEmpty()) retryRemoteGroups(app, pendingRemote)
@@ -1035,8 +1073,8 @@ object ConfigBackup {
             if (importedRemoteGroups.isNotEmpty()) {
                 append(" Công tắc vừa nhập đã hiện đúng; công tắc nào xám đi thì khởi động lại máy để có tác dụng.")
             }
-            if (coogleCompanionImported) {
-                append(" Coogle: bấm lại 1 công tắc companion (Hey Google / Android Auto / Live Caption) hoặc cài lại companion để đồng bộ features.conf cho lần khởi động sau.")
+            if (coogleCompanionImported && !coogleCompanionApplied) {
+                append(" Coogle: chưa áp được công tắc companion xuống companion, kiểm tra root/companion rồi nhập lại.")
             }
             append(" Khởi động lại máy để mọi hook đọc cấu hình mới.")
         }

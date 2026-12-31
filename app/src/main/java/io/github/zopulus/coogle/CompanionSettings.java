@@ -9,7 +9,7 @@ import static io.github.zopulus.coogle.FeatureConfig.requested;
 
 /** Coordinates root configuration and LSPosed preferences across Activity instances. */
 public final class CompanionSettings {
-    static final CompanionSettings INSTANCE = new CompanionSettings();
+    public static final CompanionSettings INSTANCE = new CompanionSettings();
     private CompanionSettings() {}
 
     synchronized String save(Context context, SharedPreferences settings, String key, boolean enabled) throws Exception {
@@ -42,6 +42,47 @@ public final class CompanionSettings {
             catch (Exception rollback) { if (rollback != failure) failure.addSuppressed(rollback); }
             if (failure.getSuppressed().length != 0)
                 throw new UserException(R.string.cg_err_companion_recovery, failure);
+            throw failure;
+        }
+    }
+
+    /**
+     * Áp thật 3 công tắc companion vừa khôi phục từ sao lưu xuống companion
+     * (features.conf) ngay trong lúc nhập, đúng đường lệnh như khi người
+     * dùng tự tắt/bật công tắc. Trước đây nhập chỉ ghi prefs nên công tắc
+     * hiện bật mà features.conf vẫn cũ, refresh() còn đánh dấu hey_blocked
+     * và hook Hey Google bị chốt tắt sau khởi động lại — người dùng phải
+     * tắt/bật tay mới gọi được Ok Google khi tắt màn hình.
+     */
+    public synchronized String applyImported(Context context, SharedPreferences settings,
+                                             boolean hey, boolean auto, boolean caption) throws Exception {
+        var change = new CompanionInstaller.Change();
+        try {
+            String state = change.apply(context, hey, auto, false, caption, false);
+            if ((hey || auto || caption) && !installed(state))
+                throw new UserException(R.string.cg_err_companion_required);
+            syncPreferences(context, settings, hey, auto, caption, state,
+                    false, false, false, FeaturePolicy.HEY_GOOGLE);
+            // syncPreferences chỉ ghi khóa proxy chứa; ghi thẳng cả 8 khóa
+            // xuống bản sao local để hey_blocked/companion_ready cũ trong
+            // file sao lưu không chốt tắt hook ở lần khởi động sau.
+            SharedPreferences.Editor local = context
+                    .getSharedPreferences(FeatureConfig.GROUP, Context.MODE_PRIVATE).edit();
+            local.putBoolean(FeaturePolicy.HEY_GOOGLE, hey);
+            local.putBoolean(FeaturePolicy.ANDROID_AUTO, auto);
+            local.putBoolean(FeaturePolicy.LIVE_CAPTION, caption);
+            local.putBoolean("hey_blocked", false);
+            local.putBoolean("auto_blocked", false);
+            local.putBoolean("caption_blocked", false);
+            local.putBoolean("companion_ready", installed(state));
+            local.putBoolean("companion_known", !"MISSING".equals(state));
+            local.commit();
+            makeWorldReadable(context);
+            return state;
+        } catch (Exception failure) {
+            if (RootShell.commandNotStarted(failure)) throw failure;
+            try { change.rollback(); }
+            catch (Exception rollback) { if (rollback != failure) failure.addSuppressed(rollback); }
             throw failure;
         }
     }
