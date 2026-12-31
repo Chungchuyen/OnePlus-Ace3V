@@ -1430,7 +1430,6 @@ fun SettingsScreen(
         } else {
             pendingImportDesc = desc
         }
-    }
         }
     }
     val exportPicker = rememberLauncherForActivityResult(
