@@ -89,8 +89,11 @@ object XposedBridgeState {
 
     /**
      * Fallback chỉ-đọc khi service chưa bind: nạp các biến trạng thái
-     * hiển thị từ file SharedPreferences local — cùng backing store với
-     * remote prefs nên giá trị như nhau. Chỉ đọc, không ghi gì cả.
+     * hiển thị từ file SharedPreferences local. CHÚ Ý: file local KHÔNG
+     * cùng backing store với remote prefs — remote sống trong SQLite của
+     * daemon LSPosed, file local chỉ là bản sao (có thể thiếu/cũ hơn),
+     * nên đây chỉ là hiển thị tạm, không phải nguồn thật. Chỉ đọc,
+     * không ghi gì cả.
      */
     private fun loadLocalFallback() {
         val ctx = appContext ?: return
@@ -181,7 +184,8 @@ object XposedBridgeState {
         }
         // Service chưa bind ngay lúc đăng ký (bind bất đồng bộ): hiện
         // cấu hình đã lưu trên máy; khi bind xong onServiceBind nạp lại
-        // từ remote (cùng backing store nên giá trị như nhau).
+        // từ remote (nguồn thật — file local chỉ là bản sao, có thể
+        // thiếu/cũ hơn nên giá trị có thể khác).
         if (remotePrefs == null) loadLocalFallback()
     }
 

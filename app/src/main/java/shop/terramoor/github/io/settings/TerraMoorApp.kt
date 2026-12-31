@@ -99,7 +99,8 @@ class TerraMoorApp : Application(), XposedServiceHelper.OnServiceListener {
         val bound = service
         if (bound == null) {
             // Service chưa bind: hiện cấu hình cũ từ file local "capsule"
-            // (cùng backing store với remote prefs) thay vì mặc định.
+            // (chỉ là bản sao, KHÔNG cùng backing store với remote prefs —
+            // remote sống trong SQLite của daemon LSPosed) thay vì mặc định.
             // Chỉ đọc, không ghi gì — đường ghi đầu tiên sau khi bind vẫn
             // dùng `confirmed` từ remote như cũ, không bị đường này đụng tới.
             updateState(State(Connection.DISCONNECTED, readLocalCapsuleSettings()))
@@ -422,7 +423,8 @@ class TerraMoorApp : Application(), XposedServiceHelper.OnServiceListener {
 
     /**
      * Đọc cấu hình đã lưu trong file local "capsule" (shared_prefs/
-     * capsule.xml — cùng backing store với remote prefs). Chỉ đọc, không
+     * capsule.xml — chỉ là bản sao, KHÔNG cùng backing store với remote
+     * prefs; remote sống trong SQLite của daemon LSPosed). Chỉ đọc, không
      * ghi gì; file chưa có thì trả về mặc định như trước. Không đụng tới
      * `confirmed` (chỉ remote mới được cập nhật nó).
      */

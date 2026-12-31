@@ -201,7 +201,8 @@ object ColorLyricBridge : XposedServiceHelper.OnServiceListener {
         val bound = service
         if (bound == null) {
             // LSPosed chưa bind: hiện cấu hình cũ từ file local "capsule"
-            // (cùng backing store với remote prefs) thay vì mặc định.
+            // (chỉ là bản sao, KHÔNG cùng backing store với remote prefs —
+            // remote sống trong SQLite của daemon LSPosed) thay vì mặc định.
             // Chỉ đọc, không ghi gì — kể cả không đồng bộ mirror
             // BuiltinLyricsConfig (syncMirror = false). Ô Cài đặt nhanh đã
             // đổi trước khi bind (pendingTileEnabled) vẫn giữ nguyên giá

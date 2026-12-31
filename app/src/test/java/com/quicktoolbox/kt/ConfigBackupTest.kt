@@ -108,6 +108,76 @@ class ConfigBackupTest {
     }
 
     @Test
+    fun `export merges local and service coogle prefs with service winning`() {
+        // Ca lỗi v1.8.0: file local chỉ có 8 key companion, service (daemon
+        // LSPosed) có đủ 12 toggle — export phải ra đủ 12 toggle, service
+        // thắng khi khác nhau, local chỉ lấp key service thiếu.
+        val local = FakePrefs(
+            mutableMapOf<String, Any>(
+                "hey_google" to false,
+                "android_auto" to true,
+                "live_caption" to true,
+                "hey_blocked" to false,
+                "auto_blocked" to false,
+                "caption_blocked" to false,
+                "companion_ready" to true,
+                "companion_known" to true,
+            ),
+        )
+        val service = FakePrefs(
+            mutableMapOf<String, Any>(
+                "hey_google" to true,
+                "navigation" to true,
+                "search_bar" to false,
+                "lens" to true,
+                "action_button_lens" to false,
+                "gallery_lens" to true,
+                "wallet" to false,
+                "android_auto" to true,
+                "live_caption" to true,
+                "quick_entries" to false,
+                "gms" to true,
+                "google_entry" to false,
+            ),
+        )
+        val merged = ConfigBackup.mergeRemoteGroupJson("coogle", local, service)
+        assertTrue(merged != null)
+        // Đủ 12 toggle + 5 key chỉ local có (blocked/ready/known).
+        assertEquals(17, merged!!.length())
+        // Service thắng khi khác nhau (local hey_google=false đã cũ).
+        assertEquals(true, merged.getJSONObject("hey_google").getBoolean("v"))
+        assertEquals(true, merged.getJSONObject("gms").getBoolean("v"))
+        assertEquals(true, merged.getJSONObject("navigation").getBoolean("v"))
+        assertEquals(false, merged.getJSONObject("wallet").getBoolean("v"))
+        // Local lấp key service thiếu.
+        assertEquals(true, merged.getJSONObject("companion_ready").getBoolean("v"))
+        assertEquals(false, merged.getJSONObject("hey_blocked").getBoolean("v"))
+    }
+
+    @Test
+    fun `export falls back to local when service is missing or empty`() {
+        val local = FakePrefs(mutableMapOf<String, Any>("hey_google" to true))
+        val fromNull = ConfigBackup.mergeRemoteGroupJson("coogle", local, null)
+        assertTrue(fromNull != null)
+        assertEquals(true, fromNull!!.getJSONObject("hey_google").getBoolean("v"))
+        val fromEmpty = ConfigBackup.mergeRemoteGroupJson(
+            "coogle",
+            local,
+            FakePrefs(mutableMapOf()),
+        )
+        assertTrue(fromEmpty != null)
+        assertEquals(true, fromEmpty!!.getJSONObject("hey_google").getBoolean("v"))
+        assertEquals(
+            null,
+            ConfigBackup.mergeRemoteGroupJson(
+                "coogle",
+                FakePrefs(mutableMapOf()),
+                FakePrefs(mutableMapOf()),
+            ),
+        )
+    }
+
+    @Test
     fun `describe names missing remote groups`() {
         val text = JSONObject()
             .put("format", "coloros-plus-config")

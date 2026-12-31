@@ -274,6 +274,33 @@ object ConfigBackup {
     }
 
     /**
+     * Hợp nhất một nhóm remote prefs từ hai nguồn để xuất sao lưu.
+     *
+     * Service (daemon LSPosed, SQLite modules_config.db) là nguồn thật nên
+     * thắng khi khác nhau; file local chỉ lấp những key service thiếu — vd
+     * dữ liệu import lúc service chưa bind, lúc đó chỉ file local mới có.
+     * Service null/rỗng thì dùng file local như trước; cả hai đều trống thì
+     * trả null (nhóm vào missingRemoteGroups).
+     */
+    internal fun mergeRemoteGroupJson(
+        group: String,
+        localPrefs: SharedPreferences,
+        servicePrefs: SharedPreferences?,
+    ): JSONObject? {
+        if (servicePrefs != null && servicePrefs.all.isNotEmpty()) {
+            val merged = remoteGroupToJson(group, servicePrefs)
+            val localObj = prefsToJson(localPrefs)
+            val keys = localObj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                if (!merged.has(key)) merged.put(key, localObj.getJSONObject(key))
+            }
+            return merged
+        }
+        return if (localPrefs.all.isNotEmpty()) remoteGroupToJson(group, localPrefs) else null
+    }
+
+    /**
      * Thử lại áp các nhóm remote qua service khi service bind xong (lưới an
      * toàn cho import lúc service chưa bind). Chạy trên luồng nền tối đa 30
      * giây rồi tự dừng, không báo lỗi ra UI: file local đã có đủ giá trị nên
@@ -353,22 +380,23 @@ object ConfigBackup {
 
         val remote = JSONObject()
         val missing = JSONArray()
-        // Đường chính: đọc thẳng file local của từng nhóm remote — cùng
-        // backing store với remote prefs (shared_prefs/<nhóm>.xml trong data
-        // của chính app), đọc được mọi lúc kể cả khi module tắt / service
-        // chưa bind. Service chỉ là dự phòng khi file local trống (snapshot
-        // trong bộ nhớ của daemon mới hơn file trên đĩa). Nhờ vậy export lúc
-        // module tắt vẫn đủ các toggle chính, không thiếu hẳn như trước.
-        // remoteService() đợi tối đa 2,5s nên chỉ gọi khi thật sự cần.
+        // Remote prefs KHÔNG cùng backing store với file local: app ghi toggle
+        // qua LSPosed service vào SQLite của daemon
+        // (/data/adb/lspd/config/modules_config.db, bảng configs), còn file
+        // local shared_prefs/<nhóm>.xml chỉ là bản sao — riêng nhóm "coogle"
+        // file local chỉ có 8 key companion, thiếu 9 toggle. Vì vậy export
+        // phải HỢP NHẤT cả hai nguồn: service là nguồn thật, thắng khi khác
+        // nhau; file local chỉ lấp những key service thiếu (vd dữ liệu import
+        // lúc service chưa bind). Service null/rỗng thì dùng file local như
+        // trước. Xem mergeRemoteGroupJson.
+        // remoteService() đợi tối đa 2,5s — export luôn chạy trên luồng IO
+        // (SettingsSearch gọi qua withContext(Dispatchers.IO)) nên không kẹt UI.
         val service by lazy { remoteService(app) }
         for (group in REMOTE_GROUPS) {
             val localPrefs = app.getSharedPreferences(group, Context.MODE_PRIVATE)
-            val obj: JSONObject? = when {
-                localPrefs.all.isNotEmpty() -> remoteGroupToJson(group, localPrefs)
-                else -> service?.let { runCatching { it.getRemotePreferences(group) }.getOrNull() }
-                    ?.takeIf { it.all.isNotEmpty() }
-                    ?.let { remoteGroupToJson(group, it) }
-            }
+            val servicePrefs = service?.let { runCatching { it.getRemotePreferences(group) }.getOrNull() }
+                ?.takeIf { it.all.isNotEmpty() }
+            val obj = mergeRemoteGroupJson(group, localPrefs, servicePrefs)
             if (obj != null) remote.put(group, obj) else missing.put(group)
         }
         root.put("remotePrefs", remote)
@@ -530,9 +558,10 @@ object ConfigBackup {
         if (remote != null && remote.length() > 0) {
             for (group in REMOTE_GROUPS) {
                 val obj = remote.optJSONObject(group) ?: continue
-                // Đường chính: ghi thẳng file local (cùng backing store với
-                // remote prefs) — có hiệu lực sau khi khởi động lại / khi
-                // hook đọc lại file, kể cả khi service chưa bind lúc nhập.
+                // Ghi thẳng file local trước: file local KHÔNG cùng backing
+                // store với remote prefs (remote sống trong SQLite của daemon
+                // LSPosed), nhưng là bản sao dự phòng để service áp lại sau
+                // (retryRemoteGroups) và để UI đọc khi service chưa bind.
                 val localPrefs = app.getSharedPreferences(group, Context.MODE_PRIVATE)
                 val localOk = applyPrefs(localPrefs, obj, group)
                 // Kênh service (nếu đang bind): cập nhật luôn snapshot trong

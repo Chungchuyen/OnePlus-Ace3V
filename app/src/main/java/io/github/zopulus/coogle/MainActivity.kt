@@ -98,8 +98,9 @@ class MainActivity : ComponentActivity() {
         }
     }
     private val uiCache by lazy { getSharedPreferences("ui_state", MODE_PRIVATE) }
-    // File local "coogle" (shared_prefs/coogle.xml) — cùng backing store
-    // với remote prefs qua LSPosed service. Chỉ đọc để hiển thị khi
+    // File local "coogle" (shared_prefs/coogle.xml) — CHỈ là bản sao 8 key
+    // companion, KHÔNG cùng backing store với remote prefs (remote sống
+    // trong SQLite của daemon LSPosed). Chỉ đọc để hiển thị khi
     // service chưa bind; không bao giờ ghi qua nó trong đường này.
     private val localCooglePrefs by lazy { getSharedPreferences(FeatureConfig.GROUP, MODE_PRIVATE) }
     private var state by mutableStateOf(CoogleState())
@@ -311,7 +312,9 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Hiển thị chỉ-đọc khi service LSPosed chưa bind: đọc cấu hình đã lưu
-     * trong file local "coogle" (cùng backing store với remote prefs) qua
+     * trong file local "coogle" (chỉ là bản sao 8 key companion, KHÔNG cùng
+     * backing store với remote prefs — remote sống trong SQLite của daemon
+     * LSPosed) qua
      * [FeatureConfig.requested] để giữ đúng mặc định/fallback từng khóa
      * (vd. GALLERY_LENS rơi về LENS). Chỉ đọc — không ghi mặc định hay
      * bất cứ giá trị nào vào file local, remote prefs hay cache ui_state.

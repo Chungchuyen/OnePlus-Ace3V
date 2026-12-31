@@ -32,7 +32,8 @@ public final class CompanionSettings {
             syncPreferences(context, settings, hey, auto, caption, state,
                     hey && !FeaturePolicy.HEY_GOOGLE.equals(key) && settings.getBoolean("hey_blocked", false),
                     auto && !FeaturePolicy.ANDROID_AUTO.equals(key) && settings.getBoolean("auto_blocked", false),
-                    caption && !FeaturePolicy.LIVE_CAPTION.equals(key) && settings.getBoolean("caption_blocked", false));
+                    caption && !FeaturePolicy.LIVE_CAPTION.equals(key) && settings.getBoolean("caption_blocked", false),
+                    key);
             return state;
         } catch (Exception failure) {
             // No privileged command ran when the root handshake could not complete.
@@ -63,7 +64,8 @@ public final class CompanionSettings {
         syncPreferences(context, settings, hey, auto, caption, state,
                 hey && !result.hey(),
                 auto && (!result.auto() || unresolved && settings.getBoolean("auto_blocked", false)),
-                caption && (!result.caption() || unresolved && settings.getBoolean("caption_blocked", false)));
+                caption && (!result.caption() || unresolved && settings.getBoolean("caption_blocked", false)),
+                null);
         return mismatch ? "MISMATCH" : state;
     }
 
@@ -104,7 +106,7 @@ public final class CompanionSettings {
         if (!installed(state) && !"DISABLED".equals(state))
             throw new UserException(R.string.cg_err_companion_required);
         try {
-            syncPreferences(context, settings, hey, auto, caption, state, false, auto && !stageAuto, caption && !stageCaption);
+            syncPreferences(context, settings, hey, auto, caption, state, false, auto && !stageAuto, caption && !stageCaption, null);
         } catch (UserException | RuntimeException failure) {
             // The module is already installed. Reconcile on the next foreground check.
             throw new UserException(R.string.cg_err_companion_sync, failure);
@@ -113,7 +115,8 @@ public final class CompanionSettings {
     }
 
     private static void syncPreferences(Context context, SharedPreferences settings, boolean hey, boolean auto, boolean caption,
-                                        String state, boolean heyBlocked, boolean autoBlocked, boolean captionBlocked)
+                                        String state, boolean heyBlocked, boolean autoBlocked, boolean captionBlocked,
+                                        String authoritativeKey)
             throws UserException {
         boolean ready = installed(state), known = !"MISSING".equals(state);
         // Chỉ ghi bản sao local khi remote đọc được ít nhất một khóa tính năng
@@ -128,25 +131,61 @@ public final class CompanionSettings {
             // mà module vẫn cần đọc được file này sau khi mở khóa máy.
             writeLocalPreferences(context, hey, auto, caption, ready, known, heyBlocked, autoBlocked, captionBlocked);
         }
-        if (hey == requested(settings, FeaturePolicy.HEY_GOOGLE)
-                && auto == requested(settings, FeaturePolicy.ANDROID_AUTO)
-                && caption == requested(settings, FeaturePolicy.LIVE_CAPTION)
-                && heyBlocked == settings.getBoolean("hey_blocked", false)
-                && autoBlocked == settings.getBoolean("auto_blocked", false)
-                && captionBlocked == settings.getBoolean("caption_blocked", false)
-                && ready == settings.getBoolean("companion_ready", false)
-                && known == settings.getBoolean("companion_known", false)) return;
-        FeatureConfig.commit(settings, settings.edit()
-                .putBoolean(FeaturePolicy.HEY_GOOGLE, hey)
-                .putBoolean(FeaturePolicy.ANDROID_AUTO, auto)
-                .putBoolean(FeaturePolicy.LIVE_CAPTION, caption)
-                .putBoolean("hey_blocked", heyBlocked)
-                .putBoolean("auto_blocked", autoBlocked)
-                .putBoolean("caption_blocked", captionBlocked)
-                .putBoolean("companion_ready", ready)
-                .putBoolean("companion_known", known),
-                FeaturePolicy.HEY_GOOGLE, FeaturePolicy.ANDROID_AUTO, FeaturePolicy.LIVE_CAPTION,
-                "companion_ready", "companion_known", "hey_blocked", "auto_blocked", "caption_blocked");
+        // Chỉ commit những khóa proxy thực sự chứa: proxy đọc lệch/rỗng
+        // (thiếu khóa) thì không được ghi đè giá trị thật trong remote prefs
+        // thành false. Remote prefs sống trong SQLite của daemon LSPosed,
+        // không phải file local — đọc rỗng lúc bind lại không có nghĩa là
+        // chưa từng lưu. Khóa nào thiếu thì bỏ qua, giữ nguyên giá trị cũ
+        // trong remote; đồng bộ hợp lệ (khóa có mặt) vẫn chạy như trước.
+        // Ngoại lệ: khóa người dùng vừa bấm trong save() (authoritativeKey)
+        // luôn được ghi — giá trị đó do người dùng vừa đặt, chắc chắn đúng
+        // dù proxy đang rỗng.
+        java.util.List<String> presentKeys = new java.util.ArrayList<>();
+        SharedPreferences.Editor editor = settings.edit();
+        boolean changed = false;
+        if (settings.contains(FeaturePolicy.HEY_GOOGLE) || FeaturePolicy.HEY_GOOGLE.equals(authoritativeKey)) {
+            editor.putBoolean(FeaturePolicy.HEY_GOOGLE, hey);
+            presentKeys.add(FeaturePolicy.HEY_GOOGLE);
+            changed |= hey != requested(settings, FeaturePolicy.HEY_GOOGLE);
+        }
+        if (settings.contains(FeaturePolicy.ANDROID_AUTO) || FeaturePolicy.ANDROID_AUTO.equals(authoritativeKey)) {
+            editor.putBoolean(FeaturePolicy.ANDROID_AUTO, auto);
+            presentKeys.add(FeaturePolicy.ANDROID_AUTO);
+            changed |= auto != requested(settings, FeaturePolicy.ANDROID_AUTO);
+        }
+        if (settings.contains(FeaturePolicy.LIVE_CAPTION) || FeaturePolicy.LIVE_CAPTION.equals(authoritativeKey)) {
+            editor.putBoolean(FeaturePolicy.LIVE_CAPTION, caption);
+            presentKeys.add(FeaturePolicy.LIVE_CAPTION);
+            changed |= caption != requested(settings, FeaturePolicy.LIVE_CAPTION);
+        }
+        if (settings.contains("hey_blocked")) {
+            editor.putBoolean("hey_blocked", heyBlocked);
+            presentKeys.add("hey_blocked");
+            changed |= heyBlocked != settings.getBoolean("hey_blocked", false);
+        }
+        if (settings.contains("auto_blocked")) {
+            editor.putBoolean("auto_blocked", autoBlocked);
+            presentKeys.add("auto_blocked");
+            changed |= autoBlocked != settings.getBoolean("auto_blocked", false);
+        }
+        if (settings.contains("caption_blocked")) {
+            editor.putBoolean("caption_blocked", captionBlocked);
+            presentKeys.add("caption_blocked");
+            changed |= captionBlocked != settings.getBoolean("caption_blocked", false);
+        }
+        if (settings.contains("companion_ready")) {
+            editor.putBoolean("companion_ready", ready);
+            presentKeys.add("companion_ready");
+            changed |= ready != settings.getBoolean("companion_ready", false);
+        }
+        if (settings.contains("companion_known")) {
+            editor.putBoolean("companion_known", known);
+            presentKeys.add("companion_known");
+            changed |= known != settings.getBoolean("companion_known", false);
+        }
+        if (presentKeys.isEmpty() || !changed) return;
+        FeatureConfig.commit(settings, editor,
+                presentKeys.toArray(new String[0]));
     }
 
     /**
