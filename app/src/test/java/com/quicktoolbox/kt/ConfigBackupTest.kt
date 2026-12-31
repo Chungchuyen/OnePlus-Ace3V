@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Assert.assertThrows
 
 class ConfigBackupTest {
 
@@ -468,6 +469,28 @@ class ConfigBackupTest {
         assertTrue(ConfigBackup.applyPrefs(prefs, group, "config"))
         assertEquals(false, prefs.all["enabled"])
         assertEquals(setOf("com.example.app"), prefs.all["allowList"])
+    }
+
+    @Test
+    fun `encrypted config export round trips and wrong password is rejected`() {
+        val json = """{"format":"coloros-plus-config","schema":1,"localPrefs":{}}"""
+        val cipher = ConfigBackup.encryptExport(json, "mat-khau-dung-123".toCharArray())
+        assertTrue(ConfigBackup.isEncryptedExport(cipher))
+        assertFalse(cipher.toString(Charsets.UTF_8).contains("coloros-plus-config"))
+        assertEquals(
+            json,
+            ConfigBackup.decryptExport(cipher, "mat-khau-dung-123".toCharArray()),
+        )
+        assertThrows(BackupCrypto.WrongPasswordException::class.java) {
+            ConfigBackup.decryptExport(cipher, "mat-khau-sai-123".toCharArray())
+        }
+    }
+
+    @Test
+    fun `old plain config json is not mistaken for encrypted export`() {
+        val json = """{"format":"coloros-plus-config","schema":1,"localPrefs":{},"remotePrefs":{}}"""
+        assertFalse(ConfigBackup.isEncryptedExport(json.toByteArray(Charsets.UTF_8)))
+        assertTrue(ConfigBackup.describe(json) != null)
     }
 
     /** SharedPreferences giả lập tối thiểu cho applyPrefs trên JVM. */

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Close
 import com.quicktoolbox.kt.guard.ui.components.AppSegmentedRow
 import net.rainview.colortweaks.ui.screens.CompanionManagerScreen
 import com.quicktoolbox.kt.guard.ui.components.AppDialog
+import com.quicktoolbox.kt.guard.ui.components.AppTextField
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.IconButton
 import io.github.suqi8.coui.kmp.basic.Surface
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quicktoolbox.kt.ActivityLog
+import com.quicktoolbox.kt.BackupCrypto
 import com.quicktoolbox.kt.AppHealth
 import com.quicktoolbox.kt.ConfigBackup
 import com.quicktoolbox.kt.DiagnosticsExporter
@@ -131,7 +133,7 @@ object GlobalSearchIndex {
         SearchItem("Nhật ký hoạt động", "Tổng quan", "Log ứng dụng, chặn mạng, backup module và sao lưu app", "log history nhat ky hoat dong", "log", "all", ""),
         SearchItem("Thông tin thiết bị và pin", "Tổng quan", "Model, ColorOS, KernelSU, pin và hoạt động từ lần rút sạc", "device battery pin thong tin may rut sac", "tab", "home", ""),
         SearchItem("Cài đặt giao diện", "OnePlus Ace3V", "Chủ đề sáng/tối/AMOLED và kiểu tối COUI", "settings theme dark amoled cai dat giao dien", "settings", "", ""),
-        SearchItem("Xuất và nhập cấu hình", "OnePlus Ace3V", "Sao lưu và khôi phục cài đặt toàn bộ app bằng file JSON", "export import backup restore config settings xuat nhap cau hinh sao luu khoi phuc", "settings", "", ""),
+        SearchItem("Xuất và nhập cấu hình", "OnePlus Ace3V", "Sao lưu và khôi phục cài đặt toàn bộ app bằng file mã hoá mật khẩu (file JSON cũ vẫn nhập được)", "export import backup restore config settings xuat nhap cau hinh sao luu khoi phuc", "settings", "", ""),
         SearchItem("Yêu thích và gần đây", "Tổng quan", "Tính năng đã ghim và mở gần đây trong tìm kiếm tính năng", "favorites recent pinned yeu thich gan day ghim", "tab", "home", ""),
         SearchItem("Kiểm tra sức khỏe app", "OnePlus Ace3V", "Kiểm tra root, LSPosed, phạm vi, Video Engine, nguồn lời và cache lời", "health check root lsposed scope video engine lyric cache kiem tra suc khoe don cache loi", "settings", "", ""),
         SearchItem("Menu nguồn", "OnePlus Ace3V", "Khởi động lại, Recovery, Bootloader/fastboot và EDL", "power reboot recovery bootloader fastboot edl nguon khoi dong lai", "power", "", ""),
@@ -1221,12 +1223,19 @@ fun SettingsScreen(
     // tạm trong bộ nhớ nội bộ app (filesDir), Bundle chỉ giữ cờ/mô tả ngắn.
     // File tạm chứa cấu hình nên xoá ngay sau khi dùng/huỷ (xem các picker).
     var pendingExportReady by rememberSaveable { mutableStateOf(false) }
+    var pendingExportMissing by rememberSaveable { mutableStateOf(false) }
     var pendingImportDesc by rememberSaveable { mutableStateOf<String?>(null) }
+    // File nhập đang chờ mật khẩu (nội dung mã hoá nằm ở file tạm nội bộ):
+    // sống qua process death để mở lại Cài đặt là hỏi mật khẩu tiếp, chưa
+    // ghi đè cấu hình nào.
+    var pendingImportEncrypted by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         // Dọn file tạm sót của phiên trước khi không còn pending tương ứng.
         withContext(Dispatchers.IO) {
             if (!pendingExportReady) pendingConfigFile(ctx, PENDING_EXPORT_FILE).delete()
-            if (pendingImportDesc == null) pendingConfigFile(ctx, PENDING_IMPORT_FILE).delete()
+            if (pendingImportDesc == null && !pendingImportEncrypted) {
+                pendingConfigFile(ctx, PENDING_IMPORT_FILE).delete()
+            }
             // Lưu bản sao lưu tự động định kỳ (tối đa 30 phút/lần) để máy
             // chưa từng nhập thủ công vẫn có bản để khôi phục.
             ConfigBackup.maybeSaveAutoBackup(ctx)
@@ -1277,6 +1286,17 @@ fun SettingsScreen(
     var diagBusy by remember { mutableStateOf(false) }
     var pendingRestoreDesc by remember { mutableStateOf<String?>(null) }
     var pendingPreRestoreDesc by remember { mutableStateOf<String?>(null) }
+    // Dialog mật khẩu cấu hình: xuất = đặt mật khẩu mới (nhập 2 lần),
+    // nhập = mở file mã hoá. Mật khẩu không lưu ở đâu, xoá trắng sau dùng.
+    var showExportPw by remember { mutableStateOf(false) }
+    var showImportPw by remember { mutableStateOf(false) }
+    var configPw by remember { mutableStateOf("") }
+    var configPw2 by remember { mutableStateOf("") }
+    var configPwError by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        // Phiên trước chết lúc đang chờ mật khẩu nhập: hỏi tiếp ngay.
+        if (pendingImportEncrypted) showImportPw = true
+    }
 
     fun afterConfigApplied(ok: Boolean, msg: String) {
         configBusy = false
@@ -1291,41 +1311,39 @@ fun SettingsScreen(
     }
 
     val exportPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
+        ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
-        // Đọc lại JSON từ file tạm (sống qua process death lúc picker mở),
-        // rồi xoá file tạm dù ghi thành công, thất bại hay người dùng huỷ.
+        // Đọc lại bản mã hoá từ file tạm (sống qua process death lúc picker
+        // mở), rồi xoá file tạm dù ghi thành công, thất bại hay huỷ.
         val wasReady = pendingExportReady
+        val missingParts = pendingExportMissing
         pendingExportReady = false
+        pendingExportMissing = false
         scope.launch {
-            val json = withContext(Dispatchers.IO) {
+            val bytes = withContext(Dispatchers.IO) {
                 val f = pendingConfigFile(ctx, PENDING_EXPORT_FILE)
-                val text = if (wasReady) runCatching { f.readText() }.getOrNull() else null
+                val data = if (wasReady) runCatching { f.readBytes() }.getOrNull() else null
                 f.delete()
-                text
+                data
             }
             if (uri == null) return@launch
-            if (json == null) {
+            if (bytes == null) {
                 Toast.makeText(ctx, "Xuất cấu hình thất bại", Toast.LENGTH_LONG).show()
                 return@launch
             }
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     ctx.contentResolver.openOutputStream(uri)?.use {
-                        it.write(json.toByteArray(Charsets.UTF_8))
+                        it.write(bytes)
                     } ?: error("không mở được file")
                 }.isSuccess
             }
-            val missingParts = ok && runCatching {
-                val o = JSONObject(json)
-                o.has("missingRemoteGroups") || o.has("missingRootFiles")
-            }.getOrDefault(false)
             Toast.makeText(
                 ctx,
                 when {
                     !ok -> "Xuất cấu hình thất bại"
-                    missingParts -> "Đã xuất cấu hình, nhưng thiếu một số phần (LSPosed/root chưa sẵn sàng hoặc file chưa có) — chi tiết trong file xuất"
-                    else -> "Đã xuất cấu hình toàn bộ app"
+                    missingParts -> "Đã xuất cấu hình mã hoá, nhưng thiếu một số phần (LSPosed/root chưa sẵn sàng hoặc file chưa có)"
+                    else -> "Đã xuất cấu hình toàn bộ app (đã mã hoá bằng mật khẩu)"
                 },
                 Toast.LENGTH_LONG
             ).show()
@@ -1336,17 +1354,46 @@ fun SettingsScreen(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val text = withContext(Dispatchers.IO) {
+            val bytes = withContext(Dispatchers.IO) {
                 runCatching {
-                    ctx.contentResolver.openInputStream(uri)?.use {
-                        it.readBytes().toString(Charsets.UTF_8)
+                    ctx.contentResolver.openInputStream(uri)?.use { input ->
+                        // Trần 64 MB: cấu hình kèm font lời tối đa ~22 MB
+                        // base64, file lớn hơn là không phải cấu hình app.
+                        val data = input.readBytes()
+                        if (data.size > 64 * 1024 * 1024) null else data
                     }
                 }.getOrNull()
             }
-            val desc = text?.let { ConfigBackup.describe(it) }
-            if (text != null && desc != null) {
-                // Giữ nội dung ở file tạm nội bộ để hộp xác nhận còn nguyên
-                // sau process death; xoá ngay khi nhập xong hoặc huỷ.
+            if (bytes == null) {
+                Toast.makeText(
+                    ctx,
+                    "Không đọc được file cấu hình, chưa ghi đè gì",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+            if (ConfigBackup.isEncryptedExport(bytes)) {
+                // Giữ bản mã hoá ở file tạm nội bộ rồi hỏi mật khẩu; sai
+                // mật khẩu thì chưa ghi đè gì và được nhập lại.
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        pendingConfigFile(ctx, PENDING_IMPORT_FILE).writeBytes(bytes)
+                    }.isSuccess
+                }
+                if (!saved) {
+                    Toast.makeText(ctx, "Không giữ được file cấu hình tạm, chưa ghi đè gì", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                pendingImportEncrypted = true
+                configPw = ""
+                configPwError = ""
+                showImportPw = true
+                return@launch
+            }
+            // File JSON cũ chưa mã hoá: nhập như trước.
+            val text = bytes.toString(Charsets.UTF_8)
+            val desc = ConfigBackup.describe(text)
+            if (desc != null) {
                 val saved = withContext(Dispatchers.IO) {
                     runCatching { pendingConfigFile(ctx, PENDING_IMPORT_FILE).writeText(text) }.isSuccess
                 }
@@ -1355,7 +1402,7 @@ fun SettingsScreen(
                     return@launch
                 }
             }
-            if (text == null || desc == null) {
+            if (desc == null) {
                 Toast.makeText(
                     ctx,
                     "File không phải cấu hình của OnePlus Ace3V, chưa ghi đè gì",
@@ -1449,35 +1496,12 @@ fun SettingsScreen(
                 com.quicktoolbox.kt.guard.ui.components.AppButton(
                     label = "Xuất cấu hình",
                     onClick = {
-                        configBusy = true
-                        Toast.makeText(ctx, "Đang gom cấu hình…", Toast.LENGTH_SHORT).show()
-                        scope.launch {
-                            val exported = withContext(Dispatchers.IO) {
-                                runCatching { ConfigBackup.export(ctx) }
-                            }
-                            configBusy = false
-                            exported.onSuccess { (name, json) ->
-                                scope.launch {
-                                    val saved = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            pendingConfigFile(ctx, PENDING_EXPORT_FILE).writeText(json)
-                                        }.isSuccess
-                                    }
-                                    if (saved) {
-                                        pendingExportReady = true
-                                        exportPicker.launch(name)
-                                    } else {
-                                        Toast.makeText(ctx, "Xuất cấu hình lỗi: không ghi được file tạm", Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            }.onFailure { e ->
-                                Toast.makeText(
-                                    ctx,
-                                    "Xuất cấu hình lỗi: ${e.message}",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        }
+                        // Xuất luôn mã hoá bằng mật khẩu tự đặt như sao lưu
+                        // ứng dụng; đặt xong mới gom + mã hoá + chọn nơi lưu.
+                        configPw = ""
+                        configPw2 = ""
+                        configPwError = ""
+                        showExportPw = true
                     },
                     kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.PRIMARY,
                     enabled = !configBusy,
@@ -1706,10 +1730,194 @@ fun SettingsScreen(
         Spacer(Modifier.height(8.dp))
     }
 
+    // ----- Đặt mật khẩu xuất cấu hình (mã hoá như sao lưu ứng dụng) -----
+    if (showExportPw) {
+        AppDialog(
+            title = "Đặt mật khẩu xuất cấu hình",
+            summary = "File cấu hình sẽ được mã hoá bằng mật khẩu này. " +
+                "Reset máy/up ROM sạch vẫn nhập lại được bằng mật khẩu; " +
+                "quên mật khẩu là không mở được file.",
+            onDismiss = { showExportPw = false; configPw = ""; configPw2 = "" },
+            negativeText = "Huỷ",
+            onNegative = { showExportPw = false; configPw = ""; configPw2 = "" },
+            positiveText = "Xuất cấu hình",
+            onPositive = {
+                when {
+                    configPw.length < 8 ->
+                        configPwError = "Mật khẩu cần tối thiểu 8 ký tự."
+                    configPw != configPw2 ->
+                        configPwError = "Hai lần nhập mật khẩu không khớp."
+                    else -> {
+                        val password = configPw.toCharArray()
+                        showExportPw = false
+                        configPw = ""
+                        configPw2 = ""
+                        configPwError = ""
+                        configBusy = true
+                        Toast.makeText(ctx, "Đang gom và mã hoá cấu hình…", Toast.LENGTH_SHORT).show()
+                        scope.launch {
+                            val exported = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val (name, json) = ConfigBackup.export(ctx)
+                                    val missing = runCatching {
+                                        val o = JSONObject(json)
+                                        o.has("missingRemoteGroups") || o.has("missingRootFiles")
+                                    }.getOrDefault(false)
+                                    Triple(
+                                        "$name.enc",
+                                        ConfigBackup.encryptExport(json, password),
+                                        missing,
+                                    )
+                                }
+                            }
+                            password.fill('\u0000')
+                            configBusy = false
+                            exported.onSuccess { (name, bytes, missing) ->
+                                scope.launch {
+                                    val saved = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            pendingConfigFile(ctx, PENDING_EXPORT_FILE)
+                                                .writeBytes(bytes)
+                                        }.isSuccess
+                                    }
+                                    if (saved) {
+                                        pendingExportReady = true
+                                        pendingExportMissing = missing
+                                        exportPicker.launch(name)
+                                    } else {
+                                        Toast.makeText(ctx, "Xuất cấu hình lỗi: không ghi được file tạm", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }.onFailure { e ->
+                                Toast.makeText(
+                                    ctx,
+                                    "Xuất cấu hình lỗi: ${e.message}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    }
+                }
+            },
+            customContent = {
+                Column {
+                    AppTextField(
+                        value = configPw,
+                        onValueChange = { configPw = it },
+                        label = "Mật khẩu",
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        password = true,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    AppTextField(
+                        value = configPw2,
+                        onValueChange = { configPw2 = it },
+                        label = "Nhập lại mật khẩu",
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        password = true,
+                    )
+                    if (configPwError.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            configPwError,
+                            fontSize = 13.sp,
+                            color = AquamorphicTheme.colors.danger
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    // ----- Nhập mật khẩu mở cấu hình mã hoá -----
+    if (showImportPw) {
+        fun cancelImportPw() {
+            showImportPw = false
+            configPw = ""
+            configPwError = ""
+            pendingImportEncrypted = false
+            scope.launch(Dispatchers.IO) { pendingConfigFile(ctx, PENDING_IMPORT_FILE).delete() }
+        }
+        AppDialog(
+            title = "Nhập mật khẩu cấu hình",
+            summary = "File cấu hình này đã mã hoá bằng mật khẩu. " +
+                "Sai mật khẩu sẽ dừng an toàn, chưa ghi đè cấu hình nào.",
+            onDismiss = { cancelImportPw() },
+            negativeText = "Huỷ",
+            onNegative = { cancelImportPw() },
+            positiveText = "Mở cấu hình",
+            positiveEnabled = !configBusy,
+            onPositive = {
+                if (configPw.isEmpty()) {
+                    configPwError = "Hãy nhập mật khẩu."
+                } else {
+                    val password = configPw.toCharArray()
+                    configBusy = true
+                    scope.launch {
+                        val outcome = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val f = pendingConfigFile(ctx, PENDING_IMPORT_FILE)
+                                val text = ConfigBackup.decryptExport(
+                                    f.readBytes(), password
+                                )
+                                val desc = ConfigBackup.describe(text)
+                                    ?: error("File giải mã không phải cấu hình của OnePlus Ace3V")
+                                // Đúng mật khẩu + đúng cấu hình mới thay file
+                                // tạm mã hoá bằng JSON để bước xác nhận nhập.
+                                f.writeText(text)
+                                desc
+                            }
+                        }
+                        password.fill('\u0000')
+                        configBusy = false
+                        outcome.onSuccess { desc ->
+                            showImportPw = false
+                            configPw = ""
+                            configPwError = ""
+                            pendingImportEncrypted = false
+                            pendingImportDesc = desc
+                        }.onFailure { e ->
+                            // Sai mật khẩu/file hỏng: giữ nguyên cấu hình
+                            // hiện tại, giữ file mã hoá để nhập lại.
+                            configPwError = if (e is BackupCrypto.WrongPasswordException) {
+                                "Sai mật khẩu, chưa ghi đè gì. Hãy nhập lại."
+                            } else {
+                                "Không mở được file cấu hình: ${e.message}. Chưa ghi đè gì."
+                            }
+                        }
+                    }
+                }
+            },
+            customContent = {
+                Column {
+                    AppTextField(
+                        value = configPw,
+                        onValueChange = { configPw = it },
+                        label = "Mật khẩu",
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        password = true,
+                    )
+                    if (configPwError.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            configPwError,
+                            fontSize = 13.sp,
+                            color = AquamorphicTheme.colors.danger
+                        )
+                    }
+                }
+            },
+        )
+    }
+
     // ----- Xác nhận nhập cấu hình (tự sao lưu hiện tại trước khi ghi đè) -----
     pendingImportDesc?.let { desc ->
         fun clearPendingImport() {
             pendingImportDesc = null
+            pendingImportEncrypted = false
             scope.launch(Dispatchers.IO) { pendingConfigFile(ctx, PENDING_IMPORT_FILE).delete() }
         }
         val doImport: () -> Unit = {

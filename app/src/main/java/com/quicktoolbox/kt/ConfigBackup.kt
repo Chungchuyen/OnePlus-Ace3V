@@ -733,6 +733,28 @@ object ConfigBackup {
         return "OnePlusAce3V-cau-hinh-$nameStamp.json" to root.toString(2)
     }
 
+    /**
+     * Mã hoá JSON cấu hình xuất ra bằng mật khẩu người dùng tự đặt, cùng
+     * cơ chế PBKDF2-HMAC-SHA256 + AES-256-GCM của sao lưu ứng dụng
+     * ([BackupCrypto]): reset máy/up ROM sạch vẫn nhập lại được chỉ bằng
+     * mật khẩu, quên mật khẩu là không mở được. Bản sao lưu tự động trong
+     * máy không đi qua đường này (không lưu mật khẩu nên vẫn là JSON nội
+     * bộ như cũ, không rời khỏi bộ nhớ riêng của app).
+     */
+    fun encryptExport(json: String, password: CharArray): ByteArray =
+        BackupCrypto.encryptBytes(json.toByteArray(Charsets.UTF_8), password)
+
+    /** File đã chọn có phải cấu hình mã hoá mật khẩu không. */
+    fun isEncryptedExport(bytes: ByteArray): Boolean = BackupCrypto.isEncrypted(bytes)
+
+    /**
+     * Giải mã cấu hình mã hoá thành JSON. Sai mật khẩu ném
+     * [BackupCrypto.WrongPasswordException] trước khi bất kỳ cấu hình
+     * hiện tại nào bị chạm tới; nơi gọi giữ nguyên dữ liệu và cho nhập lại.
+     */
+    fun decryptExport(bytes: ByteArray, password: CharArray): String =
+        BackupCrypto.decryptBytes(bytes, password).toString(Charsets.UTF_8)
+
     /** Kiểm tra file trước khi hỏi xác nhận; trả mô tả ngắn hoặc null nếu không hợp lệ. */
     fun describe(text: String): String? {
         val root = runCatching { JSONObject(text) }.getOrNull() ?: return null

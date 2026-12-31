@@ -7,7 +7,10 @@ import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.File
 import java.io.FileInputStream
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.security.SecureRandom
@@ -83,6 +86,11 @@ object BackupCrypto {
         }
     }
 
+    /** File cấu hình đã chọn (đọc thành byte) có phải bản mã hoá không. */
+    fun isEncrypted(bytes: ByteArray): Boolean =
+        bytes.size >= MAGIC.size + 2 &&
+            bytes.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)
+
     /**
      * Mã hoá [src] thành [dest] (dest chưa được tồn tại). Ghi file tạm
      * cùng thư mục rồi đổi tên khi xong; lỗi thì xoá tạm, src giữ nguyên.
@@ -100,42 +108,11 @@ object BackupCrypto {
         if (!src.isFile) throw IOException("Không thấy file cần mã hoá: ${src.name}")
         if (dest.exists()) throw IOException("File đích đã tồn tại: ${dest.name}")
 
-        val random = SecureRandom()
-        val salt = ByteArray(SALT_BYTES).also { random.nextBytes(it) }
-        val baseNonce = ByteArray(NONCE_BYTES).also { random.nextBytes(it) }
-        val header = buildHeader(iterations, salt, baseNonce, chunkBytes, src.length())
-        val key = deriveKey(password, salt, iterations)
         val tmp = tempSibling(dest)
         try {
             BufferedInputStream(FileInputStream(src)).use { input ->
                 DataOutputStream(BufferedOutputStream(FileOutputStream(tmp))).use { out ->
-                    out.write(header)
-                    val buffer = ByteArray(chunkBytes)
-                    var index = 0L
-                    var remaining = src.length()
-                    // File rỗng vẫn ghi 1 chunk rỗng để sai mật khẩu bị
-                    // phát hiện ngay khi giải mã.
-                    do {
-                        val want = minOf(chunkBytes.toLong(), remaining).toInt()
-                        var filled = 0
-                        while (filled < want) {
-                            val read = input.read(buffer, filled, want - filled)
-                            if (read <= 0) throw IOException("File nguồn bị cắt ngắn khi mã hoá")
-                            filled += read
-                        }
-                        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                        cipher.init(
-                            Cipher.ENCRYPT_MODE, key,
-                            GCMParameterSpec(TAG_BITS, chunkNonce(baseNonce, index)),
-                        )
-                        cipher.updateAAD(aad(header, index))
-                        val sealed = cipher.doFinal(buffer, 0, filled)
-                        out.writeInt(sealed.size)
-                        out.write(sealed)
-                        remaining -= filled
-                        index++
-                    } while (remaining > 0)
-                    out.flush()
+                    encryptStream(input, out, src.length(), password, iterations, chunkBytes)
                 }
             }
             syncFile(tmp)
@@ -143,6 +120,78 @@ object BackupCrypto {
         } catch (e: Exception) {
             tmp.delete()
             throw e
+        }
+    }
+
+    /** Mã hoá byte trong bộ nhớ (JSON cấu hình), cùng định dạng file backup. */
+    fun encryptBytes(
+        plain: ByteArray,
+        password: CharArray,
+        iterations: Int = DEFAULT_ITERATIONS,
+        chunkBytes: Int = DEFAULT_CHUNK_BYTES,
+    ): ByteArray {
+        require(password.isNotEmpty()) { "Mật khẩu trống" }
+        require(iterations in MIN_ITERATIONS..MAX_ITERATIONS) { "Số vòng PBKDF2 không hợp lệ" }
+        require(chunkBytes in MIN_CHUNK_BYTES..MAX_CHUNK_BYTES) { "Kích thước chunk không hợp lệ" }
+        val out = ByteArrayOutputStream()
+        DataOutputStream(out).use { data ->
+            encryptStream(
+                ByteArrayInputStream(plain), data, plain.size.toLong(),
+                password, iterations, chunkBytes,
+            )
+        }
+        return out.toByteArray()
+    }
+
+    /** Giải mã byte trong bộ nhớ; sai mật khẩu ném [WrongPasswordException]. */
+    fun decryptBytes(cipher: ByteArray, password: CharArray): ByteArray {
+        require(password.isNotEmpty()) { "Mật khẩu trống" }
+        val out = ByteArrayOutputStream()
+        decryptTo(ByteArrayInputStream(cipher), password, out)
+        return out.toByteArray()
+    }
+
+    private fun encryptStream(
+        input: InputStream,
+        out: DataOutputStream,
+        plainLen: Long,
+        password: CharArray,
+        iterations: Int,
+        chunkBytes: Int,
+    ) {
+        val random = SecureRandom()
+        val salt = ByteArray(SALT_BYTES).also { random.nextBytes(it) }
+        val baseNonce = ByteArray(NONCE_BYTES).also { random.nextBytes(it) }
+        val header = buildHeader(iterations, salt, baseNonce, chunkBytes, plainLen)
+        val key = deriveKey(password, salt, iterations)
+        try {
+            out.write(header)
+            val buffer = ByteArray(chunkBytes)
+            var index = 0L
+            var remaining = plainLen
+            // Dữ liệu rỗng vẫn ghi 1 chunk rỗng để sai mật khẩu bị
+            // phát hiện ngay khi giải mã.
+            do {
+                val want = minOf(chunkBytes.toLong(), remaining).toInt()
+                var filled = 0
+                while (filled < want) {
+                    val read = input.read(buffer, filled, want - filled)
+                    if (read <= 0) throw IOException("Dữ liệu nguồn bị cắt ngắn khi mã hoá")
+                    filled += read
+                }
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(
+                    Cipher.ENCRYPT_MODE, key,
+                    GCMParameterSpec(TAG_BITS, chunkNonce(baseNonce, index)),
+                )
+                cipher.updateAAD(aad(header, index))
+                val sealed = cipher.doFinal(buffer, 0, filled)
+                out.writeInt(sealed.size)
+                out.write(sealed)
+                remaining -= filled
+                index++
+            } while (remaining > 0)
+            out.flush()
         } finally {
             wipeKey(key)
         }
@@ -185,8 +234,11 @@ object BackupCrypto {
         override fun write(b: ByteArray, off: Int, len: Int) { count += len }
     }
 
-    private fun decryptTo(src: File, password: CharArray, sink: OutputStream): Long {
-        DataInputStream(BufferedInputStream(FileInputStream(src))).use { input ->
+    private fun decryptTo(src: File, password: CharArray, sink: OutputStream): Long =
+        BufferedInputStream(FileInputStream(src)).use { decryptTo(it, password, sink) }
+
+    private fun decryptTo(source: InputStream, password: CharArray, sink: OutputStream): Long {
+        DataInputStream(source).use { input ->
             val header = readHeader(input)
             val key = deriveKey(password, header.salt, header.iterations)
             try {

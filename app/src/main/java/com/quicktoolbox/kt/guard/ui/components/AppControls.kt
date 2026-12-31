@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
@@ -356,6 +361,8 @@ fun AppTextField(
     modifier: Modifier = Modifier,
     singleLine: Boolean = false,
     minLines: Int = 1,
+    // Ô mật khẩu: ẩn ký tự + bàn phím mật khẩu, còn lại y hệt ô thường.
+    password: Boolean = false,
 ) {
     val colors = AquamorphicTheme.colors
 
@@ -372,6 +379,15 @@ fun AppTextField(
             fontFamily = io.github.suqi8.coui.kmp.theme.COUITheme.fontFamily,
         ),
         cursorBrush = SolidColor(colors.primary),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (password) KeyboardType.Password else KeyboardType.Text,
+            imeAction = ImeAction.Done,
+        ),
+        visualTransformation = if (password) {
+            PasswordVisualTransformation()
+        } else {
+            VisualTransformation.None
+        },
         decorationBox = { inner ->
             Box(
                 Modifier.fillMaxWidth()

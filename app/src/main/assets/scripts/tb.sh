@@ -867,12 +867,27 @@ unpack() { # unpack <file nguồn> <thư mục cha đích>   (root: tar giữ ow
 KEEP_TOP=" cache code_cache lib no_backup .ota "
 wipe_data() { # xoá nội dung cũ (trừ cache/lib/no_backup/.ota) TRƯỚC khi giải nén, tránh trộn db/-wal cũ với db mới
   d="$1"; [ -d "$d" ] || return 0
-  ( cd "$d" || exit 1
+  ( cd "$d" || exit 1; bad=0
     for f in .[!.]* ..?* *; do
       [ -e "$f" ] || [ -L "$f" ] || continue
       case "$KEEP_TOP" in *" $f "*) continue;; esac
-      rm -rf -- "$f"
-    done )
+      rm -rf -- "$f" || bad=1
+    done
+    exit $bad )
+}
+wipe_piece() { # wipe_piece <ce|de|ext|obb|media> <thư mục gói>: xoá nội dung sẽ bị khôi phục thay thế
+  # ext/obb/media giữ thêm Backup_* (pack loại trừ nên khôi phục/rollback
+  # không được xoá bản sao lưu người dùng để trong Android/data/<gói>).
+  case "$1" in ce|de) wipe_data "$2"; return $?;; esac
+  d="$2"; [ -d "$d" ] || return 0
+  ( cd "$d" || exit 1; bad=0
+    for f in .[!.]* ..?* *; do
+      [ -e "$f" ] || [ -L "$f" ] || continue
+      case "$KEEP_TOP" in *" $f "*) continue;; esac
+      case "$f" in Backup_*) continue;; esac
+      rm -rf -- "$f" || bad=1
+    done
+    exit $bad )
 }
 find_arch() { for c in "$1/$2.tar.gz" "$1/$2.tar"; do [ -s "$c" ] && { echo "$c"; return 0; }; done; return 1; }
 fix_owner() { # fix_owner <thư mục app> <uid> <gid> <ctx|""> <bỏ-qua-cache 1|0>  -> 0 nếu chown+chcon đều thành công
@@ -920,7 +935,11 @@ save_perms() { # save_perms <gói> <thư-mục-bản-sao-lưu>: ghi perms.txt, p
   perms_denied_of "$p" > "$d/perms_denied.txt" 2>/dev/null; [ -s "$d/perms_denied.txt" ] || rm -f "$d/perms_denied.txt"
   ops_of "$p"          > "$d/ops.txt"          2>/dev/null; [ -s "$d/ops.txt" ]          || rm -f "$d/ops.txt"
   special_of "$p"      > "$d/special.txt"      2>/dev/null; [ -s "$d/special.txt" ]      || rm -f "$d/special.txt"
-  ablog "quyền $p: cấp=$(wc -l < "$d/perms.txt" 2>/dev/null || echo 0) từ-chối=$(wc -l < "$d/perms_denied.txt" 2>/dev/null || echo 0) appops=$(wc -l < "$d/ops.txt" 2>/dev/null || echo 0) đặc-biệt=$(wc -l < "$d/special.txt" 2>/dev/null || echo 0)"
+  _np=0; [ -f "$d/perms.txt" ] && _np=$(wc -l < "$d/perms.txt")
+  _nd=0; [ -f "$d/perms_denied.txt" ] && _nd=$(wc -l < "$d/perms_denied.txt")
+  _no=0; [ -f "$d/ops.txt" ] && _no=$(wc -l < "$d/ops.txt")
+  _ns=0; [ -f "$d/special.txt" ] && _ns=$(wc -l < "$d/special.txt")
+  ablog "quyền $p: cấp=$_np từ-chối=$_nd appops=$_no đặc-biệt=$_ns"
 }
 has_perm_files() { for _f in perms.txt perms_denied.txt ops.txt special.txt; do [ -s "$1/$_f" ] && return 0; done; return 1; }
 restore_perms() { # restore_perms <gói> <thư-mục-bản-sao-lưu>  -> đặt RP_MSG (vd "quyền:12/12 appops:5")
@@ -1180,20 +1199,137 @@ restore_piece() {
       [ "$free_kb" -ge $((need_kb + 1024)) ] || { ablog "LỖI $kind: thiếu dung lượng trống (cần ${need_kb}KB + dự phòng 1024KB, còn ${free_kb}KB), giữ nguyên dữ liệu: $f"; return 8; }
       grp="$uid"; skc=1
       ctx=$(ctx_of "$tgt") || { ctx=""; sel=" (không đọc được SELinux context, dùng restorecon)"; ablog "CẢNH BÁO: không đọc được SELinux context của $tgt"; }
-      wipe_data "$tgt" ;;
+      wipe_piece "$kind" "$tgt" || { ablog "LỖI $kind: không xoá được dữ liệu cũ ở $tgt"; return 1; } ;;
     ext|obb|media)
       case "$kind" in ext) gdef=1078;; obb) gdef=1079;; media) gdef=1023;; esac
-      if [ -d "$tgt" ]; then ctx=$(ctx_of "$tgt"); grp=$(sx stat -c %g "$tgt" 2>/dev/null)
+      if [ -e "$tgt" ] || [ -L "$tgt" ]; then
+        [ -d "$tgt" ] && [ ! -L "$tgt" ] || { ablog "LỖI $kind: $tgt không phải thư mục thật"; return 5; }
+        ctx=$(ctx_of "$tgt"); grp=$(sx stat -c %g "$tgt" 2>/dev/null)
       else mkdir -p "$par" 2>/dev/null; ctx=$(ctx_of "$par"); grp=$(sx stat -c %g "$par" 2>/dev/null); fi
-      case "$grp" in ''|*[!0-9]*|0) grp=$gdef;; esac ;;
+      case "$grp" in ''|*[!0-9]*|0) grp=$gdef;; esac
+      # Thay thế toàn bộ như ce/de (trước đây giải nén chồng lên dữ liệu
+      # cũ, file đã xoá trong bản sao lưu vẫn sống lại); giữ Backup_*.
+      wipe_piece "$kind" "$tgt" || { ablog "LỖI $kind: không xoá được dữ liệu cũ ở $tgt"; return 1; } ;;
   esac
   unpack "$f" "$par" || { ablog "LỖI giải nén $f -> $par"; return 1; }
   [ -d "$tgt" ] || { ablog "LỖI: sau khi giải nén không thấy $tgt (archive sai cấu trúc?)"; return 1; }
-  case "$kind" in ext|obb|media) sx chown "$uid:$grp" "$tgt" 2>>"$ABLOG"; chmod 2770 "$tgt" 2>/dev/null; [ -n "$ctx" ] && sx chcon "$ctx" "$tgt" 2>>"$ABLOG";; esac
+  case "$kind" in ext|obb|media)
+    sx chown "$uid:$grp" "$tgt" 2>>"$ABLOG" || { ablog "LỖI chown thư mục gốc $tgt"; return 6; }
+    chmod 2770 "$tgt" 2>>"$ABLOG" || { ablog "LỖI chmod thư mục gốc $tgt"; return 6; }
+    if [ -n "$ctx" ]; then sx chcon "$ctx" "$tgt" 2>>"$ABLOG" || { ablog "LỖI chcon thư mục gốc $tgt"; return 6; }; fi ;;
+  esac
   fix_owner "$tgt" "$uid" "$grp" "$ctx" "$skc" || { ablog "LỖI chown/chcon $tgt"; return 6; }
   [ -n "$sel" ] && echo "$sel" > "$AB_ROOT/.sel_note" 2>/dev/null
   return 0
 }
+
+# --- Rollback giao dịch cho khôi phục dữ liệu app (v1.8.7 bổ sung) ---
+# Trước khi đụng vào dữ liệu/APK, chụp trạng thái hiện tại của đúng các
+# thành phần sắp khôi phục (archive nén trong $AB_ROOT/.rollback-<gói>-<pid>,
+# không hiện trong danh sách sao lưu) + APK đang cài + quyền. Bất kỳ bước
+# nào lỗi giữa chừng (cài APK, giải nén, chown/chcon từng thành phần) đều
+# quay lại trạng thái cũ: thành phần đã thay được trả lại, thành phần
+# trước đây không có bị xoá, APK cũ được cài lại (app trước đây chưa cài
+# thì gỡ bản vừa cài). Chụp trạng thái lỗi thì huỷ khôi phục trước khi
+# đụng dữ liệu. Rollback cũng lỗi thì GIỮ thư mục chụp và báo đường dẫn.
+RB_DIR=""; RB_SPECS=""; RB_APK="none"; RB_APK_INSTALLED=0; RB_PERMS=0
+rb_snapshot() { # rb_snapshot <gói> <sẽ-cài-apk 0|1> <spec base:cha:kind...>
+  _p="$1"; _will="$2"; shift 2
+  RB_DIR="$AB_ROOT/.rollback-$_p-$$"; RB_SPECS=""; RB_APK="none"; RB_APK_INSTALLED=0; RB_PERMS=0
+  rm -rf "$RB_DIR"; mkdir -p "$RB_DIR/data" || return 1
+  if [ "$_will" = 1 ]; then
+    if pm path "$_p" >/dev/null 2>&1; then
+      mkdir -p "$RB_DIR/apk" || return 1; _n=0
+      for _a in $(pm path "$_p" 2>/dev/null | sed 's/^package://'); do
+        cp "$_a" "$RB_DIR/apk/" 2>>"$ABLOG" || { ablog "rollback: không chép được APK cũ $_a"; return 1; }
+        _n=$((_n+1))
+      done
+      [ $_n -gt 0 ] || { ablog "rollback: không thấy APK cũ của $_p"; return 1; }
+      RB_APK="present"
+    else
+      RB_APK="absent"
+    fi
+  fi
+  for _spec in "$@"; do
+    _base=${_spec%%:*}; _rest=${_spec#*:}; _pdir=${_rest%:*}; _kind=${_rest##*:}; _tgt="$_pdir/$_p"
+    if [ ! -e "$_tgt" ] && [ ! -L "$_tgt" ]; then
+      _state="absent"
+    elif [ ! -d "$_tgt" ] || [ -L "$_tgt" ]; then
+      ablog "rollback: $_tgt không phải thư mục thật, huỷ khôi phục"
+      return 1
+    else
+      case "$_kind" in ext|obb|media) PACK_NOBK=1 ;; *) PACK_NOBK="" ;; esac
+      pack "$_pdir" "$_p" "$RB_DIR/data/$_base$ZEXT" cache code_cache lib no_backup .ota; _r=$?
+      PACK_NOBK=""
+      case $_r in
+        0) _state="arch" ;;
+        3) _state="empty" ;;
+        *) ablog "rollback: không chụp được trạng thái cũ $_kind của $_p (mã $_r)"; return 1 ;;
+      esac
+    fi
+    echo "$_state" > "$RB_DIR/data/$_base.state" || return 1
+    RB_SPECS="$RB_SPECS $_spec"
+  done
+  if pm path "$_p" >/dev/null 2>&1; then
+    save_perms "$_p" "$RB_DIR"; RB_PERMS=1
+  fi
+  ablog "rollback: đã chụp trạng thái cũ của $_p (apk=$RB_APK phần:$RB_SPECS) -> $RB_DIR"
+  return 0
+}
+rb_rollback() { # rb_rollback <gói> -> 0 đã quay lại trạng thái cũ, thư mục chụp đã xoá
+  _p="$1"; _bad=""
+  ablog "rollback: quay lại trạng thái cũ của $_p từ $RB_DIR"
+  am force-stop "$_p" 2>/dev/null
+  _uid=$(app_uid "$_p"); case "$_uid" in ''|*[!0-9]*) _uid=0 ;; esac
+  _rev=""; for _spec in $RB_SPECS; do _rev="$_spec $_rev"; done
+  for _spec in $_rev; do
+    _base=${_spec%%:*}; _rest=${_spec#*:}; _pdir=${_rest%:*}; _kind=${_rest##*:}; _tgt="$_pdir/$_p"
+    _state=$(cat "$RB_DIR/data/$_base.state" 2>/dev/null)
+    case "$_state" in
+      absent)
+        rm -rf "$_tgt" 2>>"$ABLOG"
+        [ ! -e "$_tgt" ] || _bad="$_bad $_kind" ;;
+      empty)
+        if [ -d "$_tgt" ]; then
+          wipe_piece "$_kind" "$_tgt" || _bad="$_bad $_kind"
+          case "$_kind" in
+            ce|de) _grp="$_uid"; _skc=1 ;;
+            ext) _grp=1078; _skc=0 ;; obb) _grp=1079; _skc=0 ;; media) _grp=1023; _skc=0 ;;
+          esac
+          _ctx=$(ctx_of "$_tgt") || _ctx=""
+          fix_owner "$_tgt" "$_uid" "$_grp" "$_ctx" "$_skc" || _bad="$_bad $_kind-owner"
+        fi ;;
+      arch)
+        _f=$(find_arch "$RB_DIR/data" "$_base") || _f=""
+        if [ -n "$_f" ] && restore_piece "$_f" "$_tgt" "$_kind" "$_uid"; then
+          :
+        else
+          _bad="$_bad $_kind"
+        fi ;;
+      *) _bad="$_bad $_kind-không-rõ-trạng-thái" ;;
+    esac
+  done
+  # Quyền cũ áp lại (cài APK/khôi phục dở có thể đã đổi quyền).
+  if [ "$RB_PERMS" = 1 ] && pm path "$_p" >/dev/null 2>&1; then
+    restore_perms "$_p" "$RB_DIR"
+  fi
+  if [ "$RB_APK_INSTALLED" = 1 ]; then
+    case "$RB_APK" in
+      present)
+        install_apks "$RB_DIR/apk" >/dev/null 2>>"$ABLOG" || _bad="$_bad apk" ;;
+      absent)
+        pm uninstall --user 0 "$_p" >/dev/null 2>&1 || _bad="$_bad apk-gỡ" ;;
+    esac
+  fi
+  if [ -z "$_bad" ]; then
+    rm -rf "$RB_DIR"; RB_DIR=""
+    ablog "rollback: đã quay lại trạng thái cũ của $_p"
+    return 0
+  fi
+  ablog "rollback LỖI:$_bad — giữ thư mục chụp $RB_DIR để cứu tay"
+  return 1
+}
+rb_discard() { [ -n "$RB_DIR" ] && rm -rf "$RB_DIR"; RB_DIR=""; }
 
 ab_restore() { # ab restore <pkg> <ts> <full | các mục data,apk,perm nối bằng +>
   p="$1"; ts="$2"; part="$3"
@@ -1215,51 +1351,113 @@ ab_restore() { # ab restore <pkg> <ts> <full | các mục data,apk,perm nối b�
   [ $W_APK = 1 ] && [ $have_apk = 0 ] && msg="$msg apk:không-có"
   [ $W_DATA = 1 ] && [ $have_data = 0 ] && msg="$msg data:không-có"
   [ $W_PERM = 1 ] && [ $have_perm = 0 ] && msg="$msg quyền:không-có"
+  specs=""
   if [ $do_data = 1 ]; then
-    for base in data data_de ext_data ext_media ext_obb; do
+    for spec in "data:$D_CE:ce" "data_de:$D_DE:de" "ext_data:$D_EXT:ext" "ext_media:$D_MED:media" "ext_obb:$D_OBB:obb"; do
+      base=${spec%%:*}; rest=${spec#*:}; pdir=${rest%:*}; kind=${rest##*:}
       a=$(find_arch "$dir" "$base") || continue
       verify_arch "$a" || { ablog "archive hỏng: $a"; echo "ERR: archive hỏng (${a##*/}), huỷ khôi phục, dữ liệu hiện tại giữ nguyên"; return 1; }
       check_arch "$a" "$p" || { ablog "archive không an toàn: $a"; echo "ERR: archive không an toàn (${a##*/}), huỷ khôi phục, dữ liệu hiện tại giữ nguyên"; return 1; }
+      # Đích ce/de chưa có mà cũng không cài APK thì không có chỗ trả
+      # dữ liệu: báo trước khi đụng gì. Đích ext tồn tại mà không phải
+      # thư mục thật cũng vậy.
+      case "$kind" in
+        ce|de)
+          if [ ! -d "$pdir/$p" ] && [ $do_apk = 0 ]; then
+            echo "ERR: $p chưa cài, hãy khôi phục APK trước"; return 1
+          fi ;;
+        *)
+          if { [ -e "$pdir/$p" ] || [ -L "$pdir/$p" ]; } && { [ ! -d "$pdir/$p" ] || [ -L "$pdir/$p" ]; }; then
+            echo "ERR: $pdir/$p không phải thư mục thật, huỷ khôi phục, dữ liệu hiện tại giữ nguyên"; return 1
+          fi ;;
+      esac
+      specs="$specs $spec"
     done
+    [ -n "$specs" ] || { echo "ERR: bản sao lưu này không có dữ liệu"; return 1; }
   fi
 
-  # 1) APK
+  # Quyết định cài APK trước để chụp rollback đúng trạng thái cũ.
+  will_install=0; keep_apk=0
   if [ $do_apk = 1 ]; then
     cur_vc=""; pm path "$p" >/dev/null 2>&1 && cur_vc=$(vinfo "$p"); cur_vc=${cur_vc##*|}
     if [ $do_data = 1 ] && [ -n "$cur_vc" ] && [ "$cur_vc" = "$bk_vc" ]; then
+      keep_apk=1
+    else
+      will_install=1
+    fi
+  fi
+
+  # 0b) Chụp trạng thái cũ để rollback đầy đủ khi lỗi giữa chừng.
+  # Chụp lỗi = huỷ khôi phục, chưa đụng dữ liệu/APK nào.
+  if [ $do_data = 1 ]; then
+    if ! rb_snapshot "$p" "$will_install" $specs; then
+      rb_discard
+      echo "ERR: không chụp được trạng thái hiện tại để rollback, huỷ khôi phục, dữ liệu giữ nguyên · chi tiết: $ABLOG"
+      return 1
+    fi
+  fi
+  rb_fail() { # rb_fail <thông điệp lỗi>: rollback (nếu có chụp) rồi in ERR
+    if [ $do_data = 1 ] && [ -n "$RB_DIR" ]; then
+      if rb_rollback "$p"; then
+        echo "ERR: $1 — đã quay lại trạng thái cũ · chi tiết: $ABLOG"
+      else
+        echo "ERR: $1 — rollback chưa trọn, bản chụp trạng thái cũ giữ ở $RB_DIR · chi tiết: $ABLOG"
+      fi
+      if [ "$p" = "$SELF_PKG" ] && pm path "$p" >/dev/null 2>&1; then
+        am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$SELF_PKG/.ComposeMainActivity" >>"$ABLOG" 2>&1
+      fi
+    else
+      echo "ERR: $1 · chi tiết: $ABLOG"
+    fi
+    return 1
+  }
+
+  # 1) APK
+  if [ $do_apk = 1 ]; then
+    if [ $keep_apk = 1 ]; then
       msg="$msg apk:giữ-bản-đang-cài"
     else
-      out=$(install_apks "$dir/apk") || { echo "ERR: cài APK thất bại: $out"; return 1; }
-      pm path "$p" >/dev/null 2>&1 || { echo "ERR: cài xong nhưng không thấy $p"; return 1; }
+      out=$(install_apks "$dir/apk"); irc=$?
+      if [ $irc -ne 0 ]; then
+        rb_fail "cài APK thất bại: $out"; return 1
+      fi
+      RB_APK_INSTALLED=1
+      pm path "$p" >/dev/null 2>&1 || { rb_fail "cài xong nhưng không thấy $p"; return 1; }
       msg="$msg apk:ok"
     fi
   fi
 
-  # 2) Dữ liệu
+  # 2) Dữ liệu: lỗi thành phần nào dừng ngay và rollback toàn bộ.
   bad=""
   if [ $do_data = 1 ]; then
-    pm path "$p" >/dev/null 2>&1 || { echo "ERR: $p chưa cài, hãy khôi phục APK trước"; return 1; }
-    uid=$(app_uid "$p"); case "$uid" in ''|*[!0-9]*) echo "ERR: không xác định được UID của $p"; return 1;; esac
+    pm path "$p" >/dev/null 2>&1 || { rb_fail "$p chưa cài, hãy khôi phục APK trước"; return 1; }
+    uid=$(app_uid "$p"); case "$uid" in ''|*[!0-9]*) rb_fail "không xác định được UID của $p"; return 1;; esac
     # Force-stop cả khi khôi phục chính app: tb.sh chạy bằng quyền root nên
     # chỉ dừng tiến trình của app, không tự dừng script; không force-stop thì
     # prefs trong bộ nhớ sẽ ghi đè lại file vừa khôi phục.
     am force-stop "$p" 2>/dev/null
     done_any=0
-    for spec in "data:$D_CE:ce" "data_de:$D_DE:de" "ext_data:$D_EXT:ext" "ext_media:$D_MED:media" "ext_obb:$D_OBB:obb"; do
+    for spec in $specs; do
       base=${spec%%:*}; rest=${spec#*:}; pdir=${rest%:*}; kind=${rest##*:}
       f=$(find_arch "$dir" "$base") || continue
       restore_piece "$f" "$pdir/$p" "$kind" "$uid"; rr=$?
       if [ $rr = 0 ]; then done_any=1; msg="$msg $kind:ok"
-      else bad="$bad $kind"; msg="$msg $kind:LỖI($rr)"; fi
+      else bad="$bad $kind"; msg="$msg $kind:LỖI($rr)"; break; fi
     done
-    if [ $done_any = 0 ] && [ -z "$bad" ]; then echo "ERR: bản sao lưu này không có dữ liệu"; return 1; fi
+    if [ -n "$bad" ]; then
+      rb_fail "$p ($ts) khôi phục lỗi:$bad —$msg"; return 1
+    fi
+    if [ $done_any = 0 ]; then
+      rb_fail "bản sao lưu này không có dữ liệu"; return 1
+    fi
   fi
   # 3) Quyền: chỉ khi người dùng chọn (sau khi cài APK / trả dữ liệu)
   if [ $do_perm = 1 ]; then
-    pm path "$p" >/dev/null 2>&1 || { echo "ERR: $p chưa cài, hãy khôi phục APK trước"; return 1; }
+    pm path "$p" >/dev/null 2>&1 || { rb_fail "$p chưa cài, hãy khôi phục APK trước"; return 1; }
     restore_perms "$p" "$dir"; msg="$msg$RP_MSG"
   fi
-  if [ -n "$bad" ]; then echo "ERR: $p ($ts) khôi phục lỗi:$bad —$msg · chi tiết: $ABLOG"; return 1; fi
+  # Thành công trọn vẹn mới xoá bản chụp rollback.
+  rb_discard
   # Khôi phục chính app xong: khởi động lại để app đọc lại dữ liệu vừa trả
   # (đã force-stop trước đó nên không còn prefs trong bộ nhớ ghi đè lại).
   if [ "$p" = "$SELF_PKG" ] && [ $do_data = 1 ]; then

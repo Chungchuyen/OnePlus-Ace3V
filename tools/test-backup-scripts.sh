@@ -38,6 +38,12 @@ printf '#!/bin/sh\nexit 0\n' > "$BIN/chcon"
 cat > "$BIN/chown" <<EOF
 #!/bin/sh
 echo "chown \$*" >> "$TMP/chown.log"
+# Lỗi giữa chừng một lần ở ext_data để test rollback khôi phục dữ liệu.
+if [ -f "$TMP/fail_chown_once" ]; then
+  case "\$*" in *"/ext/com.example.app"*)
+    rm -f "$TMP/fail_chown_once"; exit 1 ;;
+  esac
+fi
 exit 0
 EOF
 printf '#!/bin/sh\nexec /usr/bin/stat "$@"\n' > "$BIN/stat"
@@ -135,6 +141,44 @@ for n in 1 2 3 4 5 6 7 8 9 10; do
 done
 [ "$(cat "$CE/com.example.app/files/data.txt")" = "du-lieu-goc" ] \
   && ok "dữ liệu nguyên vẹn sau archive độc" || bad "dữ liệu nguyên vẹn sau archive độc"
+
+# Rollback đầy đủ: ce khôi phục xong, ext lỗi giữa chừng (chown) ->
+# cả ce lẫn ext quay lại trạng thái trước khôi phục, cache giữ nguyên.
+mkdir -p "$EXT/com.example.app/files" "$AB/com.example.app/20990303_000000" \
+  "$TMP/stage-ce/com.example.app/files" "$TMP/stage-ext/com.example.app/files"
+echo "truoc-khoi-phuc" > "$CE/com.example.app/files/data.txt"
+echo "ext-cu" > "$EXT/com.example.app/files/ext.txt"
+echo "them-truoc" > "$EXT/com.example.app/files/extra.txt"
+echo "moi" > "$TMP/stage-ce/com.example.app/files/data.txt"
+echo "ext-moi" > "$TMP/stage-ext/com.example.app/files/ext.txt"
+tar -czf "$AB/com.example.app/20990303_000000/data.tar.gz" -C "$TMP/stage-ce" com.example.app
+tar -czf "$AB/com.example.app/20990303_000000/ext_data.tar.gz" -C "$TMP/stage-ext" com.example.app
+printf 'pkg=com.example.app\nmode=data\nversion_code=1\n' \
+  > "$AB/com.example.app/20990303_000000/meta.txt"
+: > "$TMP/fail_chown_once"
+out=$(tb ab restore com.example.app 20990303_000000 data 2>&1); rc=$?
+expect "khôi phục lỗi giữa chừng báo lỗi" 1 "$rc"
+echo "$out" | grep -q "đã quay lại trạng thái cũ" \
+  && ok "báo đã rollback trạng thái cũ" || bad "báo đã rollback trạng thái cũ ($out)"
+[ "$(cat "$CE/com.example.app/files/data.txt")" = "truoc-khoi-phuc" ] \
+  && ok "rollback trả dữ liệu ce cũ" || bad "rollback trả dữ liệu ce cũ"
+[ "$(cat "$EXT/com.example.app/files/ext.txt")" = "ext-cu" ] \
+  && [ "$(cat "$EXT/com.example.app/files/extra.txt")" = "them-truoc" ] \
+  && ok "rollback trả ext cũ kể cả file thêm trước" \
+  || bad "rollback trả ext cũ kể cả file thêm trước"
+[ "$(cat "$CE/com.example.app/cache/c.txt")" = "cache" ] \
+  && ok "rollback giữ cache như cũ" || bad "rollback giữ cache như cũ"
+ls -d "$AB"/.rollback-* >/dev/null 2>&1 \
+  && bad "rollback xong xoá bản chụp tạm" || ok "rollback xong xoá bản chụp tạm"
+# Khôi phục lại không lỗi: thay thế toàn bộ, file extra cũ không sống lại.
+out=$(tb ab restore com.example.app 20990303_000000 data 2>&1); rc=$?
+expect "khôi phục lại sau rollback thành công" 0 "$rc"
+[ "$(cat "$CE/com.example.app/files/data.txt")" = "moi" ] \
+  && [ "$(cat "$EXT/com.example.app/files/ext.txt")" = "ext-moi" ] \
+  && [ ! -e "$EXT/com.example.app/files/extra.txt" ] \
+  && ok "khôi phục thay thế toàn bộ ce+ext" || bad "khôi phục thay thế toàn bộ ce+ext"
+ls -d "$AB"/.rollback-* >/dev/null 2>&1 \
+  && bad "khôi phục xong xoá bản chụp rollback" || ok "khôi phục xong xoá bản chụp rollback"
 
 # Mã hoá lỗi: xoá bản trần, giữ .enc
 mkdir -p "$AB/com.example.app/20990202_000000"
