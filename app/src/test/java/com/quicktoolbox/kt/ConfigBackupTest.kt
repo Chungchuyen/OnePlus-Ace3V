@@ -306,8 +306,12 @@ class ConfigBackupTest {
             put(JSONObject().put("name", "khong-ro-chu"))
             put(JSONObject().put("owner", "Chungchuyen").put("repo", "OnePlus-Ace3V"))
         }
+        // Vị từ "mọi repo đều đã bỏ theo dõi": mục có đủ owner/repo bị
+        // loại, mục không rõ chủ (không ghép được với danh sách bỏ theo
+        // dõi) vẫn được giữ — tránh mất dữ liệu vì không xác định được.
         val kept = ConfigBackup.filterUntrackedTracked(tracked) { _, _ -> true }
-        assertEquals(2, kept.length())
+        assertEquals(1, kept.length())
+        assertEquals("khong-ro-chu", kept.getJSONObject(0).optString("name"))
     }
 
     /** SharedPreferences giả lập tối thiểu cho applyPrefs trên JVM. */
