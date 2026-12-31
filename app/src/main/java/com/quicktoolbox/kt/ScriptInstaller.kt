@@ -44,17 +44,33 @@ object ScriptInstaller {
             "[ -f $BOOT_MOD/post-fs-data.sh ] && [ ! -f $BOOT_MOD/remove ]"
 
     /** Ghi đè module.prop + script Boot Helper ngay, không cần xoá tay/khởi động lại. */
-    fun installBootHelper(ctx: Context): Boolean {
+    fun installBootHelper(ctx: Context): Boolean =
+        installBootHelperDetailed(ctx) != BootHelperInstall.FAILED
+
+    /** Kết quả cài Boot Helper: vừa tạo mới, hay đã có và chỉ ghi đè lên version app. */
+    enum class BootHelperInstall { CREATED, UPDATED, FAILED }
+
+    /**
+     * Như [installBootHelper] nhưng phân biệt tạo mới với cập nhật: helper
+     * chưa từng có (chưa có module.prop) thì CREATED, đã có thì UPDATED.
+     * Phân biệt này để toast lúc mở app chỉ hiện khi tạo mới thật — cập nhật
+     * version mỗi lần cài app mới không hiện toast nữa.
+     */
+    fun installBootHelperDetailed(ctx: Context): BootHelperInstall {
         setBootHelperDisabled(ctx, false)
         val stage = File(ctx.cacheDir, "boot_module.prop")
         stage.writeText(bootModuleProp())
         val r = RootShell.run(
-            "[ -d /data/adb/modules ] || exit 1; mkdir -p $BOOT_MOD && " +
+            "[ -d /data/adb/modules ] || exit 1; [ -f $BOOT_MOD/module.prop ] && H=updated || H=created; mkdir -p $BOOT_MOD && " +
                 "cp '${stage.absolutePath}' $BOOT_MOD/module.prop && " +
                 "cp $DIR/boot/post-fs-data.sh $BOOT_MOD/post-fs-data.sh && " +
-                "chmod 755 $BOOT_MOD/post-fs-data.sh && rm -f $BOOT_MOD/remove && echo ok", 20000)
+                "chmod 755 $BOOT_MOD/post-fs-data.sh && rm -f $BOOT_MOD/remove && echo \$H", 20000)
         stage.delete()
-        return r.out.trim() == "ok"
+        return when (r.out.trim()) {
+            "created" -> BootHelperInstall.CREATED
+            "updated" -> BootHelperInstall.UPDATED
+            else -> BootHelperInstall.FAILED
+        }
     }
 
     /** Lệnh chạy script bằng busybox của KernelSU nếu có (giống module gốc). */
@@ -67,6 +83,9 @@ object ScriptInstaller {
         // Module KernelSU (trừ Boot Helper) vừa tự cập nhật lên version app
         // khi mở app; cần khởi động lại máy để áp dụng.
         val companionsUpdated: List<String> = emptyList(),
+        // Boot Helper đã có và vừa được ghi đè lên version app (không phải
+        // tạo mới): đường này không hiện toast lúc mở app.
+        val bootHelperUpdated: Boolean = false,
     )
 
     // Cổng chờ cho Bridge.exec: giao diện WebView hiện ngay khi mở app, còn
@@ -86,7 +105,7 @@ object ScriptInstaller {
             if (!outcome.rootOk) return outcome
             val updated = ensureCompanionModules(ctx)
             return if (updated.isEmpty()) outcome
-            else Outcome(outcome.rootOk, outcome.bootHelperCreated, updated)
+            else Outcome(outcome.rootOk, outcome.bootHelperCreated, updated, outcome.bootHelperUpdated)
         } finally {
             readyLatch.countDown()
         }
@@ -105,10 +124,17 @@ object ScriptInstaller {
         if (chk.code == RootShell.NO_SU) return Outcome(false, false)
         val chkOut = chk.out.trim()
         if (chkOut == "ok") return Outcome(true, false)
-        // Scripts đã đúng bản nhưng Boot Helper cũ/thiếu (vd tên Quick Toolbox v1.0.0):
-        // ghi đè tên + version theo app luôn, trừ khi người dùng đã xoá trong Companion.
+        // Scripts đã đúng bản nhưng Boot Helper cũ/thiếu (vd helper cũ tên
+        // khác hoặc versionCode cũ): ghi đè tên + version theo app luôn, trừ
+        // khi người dùng đã xoá trong Companion. Phân biệt tạo mới với cập
+        // nhật để toast chỉ hiện khi tạo mới thật.
         if (chkOut == "needboot") {
-            return Outcome(true, !bootHelperDisabled(ctx) && installBootHelper(ctx))
+            if (bootHelperDisabled(ctx)) return Outcome(true, false)
+            return when (installBootHelperDetailed(ctx)) {
+                BootHelperInstall.CREATED -> Outcome(true, true)
+                BootHelperInstall.UPDATED -> Outcome(true, false, bootHelperUpdated = true)
+                BootHelperInstall.FAILED -> Outcome(true, false)
+            }
         }
         // "need" (chưa cài/cũ) hoặc kiểm tra lỗi/timeout: thử cài lại như trước.
         run {
@@ -125,19 +151,29 @@ object ScriptInstaller {
             if (r.out.trim() != "ok") return Outcome(false, false)
         }
         // Chỉ đường vừa cài lại scripts mới cần lệnh su thứ hai cho boot helper.
-        return Outcome(true, !bootHelperDisabled(ctx) && ensureBootHelper(ctx))
+        if (bootHelperDisabled(ctx)) return Outcome(true, false)
+        return when (ensureBootHelper(ctx)) {
+            BootHelperInstall.CREATED -> Outcome(true, true)
+            BootHelperInstall.UPDATED -> Outcome(true, false, bootHelperUpdated = true)
+            else -> Outcome(true, false)
+        }
     }
 
     /**
      * Cần để áp dụng cấu hình LSPosed đã khôi phục TRƯỚC khi LSPosed khởi động (post-fs-data chỉ chạy từ module).
-     * Chỉ tạo khi module quick_toolbox gốc CHƯA cài và helper chưa có. Trả true nếu vừa tạo.
+     * Chỉ tạo khi helper chưa có hoặc đã cũ. Trả CREATED nếu vừa tạo mới,
+     * UPDATED nếu đã có và chỉ ghi đè version, FAILED nếu không cài được,
+     * null nếu helper đã đủ mới / không cần cài.
+     * (Câu kiểm tra module gốc cũ bên dưới là chốt chết trên máy hiện tại —
+     * module đó không còn tồn tại — nhưng giữ nguyên để không đổi hành vi
+     * nếu máy nào đó vẫn còn module cũ.)
      */
-    private fun ensureBootHelper(ctx: Context): Boolean {
+    private fun ensureBootHelper(ctx: Context): BootHelperInstall? {
         val r = RootShell.run(
             "[ -d /data/adb/modules/quick_toolbox ] && { echo skip; exit 0; }; " +
                 "{ ${bootUpToDateCmd()}; } && { echo ok; exit 0; }; echo needboot", 20000)
-        if (r.out.trim() != "needboot") return false
-        return installBootHelper(ctx)
+        if (r.out.trim() != "needboot") return null
+        return installBootHelperDetailed(ctx)
     }
 
     /**

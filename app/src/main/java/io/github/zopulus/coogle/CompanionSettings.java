@@ -129,7 +129,11 @@ public final class CompanionSettings {
             // Ghi bản sao local của 8 khóa này ngay cả khi giá trị remote đã khớp:
             // snapshot remote có thể đúng trong khi file trên đĩa thiếu hoặc cũ,
             // mà module vẫn cần đọc được file này sau khi mở khóa máy.
-            writeLocalPreferences(context, hey, auto, caption, ready, known, heyBlocked, autoBlocked, captionBlocked);
+            // Chỉ ghi key proxy thực sự chứa (mẫu guard commit v1.8.1): key
+            // vắng mặt giữ nguyên giá trị file local, không bị ghi đè thành
+            // false — vd proxy có hey_google nhưng thiếu live_caption thì
+            // live_caption=true trên đĩa (do import lúc chưa bind) được giữ.
+            writeLocalPreferences(context, settings, hey, auto, caption, ready, known, heyBlocked, autoBlocked, captionBlocked, authoritativeKey);
         }
         // Chỉ commit những khóa proxy thực sự chứa: proxy đọc lệch/rỗng
         // (thiếu khóa) thì không được ghi đè giá trị thật trong remote prefs
@@ -193,22 +197,37 @@ public final class CompanionSettings {
      * của app (file shared_prefs/coogle.xml). Kênh remote (ghi qua libxposed
      * service) vẫn là kênh chính; bản sao này bỏ qua chuỗi ghi remote mong manh
      * đó để chắc chắn file trên đĩa luôn tồn tại với giá trị thật.
+     *
+     * Chỉ ghi key proxy remote ({@code settings}) thực sự chứa: key vắng mặt
+     * giữ nguyên giá trị file local — proxy đọc lệch (thiếu key) không được
+     * ghi đè giá trị thật trên đĩa thành false. Ngoại lệ: key người dùng vừa
+     * bấm trong save() (authoritativeKey) luôn được ghi, giống guard commit
+     * ở syncPreferences.
      */
-    private static void writeLocalPreferences(Context context, boolean hey, boolean auto, boolean caption,
+    private static void writeLocalPreferences(Context context, SharedPreferences settings, boolean hey, boolean auto, boolean caption,
                                               boolean ready, boolean known,
-                                              boolean heyBlocked, boolean autoBlocked, boolean captionBlocked) {
-        if (context == null) return;
+                                              boolean heyBlocked, boolean autoBlocked, boolean captionBlocked,
+                                              String authoritativeKey) {
+        if (context == null || settings == null) return;
         try {
-            context.getSharedPreferences(FeatureConfig.GROUP, Context.MODE_PRIVATE).edit()
-                    .putBoolean(FeaturePolicy.HEY_GOOGLE, hey)
-                    .putBoolean(FeaturePolicy.ANDROID_AUTO, auto)
-                    .putBoolean(FeaturePolicy.LIVE_CAPTION, caption)
-                    .putBoolean("hey_blocked", heyBlocked)
-                    .putBoolean("auto_blocked", autoBlocked)
-                    .putBoolean("caption_blocked", captionBlocked)
-                    .putBoolean("companion_ready", ready)
-                    .putBoolean("companion_known", known)
-                    .commit();
+            SharedPreferences.Editor editor = context.getSharedPreferences(FeatureConfig.GROUP, Context.MODE_PRIVATE).edit();
+            if (settings.contains(FeaturePolicy.HEY_GOOGLE) || FeaturePolicy.HEY_GOOGLE.equals(authoritativeKey))
+                editor.putBoolean(FeaturePolicy.HEY_GOOGLE, hey);
+            if (settings.contains(FeaturePolicy.ANDROID_AUTO) || FeaturePolicy.ANDROID_AUTO.equals(authoritativeKey))
+                editor.putBoolean(FeaturePolicy.ANDROID_AUTO, auto);
+            if (settings.contains(FeaturePolicy.LIVE_CAPTION) || FeaturePolicy.LIVE_CAPTION.equals(authoritativeKey))
+                editor.putBoolean(FeaturePolicy.LIVE_CAPTION, caption);
+            if (settings.contains("hey_blocked"))
+                editor.putBoolean("hey_blocked", heyBlocked);
+            if (settings.contains("auto_blocked"))
+                editor.putBoolean("auto_blocked", autoBlocked);
+            if (settings.contains("caption_blocked"))
+                editor.putBoolean("caption_blocked", captionBlocked);
+            if (settings.contains("companion_ready"))
+                editor.putBoolean("companion_ready", ready);
+            if (settings.contains("companion_known"))
+                editor.putBoolean("companion_known", known);
+            editor.commit();
             makeWorldReadable(context);
         } catch (Exception ignored) {
             // Ghi local chỉ là bản sao dự phòng; lỗi ở đây không được làm hỏng

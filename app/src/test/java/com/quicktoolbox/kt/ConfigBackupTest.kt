@@ -197,6 +197,78 @@ class ConfigBackupTest {
         assertTrue(desc.contains("capsule"))
     }
 
+    @Test
+    fun `auto backup guard keeps old backup when new export loses remote groups`() {
+        // Ca lỗi v1.8.1: export lúc module tắt thiếu cả 5 nhóm remote — bản
+        // mới đó không được ghi đè bản auto-backup tốt cũ.
+        val old = JSONObject()
+            .put("format", "coloros-plus-config")
+            .put("schema", 1)
+            .put(
+                "remotePrefs",
+                JSONObject()
+                    .put("coogle", JSONObject().put("gms", JSONObject().put("t", "b").put("v", true)))
+                    .put("capsule", JSONObject().put("enabled", JSONObject().put("t", "b").put("v", true))),
+            )
+            .toString()
+        val worse = JSONObject()
+            .put("format", "coloros-plus-config")
+            .put("schema", 1)
+            .put("remotePrefs", JSONObject())
+            .put(
+                "missingRemoteGroups",
+                org.json.JSONArray().put("coogle").put("capsule"),
+            )
+            .toString()
+        assertTrue(ConfigBackup.newAutoBackupIsWorse(old, worse))
+        // Bản mới đủ nhóm thì không tệ hơn — ghi đè như cũ.
+        val fine = JSONObject()
+            .put("format", "coloros-plus-config")
+            .put("schema", 1)
+            .put(
+                "remotePrefs",
+                JSONObject()
+                    .put("coogle", JSONObject().put("gms", JSONObject().put("t", "b").put("v", true)))
+                    .put("capsule", JSONObject().put("enabled", JSONObject().put("t", "b").put("v", true))),
+            )
+            .toString()
+        assertFalse(ConfigBackup.newAutoBackupIsWorse(old, fine))
+        // Không có bản cũ, hoặc bản cũ hỏng/không có remote thì ghi như cũ.
+        assertFalse(ConfigBackup.newAutoBackupIsWorse(null, worse))
+        assertFalse(ConfigBackup.newAutoBackupIsWorse("khong-phai-json", worse))
+        val oldNoRemote = JSONObject()
+            .put("format", "coloros-plus-config").put("schema", 1)
+            .put("remotePrefs", JSONObject()).toString()
+        assertFalse(ConfigBackup.newAutoBackupIsWorse(oldNoRemote, worse))
+        // Bản mới thiếu nhóm mà bản cũ cũng không có thì không tệ hơn.
+        val worseOther = JSONObject()
+            .put("format", "coloros-plus-config")
+            .put("schema", 1)
+            .put("remotePrefs", JSONObject())
+            .put(
+                "missingRemoteGroups",
+                org.json.JSONArray().put("config"),
+            )
+            .toString()
+        assertFalse(ConfigBackup.newAutoBackupIsWorse(old, worseOther))
+    }
+
+    @Test
+    fun `describe warns guard images are not in the backup`() {
+        val text = JSONObject()
+            .put("format", "coloros-plus-config")
+            .put("schema", 1)
+            .put("versionName", "1.8.2")
+            .put("exportedAt", "2026-12-31T00:00:00")
+            .put("localPrefs", JSONObject())
+            .put("remotePrefs", JSONObject())
+            .put("guardProfileMeta", JSONObject().put("init_boot", JSONObject()))
+            .toString()
+        val desc = ConfigBackup.describe(text)
+        assertTrue(desc != null)
+        assertTrue(desc!!.contains(".img"))
+    }
+
     /** SharedPreferences giả lập tối thiểu cho applyPrefs trên JVM. */
     private class FakePrefs(
         private val data: MutableMap<String, Any>,

@@ -370,7 +370,10 @@ fun AdBlockScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
  * Các lần ghi chạy tuần tự dưới một khoá và đọc prefs tại thời điểm ghi nên
  * bản ghi sau luôn là cấu hình mới nhất, không chen nhau làm mất khoá.
  */
-private object AdBlockRemoteSync {
+// internal (không private) để ConfigBackup.import() xếp hàng ghi lại bản
+// remote ModSettings khi nhập lúc service chưa bind — cùng cơ chế màn này
+// dùng khi bấm Lưu.
+internal object AdBlockRemoteSync {
     private val lock = Any()
     private var service: XposedService? = null
     private var pendingPrefs: SharedPreferences? = null

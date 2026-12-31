@@ -79,10 +79,14 @@ class NativeActions(
         Thread {
             val o = try { ScriptInstaller.ensure(act) } catch (_: Exception) { ScriptInstaller.Outcome(false, false) }
             if (o.bootHelperCreated) {
-                ActivityLog.record(act, ActivityLog.SRC_APP, "Đã tạo module khởi động nhỏ (quick_toolbox_boot) để áp dụng khôi phục LSPosed")
+                ActivityLog.record(act, ActivityLog.SRC_APP, "Đã tạo module OnePlus Ace3V - Boot Helper để áp dụng khôi phục LSPosed")
                 act.runOnUiThread {
-                    Toast.makeText(act, "Đã tạo module khởi động nhỏ (quick_toolbox_boot) để áp dụng khôi phục LSPosed; khởi động lại máy để có hiệu lực", Toast.LENGTH_LONG).show()
+                    Toast.makeText(act, "Đã tạo module OnePlus Ace3V - Boot Helper để áp dụng khôi phục LSPosed; khởi động lại máy để có hiệu lực", Toast.LENGTH_LONG).show()
                 }
+            } else if (o.bootHelperUpdated) {
+                // Chỉ ghi đè helper lên version app mới (xảy ra mỗi lần cài
+                // app mới): không hiện toast — người dùng không cần biết.
+                ActivityLog.record(act, ActivityLog.SRC_APP, "Đã cập nhật module OnePlus Ace3V - Boot Helper lên version app")
             }
             if (o.companionsUpdated.isNotEmpty()) {
                 val names = o.companionsUpdated.joinToString(", ")

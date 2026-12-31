@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # Khoi phuc tu ban backup cua rootbackup. Chay bang root:
-#   su -c "sh /data/adb/modules/quick_toolbox/backup/restore.sh"
+#   su -c "sh /data/adb/quick_toolbox_app/backup/restore.sh"
 # Tuy chon: -b <ten_ban|latest|duong_dan>  -c <skld|a>  -y (khong hoi)   (khong con khoi phuc module KernelSU)
 MODDIR=${0%/*}; [ "$MODDIR" = "$0" ] && MODDIR=.
 . "$MODDIR/config.sh"

@@ -66,6 +66,33 @@ internal object CustomLyricFontStore {
         }
     }
 
+    /**
+     * Khôi phục file font từ bản sao lưu: ghi bytes về lyric-fonts/<id>.font
+     * sau khi kiểm tra id, kích thước và chữ ký TTF/OTF giống import() —
+     * để nhập backup không làm lời về font hệ thống. Trả false (không ném)
+     * khi dữ liệu không hợp lệ để ConfigBackup ghi vào "skipped".
+     */
+    fun restore(context: Context, id: String, bytes: ByteArray): Boolean {
+        if (!isCustomFontId(id)) return false
+        if (bytes.size < 12 || bytes.size.toLong() > MAX_BYTES) return false
+        val target = file(context, id)
+        return try {
+            check(target.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+            target.outputStream().buffered().use { it.write(bytes) }
+            val signature = target.inputStream().use { stream ->
+                ByteArray(4).also { check(stream.read(it) == it.size) }
+            }
+            require(signature.contentEquals(byteArrayOf(0, 1, 0, 0)) ||
+                signature.contentEquals(byteArrayOf(0x4f, 0x54, 0x54, 0x4f)) ||
+                signature.contentEquals(byteArrayOf(0x74, 0x72, 0x75, 0x65))) { "Not a TTF or OTF font" }
+            Font.Builder(target).build()
+            true
+        } catch (_: Exception) {
+            target.delete()
+            false
+        }
+    }
+
     fun delete(context: Context, id: String?) {
         if (id != null && isCustomFontId(id)) file(context, id).delete()
     }

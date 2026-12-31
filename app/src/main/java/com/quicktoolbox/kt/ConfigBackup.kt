@@ -53,12 +53,17 @@ object ConfigBackup {
         "colorlyric_hle_providers",   // Fluid Cloud nhà cung cấp lời
     )
     // File cấu hình root của app chính trong /data/adb/quick_toolbox (nội dung text/flag).
+    // Chỉ giữ file THẬT: keepon.saved là file cờ giữ sáng màn hình
+    // (tb.sh KEEP_FILE). 5 cái tên dev/adb/wadb/touches/pointer đã bỏ:
+    // tb.sh do_set() ghi thẳng Android Settings (development_settings_enabled,
+    // adb_enabled, adb_wifi_enabled, show_touches, pointer_location), không
+    // bao giờ tạo file nên chúng luôn vào missingRootFiles; trạng thái thật
+    // sống trong Settings Provider, không mất khi xoá dữ liệu app.
     private val ROOT_FILES = listOf(
         "blocked_uids.conf", "fw_persist", "fw_enabled",
         "auto_backup", "backup_keep", "dns_saved.list",
-        // Cờ công tắc nhanh màn chính (giữ sáng màn hình, tuỳ chọn nhà phát
-        // triển, ADB, ADB qua WiFi, hiện chạm, vị trí con trỏ).
-        "keepon.saved", "dev", "adb", "wadb", "touches", "pointer",
+        // Cờ công tắc nhanh màn chính (giữ sáng màn hình).
+        "keepon.saved",
     )
     private val SENSITIVE = listOf(
         "cookie", "token", "password", "passwd", "secret", "api_key", "apikey",
@@ -68,6 +73,10 @@ object ConfigBackup {
     // Zygisk đọc lúc app khởi động), không phải prefs local thường.
     private const val MOD_SETTINGS = "ModSettings"
     private val MOD_SETTINGS_MODES = setOf("auto", "blacklist", "whitelist")
+    // Trần file font lời tự chọn được nhét base64 vào file backup: font
+    // TTF/OTF thường chỉ vài MB; quá trần thì bỏ qua file font (key
+    // custom_lyric_font_id vẫn được sao lưu như trước).
+    private const val MAX_EXPORT_FONT_BYTES = 16L * 1024L * 1024L
     // Kiểu đúng của prefs Fluid Cloud (nhóm remote "capsule", xem
     // CapsuleSettings.read): nhập sai kiểu (vd enabled là chuỗi) làm
     // getBoolean/getInt ném ClassCastException và hỏng Fluid, nên khi nhập
@@ -438,6 +447,32 @@ object ConfigBackup {
             root.put("guardProfileMeta", JSONObject(guardMetaFile.readText()))
         }
 
+        // File font lời tự chọn (lyric-fonts/<id>.font trong device-protected
+        // filesDir): trước đây chỉ sao lưu key custom_lyric_font_id, khôi
+        // phục xong lời về font hệ thống vì file font không còn. File font
+        // thường chỉ vài MB nên nhét base64 vào JSON được; quá trần thì bỏ
+        // qua (giữ hành vi cũ: key vẫn được sao lưu, chỉ mất file font).
+        runCatching {
+            val fontId = remote.optJSONObject("capsule")
+                ?.optJSONObject("custom_lyric_font_id")?.optString("v")
+            if (!fontId.isNullOrBlank() &&
+                shop.terramoor.github.io.settings.isCustomFontId(fontId)
+            ) {
+                val fontFile = shop.terramoor.github.io.settings.CustomLyricFontStore
+                    .file(app, fontId)
+                if (fontFile.isFile && fontFile.length() in 1..MAX_EXPORT_FONT_BYTES) {
+                    val bytes = fontFile.readBytes()
+                    root.put(
+                        "customLyricFont",
+                        JSONObject()
+                            .put("id", fontId)
+                            .put("size", bytes.size)
+                            .put("b64", Base64.encodeToString(bytes, Base64.NO_WRAP)),
+                    )
+                }
+            }
+        }
+
         val nameStamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
         return "OnePlusAce3V-cau-hinh-$nameStamp.json" to root.toString(2)
     }
@@ -460,7 +495,12 @@ object ConfigBackup {
             val names = (0 until missing.length()).joinToString(", ") { missing.optString(it) }
             " Thiếu nhóm module LSPosed: $names (xuất lúc module chưa bật hoặc LSPosed chưa kết nối — nhập sẽ giữ nguyên các nhóm này)."
         } else ""
-        return "Cấu hình OnePlus Ace3V v$ver, xuất lúc $at ($local nhóm cài đặt trong app, $remote nhóm module LSPosed).$missingNote Nhập sẽ ghi đè cài đặt hiện tại."
+        // Ảnh firmware Guard (.img, hàng trăm MB) KHÔNG nằm trong file này:
+        // nhập xong profile sẽ trống nếu file .img gốc không còn trên máy.
+        val guardNote = if (root.has("guardProfileMeta")) {
+            " Ảnh firmware Guard (.img) không nằm trong file này — sau khi nhập, chọn lại file .img cho từng phân vùng (hoặc nạp từ bản Backup trong /sdcard/OnePlus Guard/Backup/)."
+        } else ""
+        return "Cấu hình OnePlus Ace3V v$ver, xuất lúc $at ($local nhóm cài đặt trong app, $remote nhóm module LSPosed).$missingNote$guardNote Nhập sẽ ghi đè cài đặt hiện tại."
     }
 
     private fun autoBackupFile(ctx: Context) = File(ctx.applicationContext.filesDir, "config_auto_backup.json")
@@ -475,12 +515,45 @@ object ConfigBackup {
     }
 
     /**
+     * Bản export mới có "tệ hơn" bản auto-backup cũ không — theo nghĩa hẹp:
+     * bản mới thiếu nhóm remote LSPosed mà bản cũ có (vd export lúc module
+     * đang tắt/chưa bind nên cả 5 nhóm remote đều trống). Chỉ so sánh tương
+     * đối với bản cũ, không định nghĩa "hỏng" tuyệt đối: thiếu nhóm remote
+     * cũng có thể là người dùng cố ý tắt module, nhưng khi bản cũ đã có
+     * nhóm đó thì giữ bản cũ an toàn hơn là ghi đè bằng bản thiếu.
+     * internal để unit test kiểm chứng.
+     */
+    internal fun newAutoBackupIsWorse(oldText: String?, newText: String): Boolean {
+        if (oldText == null) return false
+        val oldRoot = runCatching { JSONObject(oldText) }.getOrNull() ?: return false
+        val newRoot = runCatching { JSONObject(newText) }.getOrNull() ?: return false
+        val oldRemote = oldRoot.optJSONObject("remotePrefs") ?: return false
+        val newMissing = newRoot.optJSONArray("missingRemoteGroups") ?: return false
+        for (i in 0 until newMissing.length()) {
+            val group = newMissing.optString(i)
+            val oldGroup = oldRemote.optJSONObject(group)
+            if (oldGroup != null && oldGroup.length() > 0) return true
+        }
+        return false
+    }
+
+    /**
      * Tự sao lưu cấu hình hiện tại vào bộ nhớ trong app trước khi nhập cấu
      * hình mới. Ghi qua file tạm rồi đổi tên để không hỏng bản cũ giữa chừng.
+     *
+     * Guard "không ghi đè bằng bản tệ hơn": nếu bản export mới thiếu nhóm
+     * remote mà bản auto-backup cũ có (vd module đang tắt lúc lưu) thì GIỮ
+     * bản cũ và vẫn trả true — đường quay lại ("Khôi phục sao lưu gần
+     * nhất") còn nguyên, và lần nhập vẫn chạy bình thường. Áp cho cả lưu
+     * trước nhập tay lẫn lưu định kỳ (cùng gọi hàm này).
      */
     fun saveAutoBackup(ctx: Context): Boolean = runCatching {
         val (_, json) = export(ctx)
         val target = autoBackupFile(ctx)
+        if (target.isFile) {
+            val oldText = runCatching { target.readText() }.getOrNull()
+            if (newAutoBackupIsWorse(oldText, json)) return@runCatching true
+        }
         val tmp = File(target.parentFile, target.name + ".tmp")
         tmp.writeText(json)
         if (!tmp.renameTo(target)) {
@@ -555,9 +628,17 @@ object ConfigBackup {
         // Nhóm remote đã áp vào file local nhưng chưa áp qua service (service
         // chưa bind lúc nhập) — thử lại ở cuối hàm khi service bind xong.
         val pendingRemote = mutableListOf<Pair<String, JSONObject>>()
+        // Nhập có đổi 3 toggle companion Coogle không — để nhắc đồng bộ
+        // features.conf (file này không tự viết lại sau import, xem cuối hàm).
+        var coogleCompanionImported = false
         if (remote != null && remote.length() > 0) {
             for (group in REMOTE_GROUPS) {
                 val obj = remote.optJSONObject(group) ?: continue
+                if (group == "coogle" &&
+                    (obj.has("hey_google") || obj.has("android_auto") || obj.has("live_caption"))
+                ) {
+                    coogleCompanionImported = true
+                }
                 // Ghi thẳng file local trước: file local KHÔNG cùng backing
                 // store với remote prefs (remote sống trong SQLite của daemon
                 // LSPosed), nhưng là bản sao dự phòng để service áp lại sau
@@ -599,7 +680,15 @@ object ConfigBackup {
                     runCatching { it.getRemotePreferences(MOD_SETTINGS) }.getOrNull()
                 }
                 if (remoteMod == null || !applyPrefs(remoteMod, modObj, MOD_SETTINGS)) {
-                    skipped.add("$MOD_SETTINGS (remote)")
+                    // Remote chưa áp được (service chưa bind lúc nhập): xếp
+                    // hàng ghi lại khi service bind — cùng cơ chế AdBlockScreen
+                    // dùng khi bấm Lưu (AdBlockRemoteSync giữ prefs chờ bind
+                    // rồi ghi toàn bộ local lên remote). Đường Zygisk đọc
+                    // local nên không bị ảnh hưởng trong lúc chờ.
+                    runCatching {
+                        net.rainview.colortweaks.ui.screens.AdBlockRemoteSync.sync(modPrefs)
+                    }
+                    skipped.add("$MOD_SETTINGS (remote — sẽ áp lại khi LSPosed kết nối)")
                 }
             } else {
                 skipped.add(MOD_SETTINGS)
@@ -643,12 +732,50 @@ object ConfigBackup {
         }
 
         // Meta profile Guard (chỉ file meta, không khôi phục file *.img).
+        // File .img nặng hàng trăm MB nên không nằm trong file backup: sau
+        // khi nhập meta, kiểm tra từng phân vùng còn file .img trên máy
+        // không — thiếu thì báo rõ để Hung chọn lại file, thay vì để profile
+        // hiện trống lặng lẽ (GuardProfileManager.loadProfile bỏ qua mục meta
+        // khi file thiếu).
         val guardMeta = root.optJSONObject("guardProfileMeta")
         if (guardMeta != null) runCatching {
             val dir = File(app.filesDir, "guard_profile").apply { mkdirs() }
             File(dir, "profile_meta.json").writeText(guardMeta.toString())
             done.add("guardProfileMeta")
+            val missingImg = mutableListOf<String>()
+            val keys = guardMeta.keys()
+            while (keys.hasNext()) {
+                val partition = keys.next()
+                val img = File(dir, "$partition.img")
+                if (!img.isFile || img.length() <= 0L) missingImg.add(partition)
+            }
+            if (missingImg.isNotEmpty()) {
+                skipped.add(
+                    "guardProfile .img (thiếu: ${missingImg.joinToString(", ")} — " +
+                        "chọn lại file .img cho từng phân vùng)",
+                )
+            }
         }.onFailure { skipped.add("guardProfileMeta") }
+
+        // File font lời tự chọn (sidecar base64 "customLyricFont", xem
+        // export): khôi phục file về lyric-fonts/<id>.font để lời không về
+        // font hệ thống sau khi nhập.
+        val customFont = root.optJSONObject("customLyricFont")
+        if (customFont != null) {
+            val fontId = customFont.optString("id")
+            val fontB64 = customFont.optString("b64")
+            val fontBytes = runCatching {
+                if (fontB64.isBlank()) null
+                else Base64.decode(fontB64, Base64.DEFAULT)
+            }.getOrNull()
+            val restored = fontBytes != null &&
+                (!customFont.has("size") || customFont.optInt("size", -1) == fontBytes.size) &&
+                runCatching {
+                    shop.terramoor.github.io.settings.CustomLyricFontStore
+                        .restore(app, fontId, fontBytes)
+                }.getOrDefault(false)
+            if (restored) done.add("customLyricFont") else skipped.add("customLyricFont")
+        }
 
         // Lưới an toàn: nhóm remote đã áp vào file local nhưng chưa áp qua
         // service (service chưa bind lúc nhập) — thử lại khi service bind.
@@ -657,6 +784,9 @@ object ConfigBackup {
         val msg = buildString {
             append("Đã nhập cấu hình (${done.size} nhóm).")
             if (skipped.isNotEmpty()) append(" Chưa áp được: ${skipped.joinToString(", ")} (LSPosed chưa kết nối hoặc chưa có root).")
+            if (coogleCompanionImported) {
+                append(" Coogle: bấm lại 1 công tắc companion (Hey Google / Android Auto / Live Caption) hoặc cài lại companion để đồng bộ features.conf cho lần khởi động sau.")
+            }
             append(" Khởi động lại máy để mọi hook đọc cấu hình mới.")
         }
         return Result(done.isNotEmpty(), msg)
