@@ -15,10 +15,19 @@ internal object GmsRegionRestrictionHooker {
     private const val METHOD_GET_SYSTEM_AVAILABLE_FEATURES = "getSystemAvailableFeatures"
     private const val METHOD_GET_AVAILABLE_FEATURES = "getAvailableFeatures"
 
-    /** Exact feature names removed by unlock-cn-gms; do not broaden this list. */
+    /**
+     * The only CN-GMS feature hidden from PackageManager.
+     *
+     * Only `cn.google.services` is masked; `com.google.android.feature.services_updater`
+     * must stay visible. Hiding it made PackageManager treat the updated Play Store APK
+     * as incompatible and remove the update at boot, leaving only the unopenable base
+     * stub (22.7.54). Masking one feature is enough for the toggle's purpose: GMS
+     * detects a CN device only when BOTH features are present (its isLatchsky check
+     * ANDs the two), so hiding `cn.google.services` alone already makes that check
+     * return false. Do not add `services_updater` (or any other feature) back here.
+     */
     private val blockedFeatures = setOf(
         "cn.google.services",
-        "com.google.android.feature.services_updater",
     )
 
     fun hook(classLoader: ClassLoader?) {

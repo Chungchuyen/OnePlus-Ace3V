@@ -121,9 +121,11 @@ internal object AssistantFeatureHooks {
                         XposedBridge.hookInterceptor(method) { chain ->
                             val name = chain.getArg(0) as? String
                             when {
-                                maskCnGmsInSystemServer &&
-                                    (name == "cn.google.services" ||
-                                        name == "com.google.android.feature.services_updater") -> false
+                                // Only cn.google.services is masked. services_updater must stay
+                                // visible: hiding it made PackageManager remove the updated
+                                // Play Store APK at boot. One masked feature is enough because
+                                // GMS detects a CN device only when BOTH features are present.
+                                maskCnGmsInSystemServer && name == "cn.google.services" -> false
                                 isContextualSearchFeature(name) &&
                                     (!versioned || (chain.getArg(1) as? Int ?: 0) <= 0) &&
                                     FeatureConfig.enabled(FeaturePolicy.NAVIGATION) -> true
