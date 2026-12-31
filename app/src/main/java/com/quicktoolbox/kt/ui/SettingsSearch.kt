@@ -1291,7 +1291,8 @@ fun SettingsScreen(
                 while (c.moveToNext()) {
                     val id = c.getString(0) ?: continue
                     val name = c.getString(1) ?: continue
-                    if (!name.endsWith(".json") && !name.endsWith(".json.enc")) continue
+                    val lower = name.lowercase()
+                    if (!lower.endsWith(".json") && !lower.endsWith(".json.enc")) continue
                     rows.add(Triple(name, DocumentsContract.buildDocumentUriUsingTree(tree, id).toString(), c.getLong(2)))
                 }
                 out.addAll(rows.sortedByDescending { it.third }.map { it.first to it.second })
@@ -1653,23 +1654,13 @@ fun SettingsScreen(
                                         "Thư mục đã nhớ chưa có file cấu hình, chọn file thủ công",
                                         Toast.LENGTH_LONG,
                                     ).show()
-                                    importPicker.launch(
-                                        arrayOf(
-                                            "application/json", "text/plain",
-                                            "application/octet-stream"
-                                        )
-                                    )
+                                    importPicker.launch(arrayOf("*/*"))
                                 } else {
                                     importFolderFiles = files
                                 }
                             }
                         } else {
-                            importPicker.launch(
-                                arrayOf(
-                                    "application/json", "text/plain",
-                                    "application/octet-stream"
-                                )
-                            )
+                            importPicker.launch(arrayOf("*/*"))
                         }
                     },
                     kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
@@ -1923,9 +1914,7 @@ fun SettingsScreen(
             neutralText = "Chọn file khác",
             onNeutral = {
                 importFolderFiles = null
-                importPicker.launch(
-                    arrayOf("application/json", "text/plain", "application/octet-stream")
-                )
+                importPicker.launch(arrayOf("*/*"))
             },
             customContent = {
                 Column {
