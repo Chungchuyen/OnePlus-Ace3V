@@ -162,7 +162,10 @@ fun FcmFixApp(viewModel: MainViewModel) {
     val backdrop = rememberCouiBackdrop()
 
     // Re-check on return: pushes may have arrived, or notifications were turned on in settings.
+    // Đọc lại cả cấu hình: nhập từ file sao lưu có thể vừa đổi remote prefs
+    // trong lúc màn này ở nền (xem MainViewModel.reloadConfig).
     LifecycleResumeEffect(viewModel) {
+        viewModel.reloadConfig()
         viewModel.refreshStatus()
         onPauseOrDispose { }
     }

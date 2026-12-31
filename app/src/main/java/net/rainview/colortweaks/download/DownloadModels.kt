@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 
 enum class DownloadKind {
@@ -331,6 +332,41 @@ object DownloadStore {
     private var appContext: Context? = null
     private var loaded = false
 
+    /** Khoá JSON của danh sách repo người dùng đã bỏ theo dõi (xem dưới). */
+    private const val KEY_UNTRACKED = "untrackedRepos"
+
+    /**
+     * Repo người dùng đã bỏ theo dõi, dạng "owner/repo" thường hoá
+     * (lowercase). Bỏ theo dõi là quyết định dứt khoát: seed mặc định và
+     * file sao lưu cũ đều không được hồi sinh các repo này — xem
+     * seedBuiltinLocked() và ConfigBackup.filterUntrackedTracked().
+     * Thêm lại tường minh qua addTracked() sẽ gỡ dấu này.
+     */
+    private var untrackedRepos = emptySet<String>()
+
+    private fun repoPath(owner: String, repo: String): String =
+        "${owner.trim().lowercase(Locale.ROOT)}/${repo.trim().lowercase(Locale.ROOT)}"
+
+    /** Repo này có đang bị người dùng bỏ theo dõi không. Store chưa init
+     *  (vd import chạy trước khi màn Tải xuống mở) thì đọc thẳng file
+     *  download_center.json để vẫn lọc đúng. */
+    fun isUntracked(owner: String, repo: String): Boolean {
+        val path = repoPath(owner, repo)
+        synchronized(lock) {
+            if (loaded) return path in untrackedRepos
+        }
+        val context = appContext ?: return false
+        return runCatching {
+            val file = File(context.filesDir, "download_center.json")
+            if (!file.isFile) return@runCatching false
+            val arr = JSONObject(file.readText()).optJSONArray(KEY_UNTRACKED)
+                ?: return@runCatching false
+            (0 until arr.length()).any {
+                arr.optString(it).trim().lowercase(Locale.ROOT) == path
+            }
+        }.getOrDefault(false)
+    }
+
     private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
     val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
 
@@ -350,16 +386,7 @@ object DownloadStore {
             }
             runCatching {
                 val root = JSONObject(file.readText())
-                _tasks.value = root.optJSONArray("tasks").toTaskList().map { task ->
-                    // App/tiến trình từng bị đóng giữa lúc tải: coi như tạm dừng,
-                    // không tự chạy lại khi chưa có thao tác của người dùng.
-                    if (task.status == DownloadStatus.RUNNING) {
-                        task.status = DownloadStatus.PAUSED
-                        if (task.error.isBlank()) task.error = "interrupted"
-                    }
-                    task
-                }
-                _trackedApps.value = root.optJSONArray("tracked").toTrackedList()
+                loadFromRootLocked(root)
                 if (!root.optBoolean("builtin_seeded_v1")) {
                     seedBuiltinLocked()
                     saveLocked()
@@ -371,10 +398,73 @@ object DownloadStore {
         }
     }
 
+    /**
+     * Đọc tasks/tracked/untracked từ một JSONObject đã parse (dùng chung
+     * cho init() và reload()): task đang RUNNING (app từng bị đóng giữa
+     * lúc tải) về PAUSED như init() trước đây. Chỉ ghi đè untrackedRepos
+     * khi file có khoá — file cũ (trước tính năng bỏ theo dõi) không
+     * được xoá quyết định bỏ đang giữ trong bộ nhớ.
+     */
+    private fun loadFromRootLocked(root: JSONObject) {
+        _tasks.value = root.optJSONArray("tasks").toTaskList().map { task ->
+            // App/tiến trình từng bị đóng giữa lúc tải: coi như tạm dừng,
+            // không tự chạy lại khi chưa có thao tác của người dùng.
+            if (task.status == DownloadStatus.RUNNING) {
+                task.status = DownloadStatus.PAUSED
+                if (task.error.isBlank()) task.error = "interrupted"
+            }
+            task
+        }
+        _trackedApps.value = root.optJSONArray("tracked").toTrackedList()
+        root.optJSONArray(KEY_UNTRACKED)?.let { arr ->
+            untrackedRepos = buildSet {
+                for (i in 0 until arr.length()) {
+                    arr.optString(i).trim().lowercase(Locale.ROOT)
+                        .takeIf { it.contains("/") }?.let(::add)
+                }
+            }
+        }
+    }
+
+    /**
+     * Nạp lại danh sách từ download_center.json trên đĩa vào bộ nhớ
+     * (StateFlow tasks/trackedApps + untrackedRepos) — dùng sau khi
+     * ConfigBackup.import() ghi đè file trực tiếp mà không qua store.
+     * Trước đây import chỉ ghi đĩa: tab Cập nhật vẫn hiện danh sách cũ
+     * trong bộ nhớ, và lần lưu sau (updateTracked/saveLocked từ
+     * GitHubUpdates.checkAll khi mở tab Cập nhật, hoặc ngay sau nhập
+     * qua refreshAllPanes() → doRefresh()) ghi đè file vừa nhập bằng
+     * danh sách cũ — repo vừa nhập mất luôn cả trên đĩa. reload() chạy
+     * đồng bộ trong import(), trước khi afterConfigApplied/
+     * onConfigImported kịp gọi bất kỳ lần lưu nào, nên mọi lần lưu sau
+     * nhập đều ghi đúng danh sách vừa nhập. Không seed lại repo mặc
+     * định (file do import ghi đã có cờ builtin_seeded_v1); đọc file
+     * hỏng thì giữ nguyên trạng thái trong bộ nhớ và trả false. Store
+     * chưa init thì nạp như init() bình thường.
+     */
+    fun reload(context: Context): Boolean {
+        synchronized(lock) {
+            appContext = context.applicationContext
+            if (!loaded) {
+                // Chưa init: init() đọc luôn file vừa nhập (đã có trên đĩa).
+                init(context)
+                return loaded
+            }
+            val file = storeFile()
+            if (!file.isFile) return false
+            return runCatching {
+                loadFromRootLocked(JSONObject(file.readText()))
+                true
+            }.getOrDefault(false)
+        }
+    }
+
     /** Thêm repo mặc định một lần; người dùng bỏ theo dõi sau đó không bị thêm lại. */
     private fun seedBuiltinLocked() {
         val current = _trackedApps.value.toMutableList()
         for ((name, owner, repo) in BUILTIN_TRACKED_REPOS) {
+            // Repo đã bỏ theo dõi thì không seed lại, dù file có thiếu cờ.
+            if (repoPath(owner, repo) in untrackedRepos) continue
             val idx = current.indexOfFirst {
                 it.owner.equals(owner, true) && it.repo.equals(repo, true)
             }
@@ -423,6 +513,9 @@ object DownloadStore {
 
     fun addTracked(app: TrackedApp) {
         synchronized(lock) {
+            // Người dùng thêm lại tường minh (kể cả repo từng bỏ theo dõi):
+            // gỡ dấu "đã bỏ" để repo này được theo dõi lại bình thường.
+            untrackedRepos = untrackedRepos - repoPath(app.owner, app.repo)
             val existing = _trackedApps.value.firstOrNull {
                 it.owner.equals(app.owner, ignoreCase = true) &&
                     it.repo.equals(app.repo, ignoreCase = true)
@@ -449,6 +542,14 @@ object DownloadStore {
 
     fun removeTracked(id: String) {
         synchronized(lock) {
+            val removed = _trackedApps.value.firstOrNull { it.id == id }
+            if (removed != null) {
+                // Ghi nhớ bền vững quyết định bỏ theo dõi: seed mặc định và
+                // file sao lưu cũ (xuất trước lúc bỏ) không được hồi sinh
+                // repo này. Xem seedBuiltinLocked() và
+                // ConfigBackup.filterUntrackedTracked().
+                untrackedRepos = untrackedRepos + repoPath(removed.owner, removed.repo)
+            }
             _trackedApps.value = _trackedApps.value.filterNot { it.id == id }
             saveLocked()
         }
@@ -509,6 +610,9 @@ object DownloadStore {
         runCatching {
             val root = JSONObject()
                 .put("builtin_seeded_v1", true)
+                .put(KEY_UNTRACKED, JSONArray().apply {
+                    untrackedRepos.sorted().forEach { put(it) }
+                })
                 .put("tasks", JSONArray().apply {
                     _tasks.value.forEach { put(it.toJson()) }
                 })

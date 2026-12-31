@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
@@ -263,6 +264,35 @@ class FluidActivity : ComponentActivity() {
                                     )
                                 }
                             }
+                            // Nhóm `capsule` vừa nhập từ file sao lưu:
+                            // công tắc đã hiện đúng giá trị mới nhưng xám đi
+                            // vì hook trong SystemUI chưa đọc lại — cần khởi
+                            // động lại máy mới có tác dụng (cờ PendingReboot
+                            // tự xoá khi BOOT_COMPLETED).
+                            if (lyricsState.pendingReboot) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 10.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(colors.cardSurface)
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
+                                        CouiText(
+                                            text = stringResource(R.string.pending_reboot_title),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.textPrimary,
+                                        )
+                                        CouiText(
+                                            text = stringResource(R.string.pending_reboot_notice),
+                                            fontSize = 13.sp,
+                                            color = colors.textSecondary,
+                                        )
+                                    }
+                                }
+                            }
                             CustomizeTabContent(
                                 language = state.language,
                                 isRooted = state.deviceInfo.isRooted,
@@ -308,6 +338,10 @@ class FluidActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.reloadSharedUi()
+        // Mở lại màn sau khi nhập cấu hình: đọc lại remote prefs mới từ
+        // daemon (ColorLyricBridge.refresh lấy instance RemotePreferences
+        // mới — instance cũ là snapshot, vẫn giữ giá trị trước khi nhập).
+        ColorLyricBridge.refresh()
     }
 
     /** v1.7.7: nút trở về đầu trang module — mở thẳng app chính rồi đóng Fluid. */

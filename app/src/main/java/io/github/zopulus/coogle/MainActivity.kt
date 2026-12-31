@@ -1,5 +1,6 @@
 package io.github.zopulus.coogle
 
+import com.quicktoolbox.kt.PendingReboot
 import com.quicktoolbox.kt.R
 
 import android.content.ComponentName
@@ -177,6 +178,9 @@ class MainActivity : ComponentActivity() {
         if (state.readFailed) {
             onFrameworkChanged(SettingsConnection.currentService())
         } else {
+            // Mở lại màn sau khi nhập cấu hình: đọc lại remote prefs mới từ
+            // daemon (xem reloadRemotePreferences) rồi mới đọc phạm vi.
+            if (preferences != null) reloadRemotePreferences()
             if (preferences != null) refreshScopes()
             refreshKnownCompanion()
         }
@@ -244,7 +248,7 @@ class MainActivity : ComponentActivity() {
             )
             refreshPending++
             if (preferences != null) {
-                syncPreferences(refreshScopes = true, onScopesDone = ::partDone)
+                reloadRemotePreferences(refreshScopes = true, onScopesDone = ::partDone)
             } else {
                 refreshScopes(::partDone)
             }
@@ -299,7 +303,7 @@ class MainActivity : ComponentActivity() {
             frameworkResolved = true
             main.removeCallbacks(connectionTimeout)
             state = state.copy(grantedScopes = null, readFailed = service != null && preferences == null)
-            if (preferences == null) state = state.copy(connected = false)
+            if (preferences == null) state = state.copy(connected = false, pendingReboot = false)
             else syncPreferences(refreshScopes = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
         }
         // Service chưa bind (hoặc lấy remote prefs lỗi): hiện cấu hình cũ
@@ -335,7 +339,30 @@ class MainActivity : ComponentActivity() {
             // (cache ui_state từ lần sync trước) thay vì ghi đè mặc định.
             features = values ?: state.features,
             readOnlyPrefs = true,
+            pendingReboot = false,
         )
+    }
+
+    /**
+     * Đọc lại remote prefs mới từ daemon LSPosed (mở lại màn / kéo làm mới):
+     * RemotePreferences là snapshot nạp 1 lần lúc newInstance (chỉ đổi khi
+     * ghi qua chính instance đó — xem libxposed RemotePreferences.mMap),
+     * nhập từ file sao lưu ghi qua instance khác trong ConfigBackup nên
+     * instance cũ trong [preferences] vẫn giữ giá trị trước khi nhập.
+     * Lấy instance mới + đăng ký lại listener rồi mới [syncPreferences].
+     */
+    private fun reloadRemotePreferences(
+        refreshScopes: Boolean = false,
+        onScopesDone: () -> Unit = {},
+    ) {
+        val service = SettingsConnection.currentService() ?: return
+        preferences?.unregisterOnSharedPreferenceChangeListener(preferenceListener)
+        preferences = runCatching {
+            service.getRemotePreferences(FeatureConfig.GROUP)?.also {
+                it.registerOnSharedPreferenceChangeListener(preferenceListener)
+            }
+        }.getOrNull()
+        syncPreferences(refreshScopes, onScopesDone)
     }
 
     private fun syncPreferences(
@@ -359,6 +386,8 @@ class MainActivity : ComponentActivity() {
                     readFailed = false,
                     // Service đã bind, remote prefs là nguồn thật trở lại.
                     readOnlyPrefs = false,
+                    // Nhóm `coogle` vừa nhập: công tắc xám tới khi reboot.
+                    pendingReboot = PendingReboot.isPending(this, FeatureConfig.GROUP),
                 )
                 if (refreshScopes) this.refreshScopes(onScopesDone)
                 if (changed) uiCache.edit {
@@ -449,7 +478,9 @@ class MainActivity : ComponentActivity() {
                     CompanionSettings.makeWorldReadable(applicationContext)
                     result.onSuccess {
                         if (supportState != null) confirmCompanion(supportState)
-                        if (supportState == CompanionState.PENDING) {
+                        if (state.pendingReboot) {
+                            showShortToast(getString(R.string.pending_reboot_apply))
+                        } else if (supportState == CompanionState.PENDING) {
                             showShortToast(getString(R.string.cg_toast_companion_reboot_needed))
                         } else if (FeaturePolicy.requiresReboot(key)) {
                             showShortToast(getString(R.string.cg_toast_system_reboot_needed))

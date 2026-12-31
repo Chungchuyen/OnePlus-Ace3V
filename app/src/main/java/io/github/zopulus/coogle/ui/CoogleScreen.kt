@@ -51,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -716,6 +717,20 @@ private fun CouiFeaturesTab(
                     }
                 }
             }
+            if (state.pendingReboot) {
+                item(key = "pending_reboot_notice") {
+                    CouiCard(modifier = Modifier.fillMaxWidth().couiCardSpacing(horizontalPadding)) {
+                        CardListGroup {
+                            item {
+                                BasicComponent(
+                                    title = stringResource(R.string.pending_reboot_title),
+                                    summary = stringResource(R.string.pending_reboot_notice),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             if (state.connected == true && missingAll.isNotEmpty()) {
                 item(key = "features_missing_scopes") {
                     TopTips(
@@ -769,6 +784,20 @@ private fun CouiSettingsTab(
                             color = COUITheme.colorScheme.labelSecondary,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         )
+                    }
+                }
+            }
+            if (state.pendingReboot) {
+                item(key = "pending_reboot_notice") {
+                    CouiCard(modifier = Modifier.fillMaxWidth().couiCardSpacing(horizontalPadding)) {
+                        CardListGroup {
+                            item {
+                                BasicComponent(
+                                    title = stringResource(R.string.pending_reboot_title),
+                                    summary = stringResource(R.string.pending_reboot_notice),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1007,6 +1036,7 @@ private fun LiveCaptionFeatureRow(
             saving = saving,
             onInfo = onInfo,
             infoGuide = stringResource(R.string.cg_info_live_caption_message),
+            pendingReboot = state.pendingReboot,
         )
         Row(
             modifier = Modifier
@@ -1043,7 +1073,7 @@ private fun FeatureToggle(index: Int, count: Int, key: String, icon: ImageVector
     val missing = state.missingScopesFor(key)
     val text = if (missing.isEmpty()) summary else stringResource(R.string.cg_summary_missing_scopes, formatScopeList(missing))
     ToggleRow(index, count, icon, title, text, checked, state.canChangeFeature(key, checked != true),
-        { onSetting(key, it) }, pending != null, onInfo, infoGuide)
+        { onSetting(key, it) }, pending != null, onInfo, infoGuide, pendingReboot = state.pendingReboot)
 }
 
 @Composable
@@ -1230,7 +1260,10 @@ internal fun CouiRowIcon(icon: ImageVector, enabled: Boolean = true) {
 @Composable
 internal fun ToggleRow(index: Int, count: Int, icon: ImageVector, title: String, summary: String?,
     checked: Boolean?, enabled: Boolean, onChange: (Boolean) -> Unit, saving: Boolean = false,
-    onInfo: (() -> Unit)? = null, infoGuide: String? = null) {
+    onInfo: (() -> Unit)? = null, infoGuide: String? = null,
+    // Nhóm `coogle` vừa nhập: xám đi (vẫn bấm được, bấm báo cần khởi động
+    // lại qua toast ở MainActivity.saveSetting), đúng mẫu ColorTweaks.
+    pendingReboot: Boolean = false) {
     val stateLabel = stringResource(if (saving) R.string.cg_a11y_state_saving else when (checked) {
         true -> R.string.cg_a11y_state_on
         false -> R.string.cg_a11y_state_off
@@ -1254,7 +1287,7 @@ internal fun ToggleRow(index: Int, count: Int, icon: ImageVector, title: String,
         SwitchPreference(
             checked = checked ?: false,
             onCheckedChange = change,
-            modifier = Modifier.clearAndSetSemantics {
+            modifier = Modifier.alpha(if (pendingReboot) 0.45f else 1f).clearAndSetSemantics {
                 switchState()
                 contentDescription = combinedDescription
                 if (toggleEnabled && !saving) onClick { toggle(); true }
@@ -1267,7 +1300,7 @@ internal fun ToggleRow(index: Int, count: Int, icon: ImageVector, title: String,
     } else {
         val colors = COUITheme.colorScheme
         BasicComponent(
-            modifier = Modifier.semantics {
+            modifier = Modifier.alpha(if (pendingReboot) 0.45f else 1f).semantics {
                 switchState()
                 contentDescription = combinedDescription
                 if (toggleEnabled && !saving) onClick { toggle(); true }

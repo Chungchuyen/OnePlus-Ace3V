@@ -1,6 +1,7 @@
 package com.quicktoolbox.kt
 
 import android.content.SharedPreferences
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -280,6 +281,33 @@ class ConfigBackupTest {
         val desc = ConfigBackup.describe(text)
         assertTrue(desc != null)
         assertTrue(desc!!.contains(".img"))
+    }
+
+    @Test
+    fun `import drops repos the user unfollowed, keeps the rest`() {
+        val tracked = JSONArray().apply {
+            put(JSONObject().put("owner", "Chungchuyen").put("repo", "OnePlus-Ace3V"))
+            put(JSONObject().put("owner", "renosang").put("repo", "Oneplus-Guard"))
+            put(JSONObject().put("owner", "Luckyumimi").put("repo", "Color-lyric"))
+            put(JSONObject().put("owner", "Chungchuyen").put("repo", "AppPatcher"))
+        }
+        val untracked = setOf("renosang/oneplus-guard", "luckyumimi/color-lyric")
+        val kept = ConfigBackup.filterUntrackedTracked(tracked) { owner, repo ->
+            "${owner.lowercase()}/${repo.lowercase()}" in untracked
+        }
+        assertEquals(2, kept.length())
+        assertEquals("OnePlus-Ace3V", kept.getJSONObject(0).optString("repo"))
+        assertEquals("AppPatcher", kept.getJSONObject(1).optString("repo"))
+    }
+
+    @Test
+    fun `import keeps tracked entries without owner or repo`() {
+        val tracked = JSONArray().apply {
+            put(JSONObject().put("name", "khong-ro-chu"))
+            put(JSONObject().put("owner", "Chungchuyen").put("repo", "OnePlus-Ace3V"))
+        }
+        val kept = ConfigBackup.filterUntrackedTracked(tracked) { _, _ -> true }
+        assertEquals(2, kept.length())
     }
 
     /** SharedPreferences giả lập tối thiểu cho applyPrefs trên JVM. */

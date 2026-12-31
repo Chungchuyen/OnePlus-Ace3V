@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -121,6 +122,12 @@ fun CustomizeTabContent(
     }
 
     val isReady = lyricsState.connection == XposedConnectionState.READY
+    // Nhóm `capsule` vừa nhập từ file sao lưu: công tắc đã hiện đúng giá
+    // trị mới nhưng xám đi tới khi khởi động lại máy (cờ PendingReboot).
+    // Bấm vào vẫn đổi được, chỉ báo cần khởi động lại để áp dụng.
+    val pendingReboot = lyricsState.pendingReboot
+    val rebootMsg = stringResource(com.quicktoolbox.kt.R.string.pending_reboot_apply)
+    val onPendingRebootTap: () -> Unit = { onShowMessage(rebootMsg) }
     val statusColor = when (lyricsState.connection) {
         XposedConnectionState.READY -> colors.success
         XposedConnectionState.NO_SCOPE -> colors.warning
@@ -181,11 +188,16 @@ fun CustomizeTabContent(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    AppSwitch(
-                        checked = lyricsState.enabled,
-                        enabled = isReady,
-                        onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.ENABLED, it) }
-                    )
+                    Box(modifier = Modifier.alpha(if (pendingReboot) 0.45f else 1f)) {
+                        AppSwitch(
+                            checked = lyricsState.enabled,
+                            enabled = isReady,
+                            onCheckedChange = {
+                                ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.ENABLED, it)
+                                if (pendingReboot) onPendingRebootTap()
+                            }
+                        )
+                    }
                 }
 
                 // Row 2: Full LSPosed Status Pill + Compact Restart SystemUI Pill
@@ -311,6 +323,8 @@ fun CustomizeTabContent(
                     isVi = isVi,
                     isReady = isReady,
                     lyricsState = lyricsState,
+                    pendingReboot = pendingReboot,
+                    onPendingRebootTap = onPendingRebootTap,
                     onOpenManualSearch = {
                         ColorLyricBridge.requestNowPlayingSnapshot()
                         showManualSearchSheet = true
@@ -768,13 +782,17 @@ private fun FluidCloudCapsulePreview(
 private fun DisplaySettingsSection(
     isVi: Boolean,
     enabled: Boolean,
-    state: FluidLyricsUiState
+    state: FluidLyricsUiState,
+    pendingReboot: Boolean = false,
+    onPendingRebootTap: (() -> Unit)? = null,
 ) {
     CustomizeToggleRow(
         title = "Hiển thị 2 dòng",
         subtitle = "Hiển thị thêm câu tiếp theo hoặc phiên âm",
         checked = state.doubleLine,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.DOUBLE_LINE, it) }
     )
 
@@ -788,6 +806,8 @@ private fun DisplaySettingsSection(
                 ),
                 selectedKey = state.secondRowContent,
                 enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
                 onSelect = { ColorLyricBridge.setStringPref(ColorLyricBridge.Keys.SECOND_ROW_CONTENT, it) }
             )
         }
@@ -800,6 +820,8 @@ private fun DisplaySettingsSection(
         subtitle = "Chạy tiến độ mượt theo từng từ (TTML / QRC / YRC)",
         checked = state.wordLyrics,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.WORD_LYRICS, it) }
     )
     CustomizeToggleRow(
@@ -807,6 +829,8 @@ private fun DisplaySettingsSection(
         subtitle = "Nâng nhẹ từ đang phát theo phong cách Apple Music",
         checked = state.wordLift,
         enabled = enabled && state.wordLyrics,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.WORD_LIFT, it) }
     )
     CustomizeToggleRow(
@@ -814,6 +838,8 @@ private fun DisplaySettingsSection(
         subtitle = "Tăng độ rõ nét trên thanh trạng thái",
         checked = state.lyricBold,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.LYRIC_BOLD, it) }
     )
     CustomizeToggleRow(
@@ -821,6 +847,8 @@ private fun DisplaySettingsSection(
         subtitle = "Hiển thị 3 chấm đếm ngược khi nhạc dạo đầu",
         checked = state.introDots,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.INTRO_DOTS, it) }
     )
     CustomizeToggleRow(
@@ -828,6 +856,8 @@ private fun DisplaySettingsSection(
         subtitle = "Tự căn chỉnh chữ không bị che bởi camera trước",
         checked = state.cameraWordAvoidance,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.CAMERA_WORD_AVOIDANCE, it) }
     )
 
@@ -839,6 +869,8 @@ private fun DisplaySettingsSection(
         ),
         selectedKey = state.lyricAlignment,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onSelect = { ColorLyricBridge.setStringPref(ColorLyricBridge.Keys.LYRIC_ALIGNMENT, it) }
     )
 
@@ -850,6 +882,7 @@ private fun DisplaySettingsSection(
         valueLabel = "${state.firstRowSize} sp",
         range = 9..14,
         enabled = enabled,
+        pendingReboot = pendingReboot,
         onValueChange = { ColorLyricBridge.setIntPref(ColorLyricBridge.Keys.FIRST_ROW_SIZE, it) }
     )
     CustomizeSliderRow(
@@ -858,6 +891,7 @@ private fun DisplaySettingsSection(
         valueLabel = "${state.secondRowSize} sp",
         range = 7..11,
         enabled = enabled && state.doubleLine,
+        pendingReboot = pendingReboot,
         onValueChange = { ColorLyricBridge.setIntPref(ColorLyricBridge.Keys.SECOND_ROW_SIZE, it) }
     )
     CustomizeSliderRow(
@@ -866,6 +900,7 @@ private fun DisplaySettingsSection(
         valueLabel = "${state.islandWidth} dp",
         range = 156..202,
         enabled = enabled,
+        pendingReboot = pendingReboot,
         onValueChange = { ColorLyricBridge.setIntPref(ColorLyricBridge.Keys.ISLAND_WIDTH, it) }
     )
     CustomizeSliderRow(
@@ -874,6 +909,7 @@ private fun DisplaySettingsSection(
         valueLabel = "${if (state.lyricDelayMs > 0) "+" else ""}${state.lyricDelayMs} ms",
         range = -3000..3000,
         enabled = enabled,
+        pendingReboot = pendingReboot,
         onValueChange = { ColorLyricBridge.setIntPref(ColorLyricBridge.Keys.LYRIC_DELAY, it) }
     )
 }
@@ -882,13 +918,17 @@ private fun DisplaySettingsSection(
 private fun EffectsSettingsSection(
     isVi: Boolean,
     enabled: Boolean,
-    state: FluidLyricsUiState
+    state: FluidLyricsUiState,
+    pendingReboot: Boolean = false,
+    onPendingRebootTap: (() -> Unit)? = null,
 ) {
     CustomizeToggleRow(
         title = "Nền ảnh bìa mờ",
         subtitle = "Đổ nền mờ từ ảnh bìa bài hát vào Fluid Cloud",
         checked = state.artwork,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.ARTWORK, it) }
     )
     if (state.artwork) {
@@ -898,6 +938,7 @@ private fun EffectsSettingsSection(
             valueLabel = "${state.artworkBlur}",
             range = 0..10,
             enabled = enabled,
+        pendingReboot = pendingReboot,
             onValueChange = { ColorLyricBridge.setIntPref(ColorLyricBridge.Keys.BLUR, it) }
         )
         CustomizeSliderRow(
@@ -906,6 +947,7 @@ private fun EffectsSettingsSection(
             valueLabel = "${state.artworkDim}%",
             range = 0..80,
             enabled = enabled,
+        pendingReboot = pendingReboot,
             onValueChange = { ColorLyricBridge.setIntPref(ColorLyricBridge.Keys.ARTWORK_DIM, it) }
         )
     }
@@ -917,6 +959,8 @@ private fun EffectsSettingsSection(
         subtitle = "Tự trích xuất bảng màu hài hòa từ ảnh bìa",
         checked = state.lyricTintEnabled,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.LYRIC_TINT_ENABLED, it) }
     )
     if (state.lyricTintEnabled) {
@@ -929,6 +973,8 @@ private fun EffectsSettingsSection(
             ),
             selectedKey = state.lyricTintMode,
             enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
             onSelect = { ColorLyricBridge.setStringPref(ColorLyricBridge.Keys.LYRIC_TINT_MODE, it) }
         )
         CustomizeSliderRow(
@@ -937,6 +983,7 @@ private fun EffectsSettingsSection(
             valueLabel = "${state.tintStrength}%",
             range = 25..100,
             enabled = enabled,
+        pendingReboot = pendingReboot,
             onValueChange = { ColorLyricBridge.setIntPref(ColorLyricBridge.Keys.TINT_STRENGTH, it) }
         )
     }
@@ -948,6 +995,8 @@ private fun EffectsSettingsSection(
         subtitle = "Hiển thị biểu tượng ảnh bìa bên trái viên nang",
         checked = state.showCover,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.SHOW_COVER, it) }
     )
     CustomizeToggleRow(
@@ -955,6 +1004,8 @@ private fun EffectsSettingsSection(
         subtitle = "Hiển thị thanh sóng nhạc bên phải viên nang",
         checked = state.showWaveform,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.SHOW_WAVEFORM, it) }
     )
     CustomizeToggleRow(
@@ -962,6 +1013,8 @@ private fun EffectsSettingsSection(
         subtitle = "Vẽ thanh tiến độ bài hát chạy quanh viền Fluid Cloud",
         checked = state.borderProgress,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.BORDER_PROGRESS, it) }
     )
     if (state.borderProgress) {
@@ -970,6 +1023,8 @@ private fun EffectsSettingsSection(
             subtitle = "Đồng bộ màu viền với ảnh bìa bài hát",
             checked = state.borderProgressFollowTint,
             enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
             onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.BORDER_PROGRESS_FOLLOW_TINT, it) }
         )
         CustomizeSliderRow(
@@ -978,6 +1033,7 @@ private fun EffectsSettingsSection(
             valueLabel = "${state.borderProgressBrightness}%",
             range = 0..100,
             enabled = enabled,
+        pendingReboot = pendingReboot,
             onValueChange = { ColorLyricBridge.setIntPref(ColorLyricBridge.Keys.BORDER_PROGRESS_BRIGHTNESS, it) }
         )
     }
@@ -989,6 +1045,8 @@ private fun EffectsSettingsSection(
         subtitle = "Tận dụng độ sáng HDR màn hình làm nổi bật lời đang hát",
         checked = state.hdrLyricHighlight,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.HDR_LYRIC_HIGHLIGHT, it) }
     )
     if (state.hdrLyricHighlight) {
@@ -998,6 +1056,7 @@ private fun EffectsSettingsSection(
             valueLabel = "${state.hdrBrightness}%",
             range = 100..400,
             enabled = enabled,
+        pendingReboot = pendingReboot,
             onValueChange = { ColorLyricBridge.setIntPref(ColorLyricBridge.Keys.HDR_LYRIC_BRIGHTNESS, it) }
         )
     }
@@ -1007,6 +1066,8 @@ private fun EffectsSettingsSection(
         subtitle = "Chỉ áp dụng trên ColorOS 16; máy ColorOS 17 không có tác dụng nên đã tắt lựa chọn này",
         checked = state.cos16AodLyrics,
         enabled = false,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onCheckedChange = { ColorLyricBridge.setBooleanPref(ColorLyricBridge.Keys.COS16_AOD_LYRICS, it) }
     )
 }
@@ -1016,6 +1077,8 @@ private fun SourcesAndBehaviorSection(
     isVi: Boolean,
     enabled: Boolean,
     state: FluidLyricsUiState,
+    pendingReboot: Boolean = false,
+    onPendingRebootTap: (() -> Unit)? = null,
     onOpenPlayers: () -> Unit,
     onOpenSourceOrder: () -> Unit,
     onResetDefaults: () -> Unit
@@ -1074,6 +1137,8 @@ private fun SourcesAndBehaviorSection(
         ),
         selectedKey = state.lineMotion,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onSelect = { ColorLyricBridge.setStringPref(ColorLyricBridge.Keys.MOTION, it) }
     )
 
@@ -1086,6 +1151,8 @@ private fun SourcesAndBehaviorSection(
         ),
         selectedKey = state.noLyricsMode,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onSelect = { ColorLyricBridge.setStringPref(ColorLyricBridge.Keys.NO_LYRICS, it) }
     )
 
@@ -1097,6 +1164,8 @@ private fun SourcesAndBehaviorSection(
         ),
         selectedKey = state.pauseBehavior,
         enabled = enabled,
+        pendingReboot = pendingReboot,
+        onPendingRebootTap = onPendingRebootTap,
         onSelect = { ColorLyricBridge.setStringPref(ColorLyricBridge.Keys.PAUSE_BEHAVIOR, it) }
     )
 
@@ -1120,6 +1189,8 @@ private fun CustomizeSectionContent(
     isVi: Boolean,
     isReady: Boolean,
     lyricsState: FluidLyricsUiState,
+    pendingReboot: Boolean = false,
+    onPendingRebootTap: (() -> Unit)? = null,
     onOpenManualSearch: () -> Unit,
     onOpenPlayers: () -> Unit,
     onOpenSourceOrder: () -> Unit,
@@ -1171,7 +1242,13 @@ private fun CustomizeSectionContent(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            DisplaySettingsSection(isVi = isVi, enabled = isReady, state = lyricsState)
+            DisplaySettingsSection(
+                isVi = isVi,
+                enabled = isReady,
+                state = lyricsState,
+                pendingReboot = pendingReboot,
+                onPendingRebootTap = onPendingRebootTap,
+            )
         }
 
         2 -> Column(
@@ -1181,7 +1258,13 @@ private fun CustomizeSectionContent(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            EffectsSettingsSection(isVi = isVi, enabled = isReady, state = lyricsState)
+            EffectsSettingsSection(
+                isVi = isVi,
+                enabled = isReady,
+                state = lyricsState,
+                pendingReboot = pendingReboot,
+                onPendingRebootTap = onPendingRebootTap,
+            )
         }
 
         else -> Column(
@@ -1195,6 +1278,8 @@ private fun CustomizeSectionContent(
                 isVi = isVi,
                 enabled = isReady,
                 state = lyricsState,
+                pendingReboot = pendingReboot,
+                onPendingRebootTap = onPendingRebootTap,
                 onOpenPlayers = {
                     ColorLyricBridge.loadInstalledPlayers()
                     onOpenPlayers()
@@ -1679,15 +1764,23 @@ private fun CustomizeToggleRow(
     subtitle: String,
     checked: Boolean,
     enabled: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    // Nhóm `capsule` vừa nhập: xám đi (vẫn bấm được) + báo cần khởi động
+    // lại khi bấm, đúng mẫu ColorTweaks (alpha 0.45f).
+    pendingReboot: Boolean = false,
+    onPendingRebootTap: (() -> Unit)? = null,
 ) {
     val colors = AquamorphicTheme.colors
     SwitchPreference(
         checked = checked,
-        onCheckedChange = onCheckedChange,
+        onCheckedChange = {
+            onCheckedChange(it)
+            if (pendingReboot) onPendingRebootTap?.invoke()
+        },
         title = title,
         summary = subtitle,
         insideMargin = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
+        modifier = Modifier.alpha(if (pendingReboot) 0.45f else 1f),
         enabled = enabled,
     )
 }
@@ -1699,10 +1792,16 @@ private fun CustomizeChipSelector(
     selectedKey: String,
     enabled: Boolean,
     disabledKeys: Set<String> = emptySet(),
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    // Như CustomizeToggleRow: xám đi khi capsule vừa nhập, bấm vẫn báo.
+    pendingReboot: Boolean = false,
+    onPendingRebootTap: (() -> Unit)? = null,
 ) {
     val colors = AquamorphicTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        modifier = Modifier.alpha(if (pendingReboot) 0.45f else 1f),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         Text(
             text = label,
             style = COUITheme.textStyles.bodyS,
@@ -1715,7 +1814,10 @@ private fun CustomizeChipSelector(
             options.forEach { (key, title) ->
                 CouiChip(
                     selected = selectedKey.equals(key, ignoreCase = true),
-                    onClick = { onSelect(key) },
+                    onClick = {
+                        onSelect(key)
+                        if (pendingReboot) onPendingRebootTap?.invoke()
+                    },
                     label = title,
                     enabled = enabled && key !in disabledKeys,
                 )
@@ -1731,7 +1833,9 @@ private fun CustomizeSliderRow(
     valueLabel: String,
     range: IntRange,
     enabled: Boolean,
-    onValueChange: (Int) -> Unit
+    onValueChange: (Int) -> Unit,
+    // Như CustomizeToggleRow nhưng không báo khi kéo (tránh spam snackbar).
+    pendingReboot: Boolean = false,
 ) {
     // Slider mẫu tab Hiệu ứng: AppSliderRow dùng chung (COUI
     // SliderPreference gốc, M3 Slider tương đương) để mọi slider
@@ -1742,6 +1846,7 @@ private fun CustomizeSliderRow(
         valueLabel = valueLabel,
         range = range,
         enabled = enabled,
+        modifier = Modifier.alpha(if (pendingReboot) 0.45f else 1f),
         onValueChange = onValueChange,
     )
 }

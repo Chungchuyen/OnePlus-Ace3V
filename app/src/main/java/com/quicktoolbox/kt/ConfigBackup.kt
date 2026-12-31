@@ -335,6 +335,18 @@ object ConfigBackup {
                             applyPrefs(prefs, obj, group)
                         }
                     }
+                    // Nhóm capsule vừa áp muộn qua service: báo lại SystemUI
+                    // (publish ở import chỉ đọc được file local lúc đó) và
+                    // đồng bộ lại gương fluid_enabled theo giá trị remote.
+                    if (pending.any { it.first == "capsule" }) runCatching {
+                        val prefs = service.getRemotePreferences("capsule")
+                        val settings = shop.terramoor.github.io.settings.CapsuleSettings.read(prefs)
+                        shop.terramoor.github.io.settings.CapsuleSettingsUpdate.publish(app, settings)
+                        val mirror = shop.terramoor.github.io.settings.BuiltinLyricsConfig.read(app)
+                        if (mirror.fluidEnabled != settings.enabled) {
+                            shop.terramoor.github.io.settings.BuiltinLyricsConfig.setFluidEnabled(app, settings.enabled)
+                        }
+                    }
                     // Nhóm vừa áp muộn cũng phải hiện đúng trên UI module.
                     runCatching {
                         net.rainview.colortweaks.config.XposedBridgeState.refreshFromPrefs()
@@ -351,7 +363,9 @@ object ConfigBackup {
     }
 
     /** File local còn đúng nội dung vừa nhập cho nhóm này không? */
-    private fun localMatchesImported(
+    // internal (không private) để CapsuleRemoteSync dùng chung lưới kiểm tra
+    // khi service bind muộn: chỉ áp lại khi người dùng chưa đổi gì sau lúc nhập.
+    internal fun localMatchesImported(
         local: SharedPreferences,
         obj: JSONObject,
         group: String?,
@@ -699,6 +713,28 @@ object ConfigBackup {
         return import(ctx, text)
     }
 
+    /**
+     * Loại khỏi danh sách tracked trong file sao lưu các repo người dùng đã
+     * bỏ theo dõi (quyết định bỏ thắng mọi file sao lưu cũ). Chỉ bỏ đúng
+     * repo xác định được owner/repo và nằm trong danh sách bỏ theo dõi;
+     * mục thiếu owner/repo được giữ nguyên như trước. Hàm thuần để unit
+     * test kiểm chứng được.
+     */
+    internal fun filterUntrackedTracked(
+        tracked: JSONArray,
+        isUntracked: (owner: String, repo: String) -> Boolean,
+    ): JSONArray {
+        val kept = JSONArray()
+        for (i in 0 until tracked.length()) {
+            val obj = tracked.optJSONObject(i) ?: continue
+            val owner = obj.optString("owner")
+            val repo = obj.optString("repo")
+            if (owner.isNotBlank() && repo.isNotBlank() && isUntracked(owner, repo)) continue
+            kept.put(obj)
+        }
+        return kept
+    }
+
     fun import(ctx: Context, text: String): Result {
         val app = ctx.applicationContext
         val root = runCatching { JSONObject(text) }.getOrNull()
@@ -764,11 +800,32 @@ object ConfigBackup {
                 if (localOk || remoteOk) {
                     done.add(group)
                     importedRemoteGroups.add(group)
-                    if (remoteOk && group == "capsule") runCatching {
-                        // Báo SystemUI đọc lại cài đặt Fluid Cloud ngay.
-                        val prefs = remotePrefs ?: return@runCatching
-                        val settings = shop.terramoor.github.io.settings.CapsuleSettings.read(prefs)
-                        shop.terramoor.github.io.settings.CapsuleSettingsUpdate.publish(app, settings)
+                    if (group == "capsule") {
+                        runCatching {
+                            // Báo SystemUI đọc lại cài đặt Fluid Cloud ngay, kể
+                            // cả khi service chưa bind (đọc từ file local vừa
+                            // nhập): trước đây chỉ publish khi remoteOk nên
+                            // nhập lúc module chưa bind thì SystemUI giữ
+                            // capsule cũ tới khi khởi động lại máy.
+                            val effectivePrefs = remotePrefs ?: localPrefs
+                            val settings = shop.terramoor.github.io.settings.CapsuleSettings.read(effectivePrefs)
+                            shop.terramoor.github.io.settings.CapsuleSettingsUpdate.publish(app, settings)
+                            // Gương fluid_enabled phải theo công tắc tổng vừa
+                            // nhập: syncAll() cuối import đẩy chính gương này
+                            // sang system_server, gương cũ sai thì Fluid vẫn
+                            // tắt dù capsule.enabled đã về đúng.
+                            val mirror = shop.terramoor.github.io.settings.BuiltinLyricsConfig.read(app)
+                            if (mirror.fluidEnabled != settings.enabled) {
+                                shop.terramoor.github.io.settings.BuiltinLyricsConfig.setFluidEnabled(app, settings.enabled)
+                            }
+                        }
+                        if (localOk && !remoteOk) {
+                            // Service chưa bind: xếp hàng ghi lại bền vững khi
+                            // service bind (CapsuleRemoteSync, mẫu
+                            // AdBlockRemoteSync) — lưới 30 giây không đủ khi
+                            // module bật muộn sau lúc nhập.
+                            runCatching { CapsuleRemoteSync.sync(app, obj) }
+                        }
                     }
                     if (localOk && !remoteOk) pendingRemote.add(group to obj)
                 } else {
@@ -847,7 +904,12 @@ object ConfigBackup {
             val dlFile = File(app.filesDir, "download_center.json")
             val cur = if (dlFile.isFile) runCatching { JSONObject(dlFile.readText()) }.getOrNull() ?: JSONObject() else JSONObject()
             if (tracked != null) {
-                cur.put("tracked", tracked)
+                // Bỏ theo dõi là quyết định dứt khoát: repo đã bỏ không được
+                // hồi sinh từ file sao lưu cũ (xuất trước lúc bỏ theo dõi).
+                val kept = filterUntrackedTracked(tracked) { owner, repo ->
+                    net.rainview.colortweaks.download.DownloadStore.isUntracked(owner, repo)
+                }
+                cur.put("tracked", kept)
                 done.add("trackedApps")
             }
             if (tasks != null) {
@@ -855,7 +917,25 @@ object ConfigBackup {
                 done.add("downloadTasks")
             }
             if (!cur.has("tasks")) cur.put("tasks", JSONArray())
+            // Luôn ghi cờ seed: file do import ghi mà thiếu cờ sẽ khiến lần
+            // mở app sau seed lại cả 14 repo mặc định, hồi sinh repo vừa bỏ.
+            // "untrackedRepos" đã có trong cur (đọc từ file cũ) được giữ nguyên.
+            cur.put("builtin_seeded_v1", true)
             dlFile.writeText(cur.toString())
+            // Nạp lại DownloadStore từ file vừa ghi (xem reload()): import
+            // trước đây chỉ ghi đĩa, store giữ danh sách cũ trong bộ nhớ —
+            // tab Cập nhật hiện sai, và lần lưu sau (updateTracked/
+            // saveLocked từ checkAll khi mở tab, hoặc ngay sau nhập qua
+            // refreshAllPanes() → doRefresh()) ghi đè file vừa nhập bằng
+            // danh sách cũ, mất luôn repo vừa nhập. import() chạy trên
+            // luồng IO và return trước khi afterConfigApplied() gọi
+            // onConfigImported(), nên reload đồng bộ tại đây chặn được
+            // mọi lần lưu sau nhập. Repo đã bỏ theo dõi vẫn được lọc ở
+            // trên (filterUntrackedTracked) và untrackedRepos trong file
+            // được reload giữ nguyên.
+            runCatching {
+                net.rainview.colortweaks.download.DownloadStore.reload(app)
+            }
         }.onFailure {
             if (tracked != null) skipped.add("trackedApps")
             if (tasks != null) skipped.add("downloadTasks")
@@ -907,6 +987,25 @@ object ConfigBackup {
             if (restored) done.add("customLyricFont") else skipped.add("customLyricFont")
         }
 
+        // Đẩy live trạng thái Fluid Cloud sang system_server: ghi lại
+        // files/universal_bound_packages.json từ bound_packages vừa nhập
+        // (hook đọc file này lúc khởi động nên file cũ thắng cả sau reboot)
+        // và phát ACTION_UPDATE_PLAYER_BINDINGS /
+        // ACTION_UPDATE_SOURCE_CONFIG để hook đổi ngay không cần reboot.
+        // Chỉ chạy khi file nhập có nhóm Fluid (capsule / nguồn lời /
+        // bound_packages) để không đẩy lại trạng thái cũ vô cớ. Chạy trên
+        // luồng IO của import như reapplyLiveRootState.
+        val fluidGroups = setOf(
+            "capsule", "lyrics_sources",
+            "LyricSourceSettingsActivity", "universal_bindings",
+        )
+        if (done.any { it in fluidGroups }) {
+            runCatching {
+                shop.terramoor.github.io.settings.BuiltinLyricsConfig.syncAll(app)
+                reapplied.add("lời Fluid Cloud")
+            }
+        }
+
         // Lưới an toàn: nhóm remote đã áp vào file local nhưng chưa áp qua
         // service (service chưa bind lúc nhập) — thử lại khi service bind.
         if (pendingRemote.isNotEmpty()) retryRemoteGroups(app, pendingRemote)
@@ -919,6 +1018,13 @@ object ConfigBackup {
             runCatching { PendingReboot.mark(app, importedRemoteGroups) }
             runCatching {
                 net.rainview.colortweaks.config.XposedBridgeState.refreshFromPrefs()
+            }
+            // Nạp lại hiển thị Fluid ngay sau nhập (đọc RemotePreferences
+            // mới từ daemon, không dùng snapshot đã cache) để màn Fluid
+            // hiện đúng trạng thái vừa nhập mà không cần mở lại hay reboot.
+            // refresh() tự xử lý khi service chưa bind (đọc file local).
+            runCatching {
+                shop.terramoor.github.io.settings.ColorLyricBridge.refresh()
             }
         }
 

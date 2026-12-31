@@ -1993,6 +1993,29 @@ private fun SocialLoginPage(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+/**
+ * Bọc một khối nội dung trong menu sắp xếp của repo (nhấn giữ hiện Lên đầu /
+ * Lên trên / Xuống dưới / Xuống cuối). Dùng cho mọi phần của TrackedAppCard
+ * TRỪ dòng file — dòng file có menu gộp riêng (xem fileMenuEntries trong
+ * TrackedAppCard) nên không được bọc chung cả thẻ: bọc chung làm nhấn giữ
+ * dòng file kích hoạt cả hai menu cùng lúc, đè lên nhau.
+ */
+@Composable
+private fun MoveContextMenu(
+    moveItems: List<DropdownItem>,
+    content: @Composable () -> Unit,
+) {
+    if (moveItems.isNotEmpty()) {
+        OverlayContextMenu(
+            entries = listOf(DropdownEntry(items = moveItems)),
+        ) {
+            content()
+        }
+    } else {
+        content()
+    }
+}
+
 @Composable
 private fun TrackedAppCard(
     tracked: TrackedApp,
@@ -2044,6 +2067,35 @@ private fun TrackedAppCard(
             )
         }
     }
+    val unfollowAssetText = stringResource(R.string.ct_dl_unfollow_asset)
+    val copyFileNameText = stringResource(R.string.ct_dl_copy_file_name)
+    // Menu gộp cho một dòng file (v1.8.4): mục sắp xếp của repo + bỏ theo
+    // dõi file này + sao chép tên file, trong MỘT menu duy nhất — hai nhóm
+    // cách nhau bằng divider của COUI (một DropdownEntry mỗi nhóm). Mục bỏ
+    // theo dõi là destructive nên alert = true: COUI tô tiêu đề bằng màu
+    // error thay vì màu label thường (DropdownItem.alert, coui 2.3.0).
+    fun fileMenuEntries(asset: ReleaseAsset): List<DropdownEntry> = buildList {
+        if (moveItems.isNotEmpty()) add(DropdownEntry(items = moveItems))
+        add(
+            DropdownEntry(
+                items = listOf(
+                    DropdownItem(
+                        text = unfollowAssetText,
+                        alert = true,
+                        onClick = { onIgnoreAsset?.invoke(asset) },
+                    ),
+                    DropdownItem(
+                        text = copyFileNameText,
+                        onClick = {
+                            com.quicktoolbox.kt.guard.ui.components.copyTextToClipboard(
+                                context, "file", asset.name,
+                            )
+                        },
+                    ),
+                ),
+            ),
+        )
+    }
     val cardContent: @Composable () -> Unit = {
     Card(
         modifier = Modifier
@@ -2051,6 +2103,8 @@ private fun TrackedAppCard(
             .padding(bottom = 16.dp),
     ) {
         Column(Modifier.padding(15.dp)) {
+            // Đầu thẻ (không phải dòng file): nhấn giữ chỉ hiện menu sắp xếp.
+            MoveContextMenu(moveItems) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -2101,6 +2155,7 @@ private fun TrackedAppCard(
                     fontSize = 12.5.sp,
                 )
             }
+            } // hết MoveContextMenu (đầu thẻ)
             // Mỗi file trong Release một dòng riêng (Nguyễn chốt 2026-12-27):
             // trạng thái, nút tải và liên kết ứng dụng riêng theo từng file,
             // không còn nút Chọn file dùng chung cho cả repo.
@@ -2113,27 +2168,12 @@ private fun TrackedAppCard(
                 } else {
                     ""
                 }
-                // Ấn giữ một dòng file (v1.7.7): bỏ theo dõi riêng file
-                // đó, hoặc sao chép tên file như menu tab Đang tải.
+                // Ấn giữ một dòng file: MỘT menu duy nhất gồm mục sắp xếp
+                // của repo + bỏ theo dõi file này (đỏ) + sao chép tên file
+                // (v1.8.4 — trước đây menu này lồng trong menu sắp xếp của
+                // cả thẻ nên nhấn giữ mở cả hai menu đè lên nhau).
                 OverlayContextMenu(
-                    entries = listOf(
-                        DropdownEntry(
-                            items = listOf(
-                                DropdownItem(
-                                    text = stringResource(R.string.ct_dl_unfollow_asset),
-                                    onClick = { onIgnoreAsset?.invoke(asset) },
-                                ),
-                                DropdownItem(
-                                    text = stringResource(R.string.ct_dl_copy_file_name),
-                                    onClick = {
-                                        com.quicktoolbox.kt.guard.ui.components.copyTextToClipboard(
-                                            context, "file", asset.name,
-                                        )
-                                    },
-                                ),
-                            ),
-                        ),
-                    ),
+                    entries = fileMenuEntries(asset),
                 ) {
                 Column {
                 Spacer(Modifier.height(10.dp))
@@ -2205,6 +2245,8 @@ private fun TrackedAppCard(
                 }
             }
 
+            // Cuối thẻ (không phải dòng file): nhấn giữ chỉ hiện menu sắp xếp.
+            MoveContextMenu(moveItems) {
             // File đã bỏ theo dõi riêng (v1.7.7): dòng xem lại + hiện lại.
             if (tracked.ignoredAssets.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
@@ -2270,18 +2312,11 @@ private fun TrackedAppCard(
                     onCheckedChange = onPrereleaseChange,
                 )
             }
+            } // hết MoveContextMenu (cuối thẻ)
         }
     }
     }
-    if (moveItems.isNotEmpty()) {
-        OverlayContextMenu(
-            entries = listOf(DropdownEntry(items = moveItems)),
-        ) {
-            cardContent()
-        }
-    } else {
-        cardContent()
-    }
+    cardContent()
     if (hiddenShow) {
         com.quicktoolbox.kt.guard.ui.components.AppDialog(
             title = stringResource(

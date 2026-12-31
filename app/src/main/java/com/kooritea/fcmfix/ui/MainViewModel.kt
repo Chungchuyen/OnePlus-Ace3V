@@ -193,6 +193,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         }
     }
 
+    /**
+     * Đọc lại cấu hình từ remote prefs mới (mở lại màn sau khi nhập từ file
+     * sao lưu): trước đây cấu hình chỉ nạp khi connection chuyển sang Bound
+     * (init), mở lại activity đang nằm trong back stack thì vẫn giữ snapshot
+     * cũ. [ConfigStore.load] lấy instance RemotePreferences mới nên đọc
+     * đúng giá trị vừa nhập. Không xám công tắc: FCMfix áp dụng ngay qua
+     * broadcast (xem [ConfigStore.save], SDK 34+).
+     */
+    fun reloadConfig() {
+        val service = (connection.value as? ModuleConnection.State.Bound)?.service ?: return
+        viewModelScope.launch {
+            mutableConfig.value = withContext(Dispatchers.IO) {
+                loadConfig(service)?.let { ConfigStore.mergeWithLocal(app, it) }
+            }
+            mutableConfigReadOnly.value = false
+        }
+    }
+
     /** After a config change, once system_server has had a moment to reload it. */
     private fun refreshSoon() {
         delayedRefresh?.cancel()

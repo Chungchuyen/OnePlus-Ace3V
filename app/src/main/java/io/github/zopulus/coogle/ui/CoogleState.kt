@@ -27,6 +27,10 @@ data class CoogleState(
     // Service LSPosed chưa bind (hoặc đọc remote lỗi): màn hình đang
     // hiện cấu hình cũ đọc từ file local "coogle", các tùy chọn bị khóa.
     val readOnlyPrefs: Boolean = false,
+    // Nhóm `coogle` vừa nhập từ file sao lưu: công tắc đã hiện đúng giá trị
+    // mới nhưng xám đi vì hook trong app đích chưa đọc lại — cần khởi động
+    // lại máy mới có tác dụng (cờ PendingReboot, xoá khi BOOT_COMPLETED).
+    val pendingReboot: Boolean = false,
     val features: Map<String, Boolean> = emptyMap(),
     // Display in-flight values without publishing them to the persisted feature cache.
     val pendingChanges: Map<String, Boolean> = emptyMap(),

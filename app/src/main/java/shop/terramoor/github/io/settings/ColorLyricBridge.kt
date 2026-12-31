@@ -96,6 +96,10 @@ data class FluidLyricsUiState(
     val noLyricsMode: String = "TRACK", // TRACK, NATIVE, EMPTY
     val pauseBehavior: String = "KEEP_CURRENT", // KEEP_CURRENT, RESTORE_NATIVE
     val providerMode: String = "builtin", // builtin, super_lyric, lyric_info, lyricon
+    // Nhóm `capsule` vừa nhập từ file sao lưu, hook trong SystemUI chưa đọc
+    // lại nên giá trị mới chưa có tác dụng — UI hiện đúng giá trị vừa nhập
+    // nhưng xám đi (xem PendingReboot). Chỉ xoá khi khởi động lại máy thật.
+    val pendingReboot: Boolean = false,
     val externalNetworkFallback: Boolean = false,
     // Source priority order & bound music players
     val enabledSources: List<String> = listOf("QQ", "NETEASE", "KUGOU", "APPLE_MUSIC"),
@@ -223,7 +227,15 @@ object ColorLyricBridge : XposedServiceHelper.OnServiceListener {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val inScope = NativeContract.SYSTEM_UI in bound.scope
-                    val prefs = remotePrefs ?: TrustedXposedProvider.readPreferences(bound, CapsuleSettings.GROUP)
+                    // RemotePreferences là snapshot nạp 1 lần lúc newInstance
+                    // (chỉ đổi khi ghi qua chính instance đó — xem
+                    // libxposed RemotePreferences.mMap): nhập từ file sao
+                    // lưu ghi qua instance khác trong ConfigBackup nên KHÔNG
+                    // được dùng lại instance cũ — mỗi lần refresh phải lấy
+                    // instance mới từ daemon thì mới đọc đúng giá trị vừa
+                    // nhập. Dùng lại instance cũ là lý do Fluid sau nhập
+                    // vẫn hiện sai tới khi service bind lại.
+                    val prefs = TrustedXposedProvider.readPreferences(bound, CapsuleSettings.GROUP)
                     remotePrefs = prefs
                     Triple(inScope, bound.apiVersion, CapsuleSettings.read(prefs))
                 }
@@ -321,10 +333,16 @@ object ColorLyricBridge : XposedServiceHelper.OnServiceListener {
                 }
             }
         }
+        // Nhóm `capsule` vừa nhập: công tắc hiện đúng nhưng xám đi tới khi
+        // khởi động lại máy (xem PendingReboot).
+        val pendingReboot = appContext?.let {
+            com.quicktoolbox.kt.PendingReboot.isPending(it, CapsuleSettings.GROUP)
+        } ?: false
         _uiState.update {
             it.copy(
                 connection = connection,
                 apiVersion = apiVersion,
+                pendingReboot = pendingReboot,
                 enabled = s.enabled,
                 doubleLine = s.doubleLine,
                 secondRowContent = s.secondRowContent.name,
