@@ -2105,6 +2105,7 @@ private fun TrackedAppCard(
         Column(Modifier.padding(15.dp)) {
             // Đầu thẻ (không phải dòng file): nhấn giữ chỉ hiện menu sắp xếp.
             MoveContextMenu(moveItems) {
+            Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -2154,6 +2155,7 @@ private fun TrackedAppCard(
                     color = COUITheme.colorScheme.labelSecondary,
                     fontSize = 12.5.sp,
                 )
+            }
             }
             } // hết MoveContextMenu (đầu thẻ)
             // Mỗi file trong Release một dòng riêng (Nguyễn chốt 2026-12-27):
@@ -2247,6 +2249,7 @@ private fun TrackedAppCard(
 
             // Cuối thẻ (không phải dòng file): nhấn giữ chỉ hiện menu sắp xếp.
             MoveContextMenu(moveItems) {
+            Column {
             // File đã bỏ theo dõi riêng (v1.7.7): dòng xem lại + hiện lại.
             if (tracked.ignoredAssets.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
@@ -2311,6 +2314,7 @@ private fun TrackedAppCard(
                     checked = tracked.includePrerelease,
                     onCheckedChange = onPrereleaseChange,
                 )
+            }
             }
             } // hết MoveContextMenu (cuối thẻ)
         }

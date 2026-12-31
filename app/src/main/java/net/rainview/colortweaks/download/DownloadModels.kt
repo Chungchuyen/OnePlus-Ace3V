@@ -308,25 +308,6 @@ object DownloadSettings {
  * WorkManager hay thư viện mới để tránh làm chậm build. Tiến trình tải đang chạy
  * được lưu theo từng đoạn nên tạm dừng, mất mạng hoặc app bị đóng vẫn tiếp tục được.
  */
-/** Repo gốc của các module/tính năng đã lấy vào app (Nguyễn chốt 2026-12-20):
- *  mặc định có sẵn trong Theo dõi cập nhật GitHub, tắt kiểm tra từng repo được. */
-val BUILTIN_TRACKED_REPOS: List<Triple<String, String, String>> = listOf(
-    Triple("OnePlus Guard", "renosang", "Oneplus-Guard"),
-    Triple("Fluid Cloud · Color-lyric", "Luckyumimi", "Color-lyric"),
-    Triple("ColorOS Live Lyrics Providers", "Andrea-lyz", "ColorOS-Live-Lyrics-Providers"),
-    Triple("HLE Providers", "juren233", "HLE-Providers"),
-    Triple("SuperLyric", "HChenX", "SuperLyric"),
-    Triple("FCMfix", "kooritea", "fcmfix"),
-    Triple("Coogle", "zopulus", "coogle"),
-    Triple("InxLocker", "Chimioo", "InxLocker"),
-    Triple("LuckyTool-Reborn", "Zechariah0825", "LuckyTool-Reborn"),
-    Triple("LuckyTool", "luckyzyx", "LuckyTool"),
-    Triple("Video Engine · youtubedl-android", "yausername", "youtubedl-android"),
-    Triple("yt-dlp", "yt-dlp", "yt-dlp"),
-    Triple("COUI", "suqi8", "coui"),
-    Triple("ReMinMinGuard", "Pratyush-M", "ReMinMinGuard"),
-)
-
 object DownloadStore {
     private val lock = Any()
     private var appContext: Context? = null
@@ -337,9 +318,8 @@ object DownloadStore {
 
     /**
      * Repo người dùng đã bỏ theo dõi, dạng "owner/repo" thường hoá
-     * (lowercase). Bỏ theo dõi là quyết định dứt khoát: seed mặc định và
-     * file sao lưu cũ đều không được hồi sinh các repo này — xem
-     * seedBuiltinLocked() và ConfigBackup.filterUntrackedTracked().
+     * (lowercase). Bỏ theo dõi là quyết định dứt khoát: file sao lưu cũ đều không được hồi sinh các repo này — xem
+     * ConfigBackup.filterUntrackedTracked().
      * Thêm lại tường minh qua addTracked() sẽ gỡ dấu này.
      */
     private var untrackedRepos = emptySet<String>()
@@ -380,17 +360,13 @@ object DownloadStore {
             loaded = true
             val file = storeFile()
             if (!file.isFile) {
-                seedBuiltinLocked()
+                // Cài mới: danh sách theo dõi trống, người dùng tự thêm
+                // repo (Nguyễn chốt 2026-12-31) — không gieo repo mặc định.
                 saveLocked()
                 return
             }
             runCatching {
-                val root = JSONObject(file.readText())
-                loadFromRootLocked(root)
-                if (!root.optBoolean("builtin_seeded_v1")) {
-                    seedBuiltinLocked()
-                    saveLocked()
-                }
+                loadFromRootLocked(JSONObject(file.readText()))
             }.onFailure {
                 _tasks.value = emptyList()
                 _trackedApps.value = emptyList()
@@ -437,8 +413,7 @@ object DownloadStore {
      * danh sách cũ — repo vừa nhập mất luôn cả trên đĩa. reload() chạy
      * đồng bộ trong import(), trước khi afterConfigApplied/
      * onConfigImported kịp gọi bất kỳ lần lưu nào, nên mọi lần lưu sau
-     * nhập đều ghi đúng danh sách vừa nhập. Không seed lại repo mặc
-     * định (file do import ghi đã có cờ builtin_seeded_v1); đọc file
+     * nhập đều ghi đúng danh sách vừa nhập. Đọc file
      * hỏng thì giữ nguyên trạng thái trong bộ nhớ và trả false. Store
      * chưa init thì nạp như init() bình thường.
      */
@@ -457,24 +432,6 @@ object DownloadStore {
                 true
             }.getOrDefault(false)
         }
-    }
-
-    /** Thêm repo mặc định một lần; người dùng bỏ theo dõi sau đó không bị thêm lại. */
-    private fun seedBuiltinLocked() {
-        val current = _trackedApps.value.toMutableList()
-        for ((name, owner, repo) in BUILTIN_TRACKED_REPOS) {
-            // Repo đã bỏ theo dõi thì không seed lại, dù file có thiếu cờ.
-            if (repoPath(owner, repo) in untrackedRepos) continue
-            val idx = current.indexOfFirst {
-                it.owner.equals(owner, true) && it.repo.equals(repo, true)
-            }
-            if (idx >= 0) {
-                if (!current[idx].builtin) current[idx] = current[idx].copy(builtin = true)
-            } else {
-                current += TrackedApp(owner = owner, repo = repo, name = name, builtin = true)
-            }
-        }
-        _trackedApps.value = current
     }
 
     fun task(id: String): DownloadTask? = _tasks.value.firstOrNull { it.id == id }?.copyTask()
@@ -544,9 +501,8 @@ object DownloadStore {
         synchronized(lock) {
             val removed = _trackedApps.value.firstOrNull { it.id == id }
             if (removed != null) {
-                // Ghi nhớ bền vững quyết định bỏ theo dõi: seed mặc định và
-                // file sao lưu cũ (xuất trước lúc bỏ) không được hồi sinh
-                // repo này. Xem seedBuiltinLocked() và
+                // Ghi nhớ bền vững quyết định bỏ theo dõi: file sao lưu cũ (xuất trước lúc bỏ) không được hồi sinh
+                // repo này. Xem
                 // ConfigBackup.filterUntrackedTracked().
                 untrackedRepos = untrackedRepos + repoPath(removed.owner, removed.repo)
             }
