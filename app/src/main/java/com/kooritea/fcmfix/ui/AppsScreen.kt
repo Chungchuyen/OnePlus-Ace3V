@@ -131,7 +131,7 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
             )
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val editable = state.config != null
+    val editable = state.config != null && !state.configReadOnly
 
     BackHandler(searching) {
         searching = false
@@ -168,6 +168,9 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                     // màn này): lề 40dp cũ để lại vệt đen dọc cạnh phải.
                 ),
             ) {
+                if (state.configReadOnly) {
+                    item { NoteText(stringResource(R.string.prefs_readonly_reboot)) }
+                }
                 item {
                     AutoAllowCard(
                         checked = state.config?.autoAllowFcm == true,
@@ -393,7 +396,7 @@ fun AppDetailSheet(item: AppItem?, state: AppUiState, actions: AppActions, nav: 
         if (shown != null) {
             AppDetailContent(
                 shown,
-                editable = state.config != null,
+                editable = state.config != null && !state.configReadOnly,
                 onToggle = { actions.setAllowed(shown.app, it) },
                 onOpenSettings = { nav.openAppSettings(shown.app.packageName) },
                 onExport = {

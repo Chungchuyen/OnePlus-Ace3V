@@ -30,8 +30,9 @@ fun SystemFrameworkScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val disableAppStartConfirm = XposedBridgeState.sysDisableAppStartConfirm
     val disableMiniProgramConfirm = XposedBridgeState.sysDisableMiniProgramConfirm
-    val serviceBound = XposedBridgeState.remotePrefs != null
+    val serviceBound = XposedBridgeState.isServiceBound
     val unavailableMsg = stringResource(R.string.ct_prefs_unavailable)
+    val readonlyMsg = stringResource(R.string.prefs_readonly_reboot)
     val scopeName = remember(context) {
         ScopeRegistry.resolveLabel(context, PrefKeys.SYSTEM_FRAMEWORK_PKG, R.string.ct_scope_sys_name)
     }
@@ -53,7 +54,7 @@ fun SystemFrameworkScreen(
                         item {
                             BasicComponent(
                                 title = stringResource(R.string.ct_home_status_inactive),
-                                summary = unavailableMsg,
+                                summary = "$unavailableMsg\n$readonlyMsg",
                             )
                         }
                     }
@@ -74,6 +75,7 @@ fun SystemFrameworkScreen(
                             title = stringResource(R.string.ct_scope_sys_app_start_title),
                             summary = stringResource(R.string.ct_scope_sys_app_start_summary),
                             checked = disableAppStartConfirm,
+                            enabled = serviceBound,
                             onCheckedChange = { checked ->
                                 val saved = XposedBridgeState.setSysDisableAppStartConfirm(checked)
                                 if (!saved) {
@@ -87,6 +89,7 @@ fun SystemFrameworkScreen(
                             title = stringResource(R.string.ct_scope_sys_mini_program_title),
                             summary = stringResource(R.string.ct_scope_sys_mini_program_summary),
                             checked = disableMiniProgramConfirm,
+                            enabled = serviceBound,
                             onCheckedChange = { checked ->
                                 val saved = XposedBridgeState.setSysDisableMiniProgramConfirm(checked)
                                 if (!saved) {

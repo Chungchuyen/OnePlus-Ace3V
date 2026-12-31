@@ -94,9 +94,14 @@ class MainActivity : ComponentActivity() {
         if (!frameworkResolved && !isDestroyed) {
             frameworkResolved = true
             state = state.copy(connected = false)
+            loadLocalReadOnlyFeatures()
         }
     }
     private val uiCache by lazy { getSharedPreferences("ui_state", MODE_PRIVATE) }
+    // File local "coogle" (shared_prefs/coogle.xml) — cùng backing store
+    // với remote prefs qua LSPosed service. Chỉ đọc để hiển thị khi
+    // service chưa bind; không bao giờ ghi qua nó trong đường này.
+    private val localCooglePrefs by lazy { getSharedPreferences(FeatureConfig.GROUP, MODE_PRIVATE) }
     private var state by mutableStateOf(CoogleState())
     // Chủ đề dùng chung với app chính (UiPrefs).
     private var sharedTheme by mutableStateOf("auto")
@@ -296,8 +301,38 @@ class MainActivity : ComponentActivity() {
             if (preferences == null) state = state.copy(connected = false)
             else syncPreferences(refreshScopes = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
         }
+        // Service chưa bind (hoặc lấy remote prefs lỗi): hiện cấu hình cũ
+        // từ file local, khóa các tùy chọn cho tới khi bind lại. Đường này
+        // chỉ đọc file local, không ghi gì.
+        if (preferences == null) loadLocalReadOnlyFeatures()
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
             refreshKnownCompanion()
+    }
+
+    /**
+     * Hiển thị chỉ-đọc khi service LSPosed chưa bind: đọc cấu hình đã lưu
+     * trong file local "coogle" (cùng backing store với remote prefs) qua
+     * [FeatureConfig.requested] để giữ đúng mặc định/fallback từng khóa
+     * (vd. GALLERY_LENS rơi về LENS). Chỉ đọc — không ghi mặc định hay
+     * bất cứ giá trị nào vào file local, remote prefs hay cache ui_state.
+     * Khi service bind lại, [syncPreferences] đọc remote và tắt cờ này.
+     * Không gọi khi remote prefs đã có (trừ đường đọc remote lỗi, xem
+     * [syncPreferences]): lúc đó remote là nguồn thật.
+     */
+    private fun loadLocalReadOnlyFeatures(force: Boolean = false) {
+        if (!force && preferences != null) return
+        val local = localCooglePrefs
+        val values = if (CoogleState.featureKeys.any { local.contains(it) }) {
+            runCatching {
+                CoogleState.featureKeys.associateWith { FeatureConfig.requested(local, it) }
+            }.getOrNull()
+        } else null
+        state = state.copy(
+            // File local chưa có khóa nào thì giữ nguyên giá trị đang hiện
+            // (cache ui_state từ lần sync trước) thay vì ghi đè mặc định.
+            features = values ?: state.features,
+            readOnlyPrefs = true,
+        )
     }
 
     private fun syncPreferences(
@@ -319,6 +354,8 @@ class MainActivity : ComponentActivity() {
                     connected = true,
                     features = values,
                     readFailed = false,
+                    // Service đã bind, remote prefs là nguồn thật trở lại.
+                    readOnlyPrefs = false,
                 )
                 if (refreshScopes) this.refreshScopes(onScopesDone)
                 if (changed) uiCache.edit {
@@ -327,6 +364,9 @@ class MainActivity : ComponentActivity() {
                 }
             }.onFailure {
                 state = state.copy(connected = false, readFailed = true, grantedScopes = null)
+                // Đọc remote lỗi dù service đã bind: vẫn hiện cấu hình cũ
+                // từ file local, khóa tùy chọn như lúc chưa bind.
+                loadLocalReadOnlyFeatures(force = true)
                 if (refreshScopes) onScopesDone()
             }
     }

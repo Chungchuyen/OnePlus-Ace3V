@@ -84,6 +84,27 @@ object XposedBridgeState {
     var remotePrefs by mutableStateOf<SharedPreferences?>(null)
         private set
 
+    /** Service LSPosed đã bind (remote prefs dùng được) hay chưa. */
+    val isServiceBound: Boolean get() = remotePrefs != null
+
+    /**
+     * Fallback chỉ-đọc khi service chưa bind: nạp các biến trạng thái
+     * hiển thị từ file SharedPreferences local — cùng backing store với
+     * remote prefs nên giá trị như nhau. Chỉ đọc, không ghi gì cả.
+     */
+    private fun loadLocalFallback() {
+        val ctx = appContext ?: return
+        runCatching {
+            val local = ctx.getSharedPreferences(
+                PrefKeys.REMOTE_PREFS_NAME,
+                Context.MODE_PRIVATE,
+            )
+            loadFromPrefs(local)
+        }.onFailure {
+            Log.e(TAG, "Failed to load local preferences fallback", it)
+        }
+    }
+
     var sysDisableAppStartConfirm by mutableStateOf(false)
         private set
 
@@ -149,12 +170,19 @@ object XposedBridgeState {
                         service = null
                         activeScopes = null
                         remotePrefs = null
+                        // Service chết: hiện lại cấu hình đã lưu trên máy
+                        // (chỉ-đọc) thay vì toàn mặc định.
+                        loadLocalFallback()
                     }
                 }
             })
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to register XposedServiceHelper listener", t)
         }
+        // Service chưa bind ngay lúc đăng ký (bind bất đồng bộ): hiện
+        // cấu hình đã lưu trên máy; khi bind xong onServiceBind nạp lại
+        // từ remote (cùng backing store nên giá trị như nhau).
+        if (remotePrefs == null) loadLocalFallback()
     }
 
     fun refreshActiveScopes() {

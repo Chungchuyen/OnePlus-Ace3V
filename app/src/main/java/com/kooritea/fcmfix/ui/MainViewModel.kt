@@ -82,6 +82,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     /** Null until read from LSPosed, and while the module is not active. */
     val config: StateFlow<ModuleConfig?> = mutableConfig.asStateFlow()
 
+    private val mutableConfigReadOnly = MutableStateFlow(false)
+
+    /**
+     * Cấu hình đang hiển thị là bản đọc từ file local vì service chưa bind
+     * (module vừa tắt/bật, chưa khởi động lại): hiển thị đúng giá trị cũ
+     * nhưng mọi công tắc bị khóa tới khi khởi động lại.
+     */
+    val configReadOnly: StateFlow<Boolean> = mutableConfigReadOnly.asStateFlow()
+
     private val mutableApps = MutableStateFlow<List<InstalledApp>?>(null)
 
     /** Null while scanning; allowed apps first, in the order of the last scan. */
@@ -141,12 +150,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             connection.collect { state ->
                 when (state) {
                     is ModuleConnection.State.Bound -> {
-                        mutableConfig.value = withContext(Dispatchers.IO) { loadConfig(state.service) }
+                        mutableConfig.value = withContext(Dispatchers.IO) {
+                            loadConfig(state.service)?.let { ConfigStore.mergeWithLocal(app, it) }
+                        }
+                        mutableConfigReadOnly.value = false
                         // The answer so far was compared with no config; ask again.
                         refreshJob?.join()
                         refreshStatus()
                     }
-                    ModuleConnection.State.Missing -> mutableConfig.value = null
+                    ModuleConnection.State.Missing -> {
+                        // Service chưa bind: hiển thị cấu hình cũ từ file local,
+                        // khóa mọi công tắc tới khi khởi động lại (xem configReadOnly).
+                        mutableConfig.value = withContext(Dispatchers.IO) { ConfigStore.loadLocal(app) }
+                        mutableConfigReadOnly.value = true
+                    }
                     ModuleConnection.State.Connecting -> Unit
                 }
             }
@@ -266,7 +283,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             )
             return
         }
-        val next = change(current)
+        val next = change(ConfigStore.mergeWithLocal(app, current))
         if (next == current) return
         try {
             val live = ConfigStore.save(app, service, next)

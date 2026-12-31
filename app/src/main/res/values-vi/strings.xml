@@ -184,6 +184,7 @@
     <string name="ct_credits_coui_desc">Thư viện giao diện Compose Multiplatform phong cách ColorOS</string>
     <string name="ct_credits_open_url_failed">Không có trình duyệt để mở liên kết</string>
     <string name="ct_prefs_unavailable">Dịch vụ Xposed chưa được kết nối; không thể đồng bộ cài đặt tới ứng dụng đích</string>
+    <string name="prefs_readonly_reboot">Đang hiện cấu hình đã lưu trên máy. Các tùy chọn đang tạm khóa — khởi động lại máy để thay đổi có hiệu lực.</string>
     <string name="ct_action_config_backup">Sao lưu &amp; khôi phục</string>
     <string name="ct_config_export_title">Xuất cấu hình</string>
     <string name="ct_config_import_title">Nhập cấu hình</string>

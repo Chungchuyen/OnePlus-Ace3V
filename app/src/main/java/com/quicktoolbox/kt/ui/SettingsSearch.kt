@@ -1224,6 +1224,9 @@ fun SettingsScreen(
         withContext(Dispatchers.IO) {
             if (!pendingExportReady) pendingConfigFile(ctx, PENDING_EXPORT_FILE).delete()
             if (pendingImportDesc == null) pendingConfigFile(ctx, PENDING_IMPORT_FILE).delete()
+            // Lưu bản sao lưu tự động định kỳ (tối đa 30 phút/lần) để máy
+            // chưa từng nhập thủ công vẫn có bản để khôi phục.
+            ConfigBackup.maybeSaveAutoBackup(ctx)
         }
     }
     LaunchedEffect(companionsNonce) {
@@ -1692,7 +1695,7 @@ fun SettingsScreen(
         }
         AppDialog(
             title = "Khôi phục sao lưu gần nhất?",
-            summary = "$desc\nCấu hình hiện tại sẽ được giữ lại để khôi phục ngược.",
+            summary = "$desc\nBản sao lưu tự động được giữ nguyên sau khi khôi phục, có thể khôi phục lại lần nữa.",
             onDismiss = { pendingRestoreDesc = null },
             negativeText = "Huỷ",
             onNegative = { pendingRestoreDesc = null },

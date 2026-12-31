@@ -1,6 +1,7 @@
 package shop.terramoor.github.io.settings
 
 import android.app.Application
+import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.os.Handler
@@ -199,7 +200,22 @@ object ColorLyricBridge : XposedServiceHelper.OnServiceListener {
         BuiltinLyricsEvents.requestSnapshot(app)
         val bound = service
         if (bound == null) {
-            _uiState.update { it.copy(connection = XposedConnectionState.DISCONNECTED, apiVersion = 0) }
+            // LSPosed chưa bind: hiện cấu hình cũ từ file local "capsule"
+            // (cùng backing store với remote prefs) thay vì mặc định.
+            // Chỉ đọc, không ghi gì — kể cả không đồng bộ mirror
+            // BuiltinLyricsConfig (syncMirror = false). Ô Cài đặt nhanh đã
+            // đổi trước khi bind (pendingTileEnabled) vẫn giữ nguyên giá
+            // trị chờ ghi, không bị giá trị cũ trong file ghi đè mất.
+            val local = runCatching {
+                CapsuleSettings.read(app.getSharedPreferences(CapsuleSettings.GROUP, Context.MODE_PRIVATE))
+            }.getOrNull()
+            if (local != null) {
+                val pending = pendingTileEnabled
+                applyCapsuleSettingsToState(XposedConnectionState.DISCONNECTED, 0, local, syncMirror = false)
+                if (pending != null) _uiState.update { it.copy(enabled = pending) }
+            } else {
+                _uiState.update { it.copy(connection = XposedConnectionState.DISCONNECTED, apiVersion = 0) }
+            }
             return
         }
         scope.launch {
@@ -290,13 +306,18 @@ object ColorLyricBridge : XposedServiceHelper.OnServiceListener {
     private fun applyCapsuleSettingsToState(
         connection: XposedConnectionState,
         apiVersion: Int,
-        s: CapsuleSettings
+        s: CapsuleSettings,
+        // Đường hiển thị chỉ-đọc (service chưa bind) truyền false: chỉ
+        // đọc file local, tuyệt đối không ghi mirror BuiltinLyricsConfig.
+        syncMirror: Boolean = true,
     ) {
         // Đồng bộ mirror phía app với công tắc thật trong remote prefs (bản cũ
         // tắt capsule trước khi có mirror thì system_server vẫn phải dừng fetch).
-        appContext?.let { app ->
-            if (BuiltinLyricsConfig.read(app).fluidEnabled != s.enabled) {
-                BuiltinLyricsConfig.setFluidEnabled(app, s.enabled)
+        if (syncMirror) {
+            appContext?.let { app ->
+                if (BuiltinLyricsConfig.read(app).fluidEnabled != s.enabled) {
+                    BuiltinLyricsConfig.setFluidEnabled(app, s.enabled)
+                }
             }
         }
         _uiState.update {

@@ -37,6 +37,8 @@ fun ModuleSettingsScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val unavailableMsg = stringResource(R.string.ct_prefs_unavailable)
+    val readonlyMsg = stringResource(R.string.prefs_readonly_reboot)
+    val serviceBound = XposedBridgeState.isServiceBound
     val openUrlFailedMsg = stringResource(R.string.ct_credits_open_url_failed)
     val repoUrl = stringResource(R.string.ct_settings_about_repo_url)
     val showModuleEntry = XposedBridgeState.settingsShowModuleEntry
@@ -60,6 +62,25 @@ fun ModuleSettingsScreen(
         onBack = onBack,
         snackbarHostState = snackbarHostState,
     ) {
+        if (!serviceBound) {
+            item(key = "service_notice") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 16.dp),
+                ) {
+                    CardListGroup {
+                        item {
+                            BasicComponent(
+                                title = stringResource(R.string.ct_home_status_inactive),
+                                summary = "$unavailableMsg\n$readonlyMsg",
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item(key = "appearance") {
             PreferenceCategory(title = stringResource(R.string.ct_settings_category_appearance), marginStartType = PreferenceCategoryMarginStartType.Small)
             Card(
@@ -97,6 +118,7 @@ fun ModuleSettingsScreen(
                             title = stringResource(R.string.ct_settings_module_entry_title),
                             summary = stringResource(R.string.ct_settings_module_entry_summary),
                             checked = showModuleEntry,
+                            enabled = serviceBound,
                             onCheckedChange = { enabled ->
                                 if (!XposedBridgeState.setSettingsShowModuleEntry(enabled)) {
                                     scope.launch { snackbarHostState.showSnackbar(unavailableMsg) }

@@ -48,7 +48,7 @@ fun SettingsScreen(
     backdrop: LayerBackdrop? = null,
 ) {
     val config = state.config
-    val editable = config != null
+    val editable = config != null && !state.configReadOnly
     var confirmAllowAll by rememberSaveable { mutableStateOf(false) }
     val fcmApps = state.apps?.filter { it.includeFcm }
     // Kính mờ đầu trang như Coogle (v1.4.0): backdrop riêng ghi danh sách,
@@ -70,6 +70,9 @@ fun SettingsScreen(
                 .nestedScroll(couiScrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(top = padding.calculateTopPadding() + 12.dp, bottom = 24.dp),
         ) {
+            if (state.configReadOnly) {
+                item { NoteText(stringResource(R.string.prefs_readonly_reboot)) }
+            }
             item { SectionHeader(stringResource(R.string.push)) }
             item {
                 CouiRowCard {

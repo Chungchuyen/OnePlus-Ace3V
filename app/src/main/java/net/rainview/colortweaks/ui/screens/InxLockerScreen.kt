@@ -1,5 +1,6 @@
 package net.rainview.colortweaks.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -21,6 +22,7 @@ import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import kotlinx.coroutines.launch
 import com.quicktoolbox.kt.R
+import net.rainview.colortweaks.config.PrefKeys
 import net.rainview.colortweaks.config.XposedBridgeState
 import net.rainview.colortweaks.download.DownloadSettings
 import net.rainview.colortweaks.ui.CouiPage
@@ -38,8 +40,15 @@ fun InxLockerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    // Chỉ-đọc khi service chưa bind: đọc hiển thị từ file local (cùng
+    // backing store với remote prefs). Mọi đường ghi vẫn qua
+    // XposedBridgeState.remotePrefs (saveBool/selectInstaller) và đã
+    // chặn khi null — không bao giờ ghi qua object prefs này.
     val prefs = XposedBridgeState.remotePrefs
+        ?: context.getSharedPreferences(PrefKeys.REMOTE_PREFS_NAME, Context.MODE_PRIVATE)
+    val serviceBound = XposedBridgeState.isServiceBound
     val unavailableMsg = stringResource(R.string.ct_prefs_unavailable)
+    val readonlyMsg = stringResource(R.string.prefs_readonly_reboot)
 
     fun boolState(key: String) = mutableStateOf(prefs?.getBoolean(key, false) ?: false)
 
@@ -129,7 +138,7 @@ fun InxLockerScreen(
         onBack = onBack,
         snackbarHostState = snackbarHostState,
     ) {
-        if (prefs == null) {
+        if (!serviceBound) {
             item(key = "service_notice") {
                 Card(
                     modifier = Modifier
@@ -140,7 +149,7 @@ fun InxLockerScreen(
                         item {
                             BasicComponent(
                                 title = stringResource(R.string.ct_home_status_inactive),
-                                summary = unavailableMsg,
+                                summary = "$unavailableMsg\n$readonlyMsg",
                             )
                         }
                     }
@@ -160,6 +169,7 @@ fun InxLockerScreen(
                             title = stringResource(R.string.ct_inx_master_title),
                             summary = stringResource(R.string.ct_inx_master_summary),
                             checked = master,
+                            enabled = serviceBound,
                             onCheckedChange = { saveBool("inx_enabled", it) { v -> master = v } },
                         )
                     }
@@ -168,6 +178,7 @@ fun InxLockerScreen(
                             title = stringResource(R.string.ct_inx_uninstall_title),
                             summary = stringResource(R.string.ct_inx_uninstall_summary),
                             checked = interceptUninstall,
+                            enabled = serviceBound,
                             onCheckedChange = {
                                 saveBool("inx_intercept_uninstall", it) { v -> interceptUninstall = v }
                             },
@@ -180,6 +191,7 @@ fun InxLockerScreen(
                                 ". Cảnh báo: cài qua phiên (CH Play, APK tách) có thể lỗi " +
                                 "khi chuyển hướng màn xác nhận này; chỉ bật khi thật cần.",
                             checked = interceptSession,
+                            enabled = serviceBound,
                             onCheckedChange = {
                                 saveBool("inx_intercept_session", it) { v -> interceptSession = v }
                             },
@@ -190,6 +202,7 @@ fun InxLockerScreen(
                             title = stringResource(R.string.ct_inx_force_title),
                             summary = stringResource(R.string.ct_inx_force_summary),
                             checked = forceComponent,
+                            enabled = serviceBound,
                             onCheckedChange = {
                                 saveBool("inx_force_component", it) { v -> forceComponent = v }
                             },
@@ -224,6 +237,7 @@ fun InxLockerScreen(
                                 pkg
                             },
                             selected = selected,
+                            enabled = serviceBound,
                         )
                     },
                     onToggle = { entry, _ ->

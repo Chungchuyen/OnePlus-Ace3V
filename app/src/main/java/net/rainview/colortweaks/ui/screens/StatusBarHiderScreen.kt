@@ -1,5 +1,6 @@
 package net.rainview.colortweaks.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,6 +19,7 @@ import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.PreferenceCategoryMarginStartType
 import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import kotlinx.coroutines.launch
+import net.rainview.colortweaks.config.PrefKeys
 import net.rainview.colortweaks.config.XposedBridgeState
 import net.rainview.colortweaks.ui.CouiPage
 
@@ -32,8 +34,15 @@ fun StatusBarHiderScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    // Chỉ-đọc khi service chưa bind: đọc hiển thị từ file local (cùng
+    // backing store với remote prefs). Mọi đường ghi (saveBool, dropdown
+    // sb_delay, onToggle chọn app) vẫn qua XposedBridgeState.remotePrefs
+    // và đã chặn khi null — không bao giờ ghi qua object prefs này.
     val prefs = XposedBridgeState.remotePrefs
+        ?: context.getSharedPreferences(PrefKeys.REMOTE_PREFS_NAME, Context.MODE_PRIVATE)
+    val serviceBound = XposedBridgeState.isServiceBound
     val unavailableMsg = stringResource(R.string.ct_prefs_unavailable)
+    val readonlyMsg = stringResource(R.string.prefs_readonly_reboot)
 
     var master by remember { mutableStateOf(prefs?.getBoolean("sb_enabled", false) ?: false) }
     var hideNav by remember { mutableStateOf(prefs?.getBoolean("sb_hide_nav", false) ?: false) }
@@ -69,6 +78,23 @@ fun StatusBarHiderScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onBack = onBack,
         snackbarHostState = snackbarHostState,
     ) {
+        if (!serviceBound) {
+            item(key = "service_notice") {
+                Card(
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
+                ) {
+                    CardListGroup {
+                        item {
+                            BasicComponent(
+                                title = stringResource(R.string.ct_home_status_inactive),
+                                summary = "$unavailableMsg\n$readonlyMsg",
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item(key = "sb_master") {
             Card(
                 modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
@@ -81,6 +107,7 @@ fun StatusBarHiderScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 "Tắt hoặc bỏ chọn app: thanh trạng thái khôi phục khi quay lại app đó " +
                                 "(nếu chưa, buộc dừng rồi mở lại app).",
                             checked = master,
+                            enabled = serviceBound,
                             onCheckedChange = { saveBool("sb_enabled", it) { v -> master = v } },
                         )
                     }
@@ -89,6 +116,7 @@ fun StatusBarHiderScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             title = "Ẩn luôn thanh điều hướng",
                             summary = "Vuốt mép dưới để hiện tạm",
                             checked = hideNav,
+                            enabled = serviceBound,
                             onCheckedChange = { saveBool("sb_hide_nav", it) { v -> hideNav = v } },
                         )
                     }
@@ -97,6 +125,7 @@ fun StatusBarHiderScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             title = "Tràn viền qua camera",
                             summary = "Nội dung app tràn vào vùng camera đục lỗ",
                             checked = edge,
+                            enabled = serviceBound,
                             onCheckedChange = { saveBool("sb_edge", it) { v -> edge = v } },
                         )
                     }
@@ -105,6 +134,7 @@ fun StatusBarHiderScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             title = "Tự ẩn lại sau",
                             items = listOf("1 giây", "3 giây", "5 giây", "10 giây"),
                             selectedIndex = listOf(1, 3, 5, 10).indexOf(delay).coerceAtLeast(0),
+                            enabled = serviceBound,
                             onSelectedIndexChange = { index ->
                                 val next = listOf(1, 3, 5, 10)[index]
                                 val current = XposedBridgeState.remotePrefs
@@ -149,6 +179,7 @@ fun StatusBarHiderScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 pkg
                             },
                             selected = pkg in selected,
+                            enabled = serviceBound,
                         )
                     },
                     onToggle = { entry, on ->

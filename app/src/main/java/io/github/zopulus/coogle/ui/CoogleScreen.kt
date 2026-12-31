@@ -704,6 +704,18 @@ private fun CouiFeaturesTab(
         val missingAll = state.allMissingEnabledScopes
 
         CouiPageList(listState, pagePadding.withBottomBar(bottomBarPadding), scrollBehavior, isRefreshing = state.refreshing, onRefresh = onRefresh) {
+            if (state.readOnlyPrefs) {
+                item(key = "readonly_notice") {
+                    CouiCard(modifier = Modifier.fillMaxWidth().couiCardSpacing(horizontalPadding)) {
+                        CouiText(
+                            text = stringResource(R.string.prefs_readonly_reboot),
+                            fontSize = 13.5.sp,
+                            color = COUITheme.colorScheme.labelSecondary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    }
+                }
+            }
             if (state.connected == true && missingAll.isNotEmpty()) {
                 item(key = "features_missing_scopes") {
                     TopTips(
@@ -748,6 +760,18 @@ private fun CouiSettingsTab(
         showHome = false,
     ) { pagePadding, scrollBehavior, horizontalPadding ->
         CouiPageList(listState, pagePadding.withBottomBar(bottomBarPadding), scrollBehavior) {
+            if (state.readOnlyPrefs) {
+                item(key = "readonly_notice") {
+                    CouiCard(modifier = Modifier.fillMaxWidth().couiCardSpacing(horizontalPadding)) {
+                        CouiText(
+                            text = stringResource(R.string.prefs_readonly_reboot),
+                            fontSize = 13.5.sp,
+                            color = COUITheme.colorScheme.labelSecondary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    }
+                }
+            }
             couiGroup("group_other_settings", R.string.cg_group_other_settings, horizontalPadding) {
                 otherSettingsRows(state, onSetting, onCompanion, onCompanionInfo, onRestart)
             }

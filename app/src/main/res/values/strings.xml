@@ -189,6 +189,7 @@
     <string name="ct_credits_coui_desc">ColorOS-styled Compose Multiplatform UI library</string>
     <string name="ct_credits_open_url_failed">No browser available to open link</string>
     <string name="ct_prefs_unavailable">Xposed service is not bound; settings cannot be synced to target apps</string>
+    <string name="prefs_readonly_reboot">Showing the saved configuration on this device. Options are temporarily locked — reboot to apply changes.</string>
     <string name="ct_action_config_backup">Backup &amp; Restore</string>
     <string name="ct_config_export_title">Export Config</string>
     <string name="ct_config_import_title">Import Config</string>

@@ -79,6 +79,54 @@ class ConfigBackupTest {
         assertFalse(prefs.all.containsKey("qq_token"))
     }
 
+    @Test
+    fun `import keeps keys absent from the file`() {
+        // Nhập chỉ ghi đè từng key có trong file, không clear() toàn bộ nhóm.
+        val prefs = FakePrefs(
+            mutableMapOf<String, Any>(
+                "enabled" to true,
+                "other_key" to "giu-lai",
+                "count" to 7,
+            ),
+        )
+        val group = JSONObject()
+            .put("enabled", JSONObject().put("t", "b").put("v", false))
+        assertTrue(ConfigBackup.applyPrefs(prefs, group))
+        assertEquals(false, prefs.all["enabled"])
+        assertEquals("giu-lai", prefs.all["other_key"])
+        assertEquals(7, prefs.all["count"])
+    }
+
+    @Test
+    fun `config group keeps enabled when file lacks it`() {
+        val prefs = FakePrefs(mutableMapOf<String, Any>("enabled" to true))
+        val group = JSONObject()
+            .put("other_key", JSONObject().put("t", "s").put("v", "moi"))
+        assertTrue(ConfigBackup.applyPrefs(prefs, group, "config"))
+        assertEquals(true, prefs.all["enabled"])
+        assertEquals("moi", prefs.all["other_key"])
+    }
+
+    @Test
+    fun `describe names missing remote groups`() {
+        val text = JSONObject()
+            .put("format", "coloros-plus-config")
+            .put("schema", 1)
+            .put("versionName", "1.7.8")
+            .put("exportedAt", "2026-12-31T00:00:00")
+            .put("localPrefs", JSONObject())
+            .put("remotePrefs", JSONObject())
+            .put(
+                "missingRemoteGroups",
+                org.json.JSONArray().put("colortweaks_prefs").put("capsule"),
+            )
+            .toString()
+        val desc = ConfigBackup.describe(text)
+        assertTrue(desc != null)
+        assertTrue(desc!!.contains("colortweaks_prefs"))
+        assertTrue(desc.contains("capsule"))
+    }
+
     /** SharedPreferences giả lập tối thiểu cho applyPrefs trên JVM. */
     private class FakePrefs(
         private val data: MutableMap<String, Any>,

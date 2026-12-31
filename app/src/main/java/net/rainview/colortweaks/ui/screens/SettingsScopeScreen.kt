@@ -34,8 +34,9 @@ fun SettingsScopeScreen(
     val disableWithoutPassword = XposedBridgeState.settingsDisableAppWithoutPassword
     val otaCardMode = XposedBridgeState.settingsOtaCardMode
     val systemUpdateMode = XposedBridgeState.settingsSystemUpdateMode
-    val serviceBound = XposedBridgeState.remotePrefs != null
+    val serviceBound = XposedBridgeState.isServiceBound
     val unavailableMsg = stringResource(R.string.ct_prefs_unavailable)
+    val readonlyMsg = stringResource(R.string.prefs_readonly_reboot)
     val scopeName = remember(context) {
         ScopeRegistry.resolveLabel(context, PrefKeys.SETTINGS_PKG, R.string.ct_scope_settings_name)
     }
@@ -68,7 +69,7 @@ fun SettingsScopeScreen(
                         item {
                             BasicComponent(
                                 title = stringResource(R.string.ct_home_status_inactive),
-                                summary = unavailableMsg,
+                                summary = "$unavailableMsg\n$readonlyMsg",
                             )
                         }
                     }
@@ -89,6 +90,7 @@ fun SettingsScopeScreen(
                             title = stringResource(R.string.ct_scope_settings_show_system_title),
                             summary = stringResource(R.string.ct_scope_settings_show_system_summary),
                             checked = defaultShowSystemApps,
+                            enabled = serviceBound,
                             onCheckedChange = { checked ->
                                 val saved = XposedBridgeState.setSettingsDefaultShowSystemApps(checked)
                                 if (!saved) {
@@ -102,6 +104,7 @@ fun SettingsScopeScreen(
                             title = stringResource(R.string.ct_scope_settings_show_app_size_title),
                             summary = stringResource(R.string.ct_scope_settings_show_app_size_summary),
                             checked = showAppSize,
+                            enabled = serviceBound,
                             onCheckedChange = { checked ->
                                 val saved = XposedBridgeState.setSettingsShowAppSize(checked)
                                 if (!saved) {
@@ -127,6 +130,7 @@ fun SettingsScopeScreen(
                             title = stringResource(R.string.ct_scope_settings_disable_no_pwd_title),
                             summary = stringResource(R.string.ct_scope_settings_disable_no_pwd_summary),
                             checked = disableWithoutPassword,
+                            enabled = serviceBound,
                             onCheckedChange = { checked ->
                                 val saved = XposedBridgeState.setSettingsDisableAppWithoutPassword(checked)
                                 if (!saved) {
@@ -153,6 +157,7 @@ fun SettingsScopeScreen(
                             summary = stringResource(R.string.ct_scope_settings_system_update_summary),
                             items = otaVisibilityItems,
                             selectedIndex = systemUpdateMode.coerceIn(0, 2),
+                            enabled = serviceBound,
                             onSelectedIndexChange = { mode ->
                                 val saved = XposedBridgeState.setSettingsSystemUpdateMode(mode)
                                 if (!saved) {
@@ -179,6 +184,7 @@ fun SettingsScopeScreen(
                             summary = stringResource(R.string.ct_scope_settings_ota_card_summary),
                             items = otaVisibilityItems,
                             selectedIndex = otaCardMode.coerceIn(0, 2),
+                            enabled = serviceBound,
                             onSelectedIndexChange = { mode ->
                                 val saved = XposedBridgeState.setSettingsOtaCardMode(mode)
                                 if (!saved) {

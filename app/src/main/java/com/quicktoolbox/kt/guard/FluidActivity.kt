@@ -12,11 +12,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalOverscrollConfiguration
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import io.github.suqi8.coui.kmp.basic.Scaffold
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -25,7 +29,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quicktoolbox.kt.R
@@ -58,7 +65,9 @@ import com.quicktoolbox.kt.guard.ui.i18n.stringsFor
 import com.quicktoolbox.kt.guard.ui.theme.AquamorphicTheme
 import com.quicktoolbox.kt.guard.ui.theme.OneplusGuardTheme
 import com.quicktoolbox.kt.guard.viewmodel.MainViewModel
+import io.github.suqi8.coui.kmp.basic.Text as CouiText
 import shop.terramoor.github.io.settings.ColorLyricBridge
+import shop.terramoor.github.io.settings.XposedConnectionState
 
 /**
  * Màn Lời bài hát Fluid Cloud riêng, cạnh OnePlus Guard trong bảng Premium.
@@ -219,7 +228,7 @@ class FluidActivity : ComponentActivity() {
                             }
                         },
                     ) { innerPadding ->
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .nestedScroll(headerScrollBehavior.nestedScrollConnection)
@@ -232,6 +241,28 @@ class FluidActivity : ComponentActivity() {
                                 )
                                 .navigationBarsPadding()
                         ) {
+                            // LSPosed chưa READY: các tùy chọn trong
+                            // CustomizeTabContent đã xám theo connection
+                            // (!= READY), chỉ hiện thêm ghi chú khởi động
+                            // lại ở đầu màn. Lúc đang CHECKING thì chưa
+                            // hiện để khỏi chớp ghi chú trong ~1 giây đầu.
+                            if (lyricsState.connection != XposedConnectionState.READY &&
+                                lyricsState.connection != XposedConnectionState.CHECKING) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 10.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(colors.cardSurface)
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    CouiText(
+                                        text = stringResource(R.string.prefs_readonly_reboot),
+                                        fontSize = 13.sp,
+                                        color = colors.textSecondary,
+                                    )
+                                }
+                            }
                             CustomizeTabContent(
                                 language = state.language,
                                 isRooted = state.deviceInfo.isRooted,
@@ -261,7 +292,7 @@ class FluidActivity : ComponentActivity() {
                                     }
                                 },
                                 onShowMessage = { msg -> viewModel.showSnackbar(msg) },
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier.weight(1f),
                                 backdrop = null,
                                 sectionPagerState = sectionPagerState
                             )

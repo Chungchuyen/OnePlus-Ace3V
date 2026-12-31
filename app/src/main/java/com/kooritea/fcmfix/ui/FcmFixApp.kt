@@ -100,6 +100,8 @@ data class AppUiState(
     val refreshing: Boolean = false,
     val scanning: Boolean = false,
     val versionName: String = "",
+    /** Cấu hình đang hiển thị đọc từ file local, service chưa bind: khóa mọi công tắc. */
+    val configReadOnly: Boolean = false,
 ) {
     /** Nothing to show until LSPosed answered (or never will) and the first query returned. */
     val loading: Boolean get() = report == null || connection == ModuleConnection.State.Connecting
@@ -148,6 +150,7 @@ fun FcmFixApp(viewModel: MainViewModel) {
     LaunchedEffect(locale) { viewModel.onLanguageChanged(locale.toLanguageTag()) }
     val connection by viewModel.connection.collectAsStateWithLifecycle()
     val config by viewModel.config.collectAsStateWithLifecycle()
+    val configReadOnly by viewModel.configReadOnly.collectAsStateWithLifecycle()
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val report by viewModel.report.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
@@ -167,7 +170,7 @@ fun FcmFixApp(viewModel: MainViewModel) {
         viewModel.messages.collect { couiSnackbar.showSnackbar(it) }
     }
 
-    val state = AppUiState(connection, config, apps, report, refreshing, scanning, viewModel.versionName)
+    val state = AppUiState(connection, config, apps, report, refreshing, scanning, viewModel.versionName, configReadOnly)
     // Khung COUI (Scaffold + blur vật liệu) bao cả màn lẫn dialog xuất báo cáo.
     CouiOverlayHost(backdrop = backdrop) {
         CompositionLocalProvider(

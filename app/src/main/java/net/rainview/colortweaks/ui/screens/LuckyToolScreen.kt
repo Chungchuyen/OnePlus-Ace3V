@@ -1,5 +1,6 @@
 package net.rainview.colortweaks.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -23,6 +25,7 @@ import io.github.suqi8.coui.kmp.basic.SnackbarHostState
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.launch
 import com.quicktoolbox.kt.R
+import net.rainview.colortweaks.config.PrefKeys
 import net.rainview.colortweaks.config.XposedBridgeState
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardListGroup
@@ -67,10 +70,18 @@ fun LuckyToolScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    // Chỉ-đọc khi service chưa bind: đọc hiển thị từ file local (cùng
+    // backing store với remote prefs). Mọi đường ghi vẫn qua
+    // XposedBridgeState.remotePrefs (saveBool) và đã chặn khi null —
+    // không bao giờ ghi qua object prefs này.
     val prefs = XposedBridgeState.remotePrefs
+        ?: context.getSharedPreferences(PrefKeys.REMOTE_PREFS_NAME, Context.MODE_PRIVATE)
+    val serviceBound = XposedBridgeState.isServiceBound
     val unavailableMsg = stringResource(R.string.ct_prefs_unavailable)
+    val readonlyMsg = stringResource(R.string.prefs_readonly_reboot)
 
     val groups = remember {
         listOf(
@@ -174,7 +185,7 @@ fun LuckyToolScreen(
         onBack = onBack,
         snackbarHostState = snackbarHostState,
     ) {
-        if (prefs == null) {
+        if (!serviceBound) {
             item(key = "service_notice") {
                 Card(
                     modifier = Modifier
@@ -185,7 +196,7 @@ fun LuckyToolScreen(
                         item {
                             BasicComponent(
                                 title = stringResource(R.string.ct_home_status_inactive),
-                                summary = unavailableMsg,
+                                summary = "$unavailableMsg\n$readonlyMsg",
                             )
                         }
                     }
@@ -228,6 +239,7 @@ fun LuckyToolScreen(
                                         ""
                                     },
                                     checked = states[item.key] ?: item.defaultValue,
+                                    enabled = serviceBound,
                                     onCheckedChange = { saveBool(item.key, it) },
                                 )
                             }
@@ -236,6 +248,7 @@ fun LuckyToolScreen(
                                     ArrowPreference(
                                         title = stringResource(R.string.ct_lt_clock_format),
                                         summary = clockFormat.replace("\n", " / "),
+                                        enabled = serviceBound,
                                         onClick = { showClockScreen = true },
                                     )
                                 }
@@ -270,7 +283,15 @@ private fun ClockScreen(
     onFormatSaved: (String) -> Unit,
     onUnavailable: () -> Unit,
 ) {
+    val context = LocalContext.current
+    // Chỉ-đọc khi service chưa bind: đọc hiển thị từ file local (cùng
+    // backing store với remote prefs). Mọi đường ghi (saveInt/saveBool/
+    // onSaved của dialog) vẫn qua XposedBridgeState.remotePrefs và đã
+    // chặn khi null — không bao giờ ghi qua object prefs này.
     val prefs = XposedBridgeState.remotePrefs
+        ?: context.getSharedPreferences(PrefKeys.REMOTE_PREFS_NAME, Context.MODE_PRIVATE)
+    val serviceBound = XposedBridgeState.isServiceBound
+    val readonlyMsg = stringResource(R.string.prefs_readonly_reboot)
     var mode by remember { mutableStateOf(prefs?.getInt("lt_clock_mode", 1) ?: 1) }
     var format by remember {
         mutableStateOf(prefs?.getString("lt_clock_format", "HH:mm\nEEEEE d/M") ?: "HH:mm\nEEEEE d/M")
@@ -332,6 +353,25 @@ private fun ClockScreen(
             }
         },
     ) {
+        if (!serviceBound) {
+            item(key = "service_notice") {
+                Card(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 16.dp),
+                ) {
+                    CardListGroup {
+                        item {
+                            BasicComponent(
+                                title = stringResource(R.string.ct_home_status_inactive),
+                                summary = readonlyMsg,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item(key = "clock_card") {
             Card(
                 modifier = Modifier
@@ -347,6 +387,7 @@ private fun ClockScreen(
                             stringResource(R.string.ct_lt_clock_mode_customize),
                         ),
                         selectedIndex = mode,
+                        enabled = serviceBound,
                         onSelectedIndexChange = { mode = it; saveInt("lt_clock_mode", it) },
                     )
                     }
@@ -354,6 +395,7 @@ private fun ClockScreen(
                     ArrowPreference(
                         title = stringResource(R.string.ct_lt_clock_format),
                         summary = format,
+                        enabled = serviceBound,
                         onClick = { showFormatDialog = true },
                     )
                     }
@@ -366,6 +408,7 @@ private fun ClockScreen(
                             stringResource(R.string.ct_lt_clock_align_end),
                         ),
                         selectedIndex = align,
+                        enabled = serviceBound,
                         onSelectedIndexChange = { align = it; saveInt("lt_clock_align", it) },
                     )
                     }
@@ -374,6 +417,7 @@ private fun ClockScreen(
                         titleRes = R.string.ct_lt_clock_fontsize,
                         value = fontSize,
                         range = 0..30,
+                        enabled = serviceBound,
                     ) { fontSize = it; saveInt("lt_clock_fontsize", it) }
                     }
                     item {
@@ -382,6 +426,7 @@ private fun ClockScreen(
                         value = fontSizeLine1,
                         range = 0..30,
                         hintRes = R.string.ct_lt_clock_line_size_hint,
+                        enabled = serviceBound,
                     ) { fontSizeLine1 = it; saveInt("lt_clock_fontsize_line1", it) }
                     }
                     item {
@@ -390,6 +435,7 @@ private fun ClockScreen(
                         value = fontSizeLine2,
                         range = 0..30,
                         hintRes = R.string.ct_lt_clock_line_size_hint,
+                        enabled = serviceBound,
                     ) { fontSizeLine2 = it; saveInt("lt_clock_fontsize_line2", it) }
                     }
                     item {
@@ -397,12 +443,14 @@ private fun ClockScreen(
                         titleRes = R.string.ct_lt_clock_min_width,
                         value = minWidth,
                         range = 0..60,
+                        enabled = serviceBound,
                     ) { minWidth = it; saveInt("lt_clock_min_width", it) }
                     }
                     item {
                     SwitchPreference(
                         title = stringResource(R.string.ct_lt_clock_custom_padding),
                         checked = customPadding,
+                        enabled = serviceBound,
                         onCheckedChange = {
                             customPadding = it
                             saveBool("lt_clock_custom_padding", it)
@@ -414,6 +462,7 @@ private fun ClockScreen(
                         titleRes = R.string.ct_lt_clock_pad_top,
                         value = padTop,
                         range = -30..30,
+                        enabled = serviceBound,
                     ) { padTop = it; saveInt("lt_clock_pad_top", it) }
                     }
                     item {
@@ -421,6 +470,7 @@ private fun ClockScreen(
                         titleRes = R.string.ct_lt_clock_pad_bottom,
                         value = padBottom,
                         range = -30..30,
+                        enabled = serviceBound,
                     ) { padBottom = it; saveInt("lt_clock_pad_bottom", it) }
                     }
                     item {
@@ -428,6 +478,7 @@ private fun ClockScreen(
                         titleRes = R.string.ct_lt_clock_pad_left,
                         value = padLeft,
                         range = -30..30,
+                        enabled = serviceBound,
                     ) { padLeft = it; saveInt("lt_clock_pad_left", it) }
                     }
                     item {
@@ -435,12 +486,14 @@ private fun ClockScreen(
                         titleRes = R.string.ct_lt_clock_pad_right,
                         value = padRight,
                         range = -30..30,
+                        enabled = serviceBound,
                     ) { padRight = it; saveInt("lt_clock_pad_right", it) }
                     }
                     item {
                     SwitchPreference(
                         title = stringResource(R.string.ct_lt_clock_bold),
                         checked = bold,
+                        enabled = serviceBound,
                         onCheckedChange = { bold = it; saveBool("lt_clock_bold", it) },
                     )
                     }
@@ -449,6 +502,7 @@ private fun ClockScreen(
                         title = stringResource(R.string.ct_lt_clock_user_typeface),
                         summary = stringResource(R.string.ct_lt_clock_user_typeface_summary),
                         checked = userTypeface,
+                        enabled = serviceBound,
                         onCheckedChange = {
                             userTypeface = it
                             saveBool("lt_clock_user_typeface", it)
@@ -468,6 +522,7 @@ private fun ClockSlider(
     value: Int,
     range: IntRange,
     hintRes: Int = R.string.ct_lt_clock_slider_hint,
+    enabled: Boolean = true,
     onChange: (Int) -> Unit,
 ) {
     // Slider theo Skill COUI giống slider tab Hiệu ứng của Fluid
@@ -481,6 +536,7 @@ private fun ClockSlider(
         value = value,
         valueLabel = value.toString(),
         range = range,
+        enabled = enabled,
         summary = stringResource(hintRes),
         insideMargin = io.github.suqi8.coui.kmp.basic.BasicComponentDefaults.InsideMargin,
         onValueChange = { onChange(it.coerceIn(range.first, range.last)) },

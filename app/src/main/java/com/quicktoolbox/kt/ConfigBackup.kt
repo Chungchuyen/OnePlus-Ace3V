@@ -9,6 +9,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.concurrent.thread
 
 /**
  * Xuất/nhập cấu hình cài đặt toàn bộ app (v2.6.3).
@@ -29,7 +30,6 @@ object ConfigBackup {
     private val LOCAL_PREFS = listOf(
         "qt_ui_shared",               // giao diện dùng chung app chính + Guard + module
         "oneplus_guard_prefs",        // Guard
-        "appearance",                 // FCMfix ngôn ngữ
         "colortweaks_ui",             // ColorTweaks giao diện
         "colortweaks_downloads",      // Tải xuống & Cập nhật
         "ui_state",                   // Coogle giao diện
@@ -38,6 +38,12 @@ object ConfigBackup {
         "universal_features",         // Fluid Cloud tính năng nguồn lời
         "LyricSourceSettingsActivity",// Fluid Cloud cấu hình nguồn lời tích hợp
         "universal_bindings",         // Fluid Cloud gắn lời thủ công
+        "coogle",                     // Coogle bản sao local 8 key companion (cùng file với remote "coogle")
+        "tiles",                      // Ô Cài đặt nhanh (dns_mode, dns_host...)
+        "kernel_modules",             // Bật/tắt module root companion/Zygisk
+        "universal_ui_history",       // Lịch sử lời bài hát gần đây
+        "qt_labels",                  // Cache tên hiển thị app (tái tạo được, vẫn sao lưu cho đủ)
+        "AdBlockStats",               // Thống kê số quảng cáo đã chặn
     )
     private val REMOTE_GROUPS = listOf(
         "colortweaks_prefs",          // ColorTweaks + InxLocker + LuckyTool
@@ -50,6 +56,9 @@ object ConfigBackup {
     private val ROOT_FILES = listOf(
         "blocked_uids.conf", "fw_persist", "fw_enabled",
         "auto_backup", "backup_keep", "dns_saved.list",
+        // Cờ công tắc nhanh màn chính (giữ sáng màn hình, tuỳ chọn nhà phát
+        // triển, ADB, ADB qua WiFi, hiện chạm, vị trí con trỏ).
+        "keepon.saved", "dev", "adb", "wadb", "touches", "pointer",
     )
     private val SENSITIVE = listOf(
         "cookie", "token", "password", "passwd", "secret", "api_key", "apikey",
@@ -203,16 +212,21 @@ object ConfigBackup {
     }
 
     // internal (không private) để unit test kiểm chứng nhóm rỗng.
+    //
+    // Ghi đè từng key, KHÔNG clear() toàn bộ nhóm: khoá nào không có trong
+    // file nhập được giữ nguyên (kể cả khoá nhạy cảm và "enabled" của nhóm
+    // config) thay vì bị clear() đưa về mặc định. Nhờ vậy nhập một file
+    // thiếu nhóm/khoá không bao giờ xoá sạch cài đặt hiện tại của nhóm đó.
     internal fun applyPrefs(
         prefs: SharedPreferences,
         obj: JSONObject,
         group: String? = null,
     ): Boolean {
         // Nhóm rỗng {} trong file nhập: không có gì để áp, tuyệt đối không
-        // clear() xoá sạch prefs hiện tại của nhóm.
+        // đụng tới prefs hiện tại của nhóm.
         if (obj.length() == 0) return true
         val existing = prefs.all
-        val editor = prefs.edit().clear()
+        val editor = prefs.edit()
         var applied = 0
         val keys = obj.keys()
         while (keys.hasNext()) {
@@ -227,20 +241,9 @@ object ConfigBackup {
             if (value != null && valid) {
                 putValue(editor, key, value)
                 applied++
-            } else {
-                // Mục sai kiểu: giữ nguyên giá trị cũ của khoá đó.
-                existing[key]?.let { putValue(editor, key, it) }
             }
-        }
-        // File cũ (trước công tắc tổng FCMfix) không có "enabled": giữ nguyên
-        // trạng thái hiện tại thay vì để clear() đưa về mặc định bật.
-        if (group == "config" && !obj.has("enabled")) {
-            (existing["enabled"] as? Boolean)?.let { editor.putBoolean("enabled", it) }
-        }
-        // Khoá nhạy cảm có sẵn trên máy (vd token Apple Music) không nằm
-        // trong file xuất: giữ nguyên, không để clear() xoá mất đăng nhập.
-        for ((k, v) in existing) {
-            if (!obj.has(k) && isSensitive(k, v)) putValue(editor, k, v as Any)
+            // Mục sai kiểu / chuỗi nhạy cảm / sai kiểu khai báo: bỏ qua, giữ
+            // nguyên giá trị cũ của khoá đó (không clear() nên không cần ghi lại).
         }
         // File có mục mà không mục nào hợp lệ: không commit, prefs cũ nguyên vẹn.
         if (obj.length() > 0 && applied == 0) return false
@@ -253,6 +256,78 @@ object ConfigBackup {
         state.awaitRemotePrefs(2500)
         state.service
     }.getOrNull()
+
+    /**
+     * Chuyển một nhóm remote prefs thành JSON để xuất. FCMfix: máy chưa từng
+     * tắt thì khoá "enabled" chưa tồn tại; xuất rõ giá trị hiệu lực (mặc định
+     * bật) để nhập lại đúng.
+     */
+    private fun remoteGroupToJson(group: String, prefs: SharedPreferences): JSONObject {
+        val obj = prefsToJson(prefs)
+        if (group == "config" && !obj.has("enabled")) {
+            obj.put(
+                "enabled",
+                JSONObject().put("t", "b").put("v", prefs.getBoolean("enabled", true)),
+            )
+        }
+        return obj
+    }
+
+    /**
+     * Thử lại áp các nhóm remote qua service khi service bind xong (lưới an
+     * toàn cho import lúc service chưa bind). Chạy trên luồng nền tối đa 30
+     * giây rồi tự dừng, không báo lỗi ra UI: file local đã có đủ giá trị nên
+     * khởi động lại máy là hook đọc được, kể cả khi thử lại không kịp.
+     */
+    private fun retryRemoteGroups(ctx: Context, pending: List<Pair<String, JSONObject>>) {
+        val app = ctx.applicationContext
+        thread(start = true, isDaemon = true, name = "config-remote-retry") {
+            val deadline = System.currentTimeMillis() + 30_000L
+            while (System.currentTimeMillis() < deadline) {
+                val service = runCatching {
+                    net.rainview.colortweaks.config.XposedBridgeState.service
+                }.getOrNull()
+                if (service != null) {
+                    for ((group, obj) in pending) {
+                        runCatching {
+                            // Chỉ áp khi file local vẫn đúng nội dung vừa nhập
+                            // (người dùng chưa đổi gì sau lúc nhập).
+                            val localPrefs = app.getSharedPreferences(group, Context.MODE_PRIVATE)
+                            if (!localMatchesImported(localPrefs, obj, group)) return@runCatching
+                            val prefs = runCatching { service.getRemotePreferences(group) }.getOrNull()
+                                ?: return@runCatching
+                            applyPrefs(prefs, obj, group)
+                        }
+                    }
+                    return@thread
+                }
+                try {
+                    Thread.sleep(1000L)
+                } catch (_: InterruptedException) {
+                    return@thread
+                }
+            }
+        }
+    }
+
+    /** File local còn đúng nội dung vừa nhập cho nhóm này không? */
+    private fun localMatchesImported(
+        local: SharedPreferences,
+        obj: JSONObject,
+        group: String?,
+    ): Boolean {
+        val existing = local.all
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val value = obj.optJSONObject(key)?.let { decodeItem(key, it) } ?: return false
+            val current = existing[key] ?: return false
+            val expected = expectedTag(group, key, current)
+            if (expected != null && typeTag(value) != expected) return false
+            if (value != current) return false
+        }
+        return true
+    }
 
     fun export(ctx: Context): Pair<String, String> {
         val app = ctx.applicationContext
@@ -278,19 +353,23 @@ object ConfigBackup {
 
         val remote = JSONObject()
         val missing = JSONArray()
-        val service = remoteService(app)
+        // Đường chính: đọc thẳng file local của từng nhóm remote — cùng
+        // backing store với remote prefs (shared_prefs/<nhóm>.xml trong data
+        // của chính app), đọc được mọi lúc kể cả khi module tắt / service
+        // chưa bind. Service chỉ là dự phòng khi file local trống (snapshot
+        // trong bộ nhớ của daemon mới hơn file trên đĩa). Nhờ vậy export lúc
+        // module tắt vẫn đủ các toggle chính, không thiếu hẳn như trước.
+        // remoteService() đợi tối đa 2,5s nên chỉ gọi khi thật sự cần.
+        val service by lazy { remoteService(app) }
         for (group in REMOTE_GROUPS) {
-            val prefs = service?.let { runCatching { it.getRemotePreferences(group) }.getOrNull() }
-            if (prefs != null) {
-                val obj = prefsToJson(prefs)
-                // FCMfix: máy chưa từng tắt thì khoá "enabled" chưa tồn tại;
-                // xuất rõ giá trị hiệu lực (mặc định bật) để nhập lại đúng.
-                if (group == "config" && !obj.has("enabled")) {
-                    obj.put("enabled", JSONObject().put("t", "b")
-                        .put("v", prefs.getBoolean("enabled", true)))
-                }
-                remote.put(group, obj)
-            } else missing.put(group)
+            val localPrefs = app.getSharedPreferences(group, Context.MODE_PRIVATE)
+            val obj: JSONObject? = when {
+                localPrefs.all.isNotEmpty() -> remoteGroupToJson(group, localPrefs)
+                else -> service?.let { runCatching { it.getRemotePreferences(group) }.getOrNull() }
+                    ?.takeIf { it.all.isNotEmpty() }
+                    ?.let { remoteGroupToJson(group, it) }
+            }
+            if (obj != null) remote.put(group, obj) else missing.put(group)
         }
         root.put("remotePrefs", remote)
         if (missing.length() > 0) root.put("missingRemoteGroups", missing)
@@ -311,11 +390,24 @@ object ConfigBackup {
         root.put("rootFiles", rootFiles)
         if (missingRoot.length() > 0) root.put("missingRootFiles", missingRoot)
 
-        // Danh sách kho GitHub đang theo dõi (không xuất hàng đợi/file đã tải).
+        // Danh sách kho GitHub đang theo dõi + hàng đợi/lịch sử tải.
+        // download_center.json dùng khoá "tracked" (không phải "trackedApps")
+        // và "tasks" — xem DownloadModels.saveLocked.
         val dlFile = File(app.filesDir, "download_center.json")
         if (dlFile.isFile) runCatching {
-            val tracked = JSONObject(dlFile.readText()).optJSONArray("trackedApps")
+            val dlJson = JSONObject(dlFile.readText())
+            val tracked = dlJson.optJSONArray("tracked")
             if (tracked != null) root.put("trackedApps", tracked)
+            val tasks = dlJson.optJSONArray("tasks")
+            if (tasks != null) root.put("downloadTasks", tasks)
+        }
+
+        // Meta profile Guard (guard_profile/profile_meta.json trong filesDir).
+        // Chỉ sao lưu file meta nhẹ; KHÔNG sao lưu các file *.img (nặng, hàng
+        // trăm MB) trong cùng thư mục.
+        val guardMetaFile = File(File(app.filesDir, "guard_profile"), "profile_meta.json")
+        if (guardMetaFile.isFile) runCatching {
+            root.put("guardProfileMeta", JSONObject(guardMetaFile.readText()))
         }
 
         val nameStamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
@@ -332,7 +424,15 @@ object ConfigBackup {
         val at = root.optString("exportedAt", "?")
         val local = root.optJSONObject("localPrefs")?.length() ?: 0
         val remote = root.optJSONObject("remotePrefs")?.length() ?: 0
-        return "Cấu hình OnePlus Ace3V v$ver, xuất lúc $at ($local nhóm cài đặt trong app, $remote nhóm module LSPosed). Nhập sẽ ghi đè cài đặt hiện tại."
+        // File xuất lúc module chưa bật / LSPosed chưa kết nối sẽ thiếu các
+        // nhóm remote — nêu TÊN từng nhóm thiếu để người nhập biết rõ file
+        // này không có gì cho các nhóm đó (nhập sẽ giữ nguyên các nhóm này).
+        val missing = root.optJSONArray("missingRemoteGroups")
+        val missingNote = if (missing != null && missing.length() > 0) {
+            val names = (0 until missing.length()).joinToString(", ") { missing.optString(it) }
+            " Thiếu nhóm module LSPosed: $names (xuất lúc module chưa bật hoặc LSPosed chưa kết nối — nhập sẽ giữ nguyên các nhóm này)."
+        } else ""
+        return "Cấu hình OnePlus Ace3V v$ver, xuất lúc $at ($local nhóm cài đặt trong app, $remote nhóm module LSPosed).$missingNote Nhập sẽ ghi đè cài đặt hiện tại."
     }
 
     private fun autoBackupFile(ctx: Context) = File(ctx.applicationContext.filesDir, "config_auto_backup.json")
@@ -363,8 +463,22 @@ object ConfigBackup {
     }.getOrDefault(false)
 
     /**
-     * Khôi phục bản sao lưu tự động gần nhất. Cấu hình hiện tại được giữ lại
-     * thành bản sao lưu mới (đổi chỗ) để bấm khôi phục lần nữa là quay lại.
+     * Lưu bản sao lưu tự động định kỳ (vd mỗi lần mở màn Cài đặt chính).
+     * Chỉ ghi khi chưa có bản nào hoặc bản hiện tại đã cũ hơn [minIntervalMs]
+     * để không xuất liên tục mỗi lần mở màn. Trả false khi export thất bại.
+     * Trước đây auto-backup chỉ chạy ngay trước một lần nhập thủ công nên
+     * máy chưa từng nhập thì không có bản nào để khôi phục.
+     */
+    fun maybeSaveAutoBackup(ctx: Context, minIntervalMs: Long = 30L * 60L * 1000L): Boolean {
+        val f = autoBackupFile(ctx)
+        if (f.isFile && System.currentTimeMillis() - f.lastModified() < minIntervalMs) return true
+        return saveAutoBackup(ctx)
+    }
+
+    /**
+     * Khôi phục bản sao lưu tự động gần nhất. Bản sao lưu tự động được GIỮ
+     * NGUYÊN sau khi khôi phục (không đổi chỗ như trước) để khôi phục lại
+     * lần nữa vẫn về đúng bản đã lưu, thay vì quay lại trạng thái vừa hỏng.
      */
     fun restoreAutoBackup(ctx: Context): Result {
         val f = autoBackupFile(ctx)
@@ -374,12 +488,7 @@ object ConfigBackup {
         if (describe(text) == null) {
             return Result(false, "Bản sao lưu tự động không hợp lệ, chưa ghi đè gì.")
         }
-        val current = runCatching { export(ctx).second }.getOrNull()
-        val r = import(ctx, text)
-        if (r.ok && current != null) {
-            runCatching { f.writeText(current) }
-        }
-        return r
+        return import(ctx, text)
     }
 
     fun import(ctx: Context, text: String): Result {
@@ -415,18 +524,33 @@ object ConfigBackup {
         } else {
             null
         }
+        // Nhóm remote đã áp vào file local nhưng chưa áp qua service (service
+        // chưa bind lúc nhập) — thử lại ở cuối hàm khi service bind xong.
+        val pendingRemote = mutableListOf<Pair<String, JSONObject>>()
         if (remote != null && remote.length() > 0) {
             for (group in REMOTE_GROUPS) {
                 val obj = remote.optJSONObject(group) ?: continue
-                val prefs = service?.let { runCatching { it.getRemotePreferences(group) }.getOrNull() }
-                if (prefs != null && applyPrefs(prefs, obj, group)) {
+                // Đường chính: ghi thẳng file local (cùng backing store với
+                // remote prefs) — có hiệu lực sau khi khởi động lại / khi
+                // hook đọc lại file, kể cả khi service chưa bind lúc nhập.
+                val localPrefs = app.getSharedPreferences(group, Context.MODE_PRIVATE)
+                val localOk = applyPrefs(localPrefs, obj, group)
+                // Kênh service (nếu đang bind): cập nhật luôn snapshot trong
+                // bộ nhớ của daemon để hook nhận ngay không cần khởi động lại.
+                val remotePrefs = service?.let { runCatching { it.getRemotePreferences(group) }.getOrNull() }
+                val remoteOk = remotePrefs?.let { applyPrefs(it, obj, group) } ?: false
+                if (localOk || remoteOk) {
                     done.add(group)
-                    if (group == "capsule") runCatching {
+                    if (remoteOk && group == "capsule") runCatching {
                         // Báo SystemUI đọc lại cài đặt Fluid Cloud ngay.
+                        val prefs = remotePrefs ?: return@runCatching
                         val settings = shop.terramoor.github.io.settings.CapsuleSettings.read(prefs)
                         shop.terramoor.github.io.settings.CapsuleSettingsUpdate.publish(app, settings)
                     }
-                } else skipped.add(group)
+                    if (localOk && !remoteOk) pendingRemote.add(group to obj)
+                } else {
+                    skipped.add(group)
+                }
             }
         }
 
@@ -467,15 +591,39 @@ object ConfigBackup {
             if (r.code == 0) done.add(name) else skipped.add(name)
         }
 
+        // Danh sách kho GitHub đang theo dõi + hàng đợi/lịch sử tải.
+        // download_center.json dùng khoá "tracked" (không phải "trackedApps").
         val tracked = root.optJSONArray("trackedApps")
-        if (tracked != null) runCatching {
+        val tasks = root.optJSONArray("downloadTasks")
+        if (tracked != null || tasks != null) runCatching {
             val dlFile = File(app.filesDir, "download_center.json")
             val cur = if (dlFile.isFile) runCatching { JSONObject(dlFile.readText()) }.getOrNull() ?: JSONObject() else JSONObject()
-            cur.put("trackedApps", tracked)
+            if (tracked != null) {
+                cur.put("tracked", tracked)
+                done.add("trackedApps")
+            }
+            if (tasks != null) {
+                cur.put("tasks", tasks)
+                done.add("downloadTasks")
+            }
             if (!cur.has("tasks")) cur.put("tasks", JSONArray())
             dlFile.writeText(cur.toString())
-            done.add("trackedApps")
-        }.onFailure { skipped.add("trackedApps") }
+        }.onFailure {
+            if (tracked != null) skipped.add("trackedApps")
+            if (tasks != null) skipped.add("downloadTasks")
+        }
+
+        // Meta profile Guard (chỉ file meta, không khôi phục file *.img).
+        val guardMeta = root.optJSONObject("guardProfileMeta")
+        if (guardMeta != null) runCatching {
+            val dir = File(app.filesDir, "guard_profile").apply { mkdirs() }
+            File(dir, "profile_meta.json").writeText(guardMeta.toString())
+            done.add("guardProfileMeta")
+        }.onFailure { skipped.add("guardProfileMeta") }
+
+        // Lưới an toàn: nhóm remote đã áp vào file local nhưng chưa áp qua
+        // service (service chưa bind lúc nhập) — thử lại khi service bind.
+        if (pendingRemote.isNotEmpty()) retryRemoteGroups(app, pendingRemote)
 
         val msg = buildString {
             append("Đã nhập cấu hình (${done.size} nhóm).")

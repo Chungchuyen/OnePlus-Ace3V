@@ -68,6 +68,47 @@ object ConfigStore {
     }
 
     /**
+     * Đọc cấu hình từ file local shared_prefs/config.xml — cùng backing
+     * store với remote prefs, đọc được kể cả khi service chưa bind. Trả
+     * null khi file chưa có khóa nào (máy mới cài, chưa từng cấu hình).
+     */
+    fun loadLocal(context: Context): ModuleConfig? {
+        val pref = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        if (pref.all.isEmpty()) return null
+        return ModuleConfig(
+            enabled = pref.getBoolean(ConfigSnapshot.ENABLED, true),
+            allowList = pref.getStringSet("allowList", null).orEmpty().toSet(),
+            excludeList = pref.getStringSet("excludeList", null).orEmpty().toSet(),
+            autoAllowFcm = pref.getBoolean(ConfigSnapshot.AUTO_ALLOW_FCM, false),
+            keepNotifications = pref.getBoolean("disableAutoCleanNotification", false),
+            iceBox = pref.getBoolean("includeIceBoxDisableApp", false),
+            adaptiveWifiHeartbeat = pref.getBoolean(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, false),
+        )
+    }
+
+    /**
+     * Vá cấu hình remote vừa load bằng giá trị thật trên file local:
+     * snapshot remote có thể rỗng (service chưa bind / daemon trả mặc định)
+     * thì bản load ra toàn mặc định, lưu lại là ghi đè mất danh sách cho
+     * phép. Khóa nào có trên đĩa thì lấy giá trị đĩa; khóa nào không có
+     * thì giữ nguyên giá trị remote. File local rỗng thì trả nguyên cấu
+     * hình hiện tại.
+     */
+    fun mergeWithLocal(context: Context, current: ModuleConfig): ModuleConfig {
+        val pref = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        if (pref.all.isEmpty()) return current
+        return current.copy(
+            enabled = if (pref.contains(ConfigSnapshot.ENABLED)) pref.getBoolean(ConfigSnapshot.ENABLED, true) else current.enabled,
+            allowList = if (pref.contains("allowList")) pref.getStringSet("allowList", null).orEmpty().toSet() else current.allowList,
+            excludeList = if (pref.contains("excludeList")) pref.getStringSet("excludeList", null).orEmpty().toSet() else current.excludeList,
+            autoAllowFcm = if (pref.contains(ConfigSnapshot.AUTO_ALLOW_FCM)) pref.getBoolean(ConfigSnapshot.AUTO_ALLOW_FCM, false) else current.autoAllowFcm,
+            keepNotifications = if (pref.contains("disableAutoCleanNotification")) pref.getBoolean("disableAutoCleanNotification", false) else current.keepNotifications,
+            iceBox = if (pref.contains("includeIceBoxDisableApp")) pref.getBoolean("includeIceBoxDisableApp", false) else current.iceBox,
+            adaptiveWifiHeartbeat = if (pref.contains(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT)) pref.getBoolean(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, false) else current.adaptiveWifiHeartbeat,
+        )
+    }
+
+    /**
      * Writes every key and tells the hooked processes to reload. Returns false when they cannot
      * be told (Android 13 and older) and the change needs a reboot; throws on a failed write.
      */

@@ -98,7 +98,11 @@ class TerraMoorApp : Application(), XposedServiceHelper.OnServiceListener {
         val generation = ++refreshGeneration
         val bound = service
         if (bound == null) {
-            updateState(State(Connection.DISCONNECTED))
+            // Service chưa bind: hiện cấu hình cũ từ file local "capsule"
+            // (cùng backing store với remote prefs) thay vì mặc định.
+            // Chỉ đọc, không ghi gì — đường ghi đầu tiên sau khi bind vẫn
+            // dùng `confirmed` từ remote như cũ, không bị đường này đụng tới.
+            updateState(State(Connection.DISCONNECTED, readLocalCapsuleSettings()))
             return
         }
         val existing = preferences
@@ -415,6 +419,17 @@ class TerraMoorApp : Application(), XposedServiceHelper.OnServiceListener {
         if (state.value.connection != next.connection) diagnostics.note("LSPosed connection: ${next.connection}")
         mutableState.value = next
     }
+
+    /**
+     * Đọc cấu hình đã lưu trong file local "capsule" (shared_prefs/
+     * capsule.xml — cùng backing store với remote prefs). Chỉ đọc, không
+     * ghi gì; file chưa có thì trả về mặc định như trước. Không đụng tới
+     * `confirmed` (chỉ remote mới được cập nhật nó).
+     */
+    private fun readLocalCapsuleSettings(): CapsuleSettings =
+        runCatching {
+            CapsuleSettings.read(getSharedPreferences(CapsuleSettings.GROUP, MODE_PRIVATE))
+        }.getOrDefault(CapsuleSettings())
 
     private fun showSettings(settings: CapsuleSettings) {
         mutableState.value = state.value.copy(settings = settings)

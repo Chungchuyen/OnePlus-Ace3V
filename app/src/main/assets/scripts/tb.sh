@@ -758,6 +758,9 @@ arch_list_v() { # liệt kê entry kèm loại file (ký tự đầu) và đích
     *)        $TAR -tvf "$1" 2>>"$ABLOG" ;;
   esac
 }
+arch_unpacked_kb() { # tổng dung lượng file thường trong archive, KB (làm tròn lên)
+  arch_list_v "$1" 2>/dev/null | awk '/^-/ { s += $3 } END { printf "%d", (s + 1023) / 1024 }'
+}
 # Kiểm tra archive TRƯỚC khi giải nén bằng root (như backup/restore.sh):
 # mọi entry phải nằm trong "<gói>/", chặn đường dẫn tuyệt đối, thành phần
 # "..", device/fifo/socket, symlink/hardlink trỏ ra ngoài thư mục gói.
@@ -1107,6 +1110,13 @@ restore_piece() {
   case "$kind" in
     ce|de)
       [ -d "$tgt" ] || { ablog "LỖI $kind: không có $tgt (app chưa cài?)"; return 5; }
+      # Không wipe trước khi chắc chắn giải nén được: kiểm tra lại archive
+      # và đủ dung lượng trống (không tính khoảng trống sẽ giải phóng khi
+      # wipe — nếu giải nén lỗi giữa chừng thì không còn gì để quay lại).
+      verify_arch "$f" || { ablog "LỖI $kind: archive hỏng, từ chối wipe: $f"; return 7; }
+      need_kb=$(arch_unpacked_kb "$f"); case "$need_kb" in ''|*[!0-9]*) need_kb=0;; esac
+      free_kb=$(df -k "$par" 2>/dev/null | awk 'NR==2 {print $4}'); case "$free_kb" in ''|*[!0-9]*) free_kb=0;; esac
+      [ "$free_kb" -ge $((need_kb + 1024)) ] || { ablog "LỖI $kind: thiếu dung lượng trống (cần ${need_kb}KB + dự phòng 1024KB, còn ${free_kb}KB), giữ nguyên dữ liệu: $f"; return 8; }
       grp="$uid"; skc=1
       ctx=$(ctx_of "$tgt") || { ctx=""; sel=" (không đọc được SELinux context, dùng restorecon)"; ablog "CẢNH BÁO: không đọc được SELinux context của $tgt"; }
       wipe_data "$tgt" ;;
@@ -1169,7 +1179,10 @@ ab_restore() { # ab restore <pkg> <ts> <full | các mục data,apk,perm nối b�
   if [ $do_data = 1 ]; then
     pm path "$p" >/dev/null 2>&1 || { echo "ERR: $p chưa cài, hãy khôi phục APK trước"; return 1; }
     uid=$(app_uid "$p"); case "$uid" in ''|*[!0-9]*) echo "ERR: không xác định được UID của $p"; return 1;; esac
-    [ "$p" = "$SELF_PKG" ] || am force-stop "$p" 2>/dev/null
+    # Force-stop cả khi khôi phục chính app: tb.sh chạy bằng quyền root nên
+    # chỉ dừng tiến trình của app, không tự dừng script; không force-stop thì
+    # prefs trong bộ nhớ sẽ ghi đè lại file vừa khôi phục.
+    am force-stop "$p" 2>/dev/null
     done_any=0
     for spec in "data:$D_CE:ce" "data_de:$D_DE:de" "ext_data:$D_EXT:ext" "ext_media:$D_MED:media" "ext_obb:$D_OBB:obb"; do
       base=${spec%%:*}; rest=${spec#*:}; pdir=${rest%:*}; kind=${rest##*:}
@@ -1186,6 +1199,11 @@ ab_restore() { # ab restore <pkg> <ts> <full | các mục data,apk,perm nối b�
     restore_perms "$p" "$dir"; msg="$msg$RP_MSG"
   fi
   if [ -n "$bad" ]; then echo "ERR: $p ($ts) khôi phục lỗi:$bad —$msg · chi tiết: $ABLOG"; return 1; fi
+  # Khôi phục chính app xong: khởi động lại để app đọc lại dữ liệu vừa trả
+  # (đã force-stop trước đó nên không còn prefs trong bộ nhớ ghi đè lại).
+  if [ "$p" = "$SELF_PKG" ] && [ $do_data = 1 ]; then
+    am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$SELF_PKG/.ComposeMainActivity" >>"$ABLOG" 2>&1 || ablog "CẢNH BÁO: không khởi động lại được $SELF_PKG sau khôi phục"
+  fi
   ablog "OK restore $p $ts:$msg"
   echo "OK: $p ($ts)$msg"
 }

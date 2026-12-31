@@ -24,6 +24,9 @@ enum class DialogKind { NONE, COMPANION, COMPANION_INFO, HEY_GOOGLE_INFO, LIVE_C
 data class CoogleState(
     val connected: Boolean? = null,
     val readFailed: Boolean = false,
+    // Service LSPosed chưa bind (hoặc đọc remote lỗi): màn hình đang
+    // hiện cấu hình cũ đọc từ file local "coogle", các tùy chọn bị khóa.
+    val readOnlyPrefs: Boolean = false,
     val features: Map<String, Boolean> = emptyMap(),
     // Display in-flight values without publishing them to the persisted feature cache.
     val pendingChanges: Map<String, Boolean> = emptyMap(),

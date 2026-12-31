@@ -116,10 +116,18 @@ public final class CompanionSettings {
                                         String state, boolean heyBlocked, boolean autoBlocked, boolean captionBlocked)
             throws UserException {
         boolean ready = installed(state), known = !"MISSING".equals(state);
-        // Ghi bản sao local của 8 khóa này ngay cả khi giá trị remote đã khớp:
-        // snapshot remote có thể đúng trong khi file trên đĩa thiếu hoặc cũ,
-        // mà module vẫn cần đọc được file này sau khi mở khóa máy.
-        writeLocalPreferences(context, hey, auto, caption, ready, known, heyBlocked, autoBlocked, captionBlocked);
+        // Chỉ ghi bản sao local khi remote đọc được ít nhất một khóa tính năng
+        // thật: đọc remote rỗng (service chưa bind) thì hey/auto/caption đều
+        // là mặc định false, ghi xuống sẽ đè mất giá trị thật trên đĩa.
+        // Khi đó bỏ qua lần ghi này, giữ nguyên file local.
+        if (settings.contains(FeaturePolicy.HEY_GOOGLE)
+                || settings.contains(FeaturePolicy.ANDROID_AUTO)
+                || settings.contains(FeaturePolicy.LIVE_CAPTION)) {
+            // Ghi bản sao local của 8 khóa này ngay cả khi giá trị remote đã khớp:
+            // snapshot remote có thể đúng trong khi file trên đĩa thiếu hoặc cũ,
+            // mà module vẫn cần đọc được file này sau khi mở khóa máy.
+            writeLocalPreferences(context, hey, auto, caption, ready, known, heyBlocked, autoBlocked, captionBlocked);
+        }
         if (hey == requested(settings, FeaturePolicy.HEY_GOOGLE)
                 && auto == requested(settings, FeaturePolicy.ANDROID_AUTO)
                 && caption == requested(settings, FeaturePolicy.LIVE_CAPTION)
