@@ -2,7 +2,14 @@ package net.rainview.colortweaks.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +52,46 @@ import tw.fatminmin.xposed.minminguard.next.ZygiskBackendInstaller
 
 private enum class CompanionConfirm { VIDEO, BOOT, COOGLE, ZYGISK, ALL }
 
+private enum class CompanionDot { GREEN, YELLOW, RED }
+
+/** Cham mau nho o dau mo ta trang thai companion (v1.8.8): xanh da cai
+ *  hoat dong binh thuong, vang cho khoi dong lai/co ban moi, do chua cai/loi. */
+@Composable
+private fun CompanionStatusRow(title: String, summary: String, dot: CompanionDot) {
+    val color = when (dot) {
+        CompanionDot.GREEN -> Color(0xFF22C55E)
+        CompanionDot.YELLOW -> Color(0xFFF59E0B)
+        CompanionDot.RED -> Color(0xFFEF4444)
+    }
+    BasicComponent {
+        Text(
+            text = title,
+            fontSize = 16.sp,
+            color = COUITheme.colorScheme.labelPrimary,
+        )
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.Top) {
+            Box(
+                Modifier.padding(top = 5.dp).size(10.dp).clip(CircleShape).background(color),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = summary,
+                fontSize = 13.sp,
+                color = COUITheme.colorScheme.labelSecondary,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+private fun moduleDot(info: KernelModuleManager.ModuleInfo?): CompanionDot = when {
+    info == null -> CompanionDot.YELLOW
+    !info.installed -> CompanionDot.RED
+    info.pendingRemoval || info.pendingReboot || info.needsUpdate -> CompanionDot.YELLOW
+    else -> CompanionDot.GREEN
+}
+
 /**
  * Quản lý mọi companion đi kèm tại một chỗ: Video Engine (APK riêng tải
  * video) và 3 module KernelSU (Boot Helper, Coogle Companion, lõi chặn
@@ -83,6 +130,9 @@ fun CompanionManagerScreen(
 
     fun moduleState(id: String): String =
         modules.firstOrNull { it.id == id }?.summary ?: "Chưa kiểm tra"
+
+    fun moduleInfo(id: String): KernelModuleManager.ModuleInfo? =
+        modules.firstOrNull { it.id == id }
 
     val videoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -436,8 +486,15 @@ fun CompanionManagerScreen(
             ) {
                 CardListGroup {
                     item {
-                        BasicComponent(
+                        CompanionStatusRow(
                             title = "Video Engine",
+                            dot = when {
+                                !videoState.installed || !videoState.enabled ||
+                                    !videoState.signatureMatches -> CompanionDot.RED
+                                videoState.versionCode < BuildConfig.VERSION_CODE.toLong() ->
+                                    CompanionDot.YELLOW
+                                else -> CompanionDot.GREEN
+                            },
                             summary = when {
                                 !videoState.installed -> "Chưa cài. Companion riêng chứa yt-dlp/FFmpeg để tải video."
                                 !videoState.enabled ->
@@ -474,8 +531,9 @@ fun CompanionManagerScreen(
             ) {
                 CardListGroup {
                     item {
-                        BasicComponent(
+                        CompanionStatusRow(
                             title = "OnePlus Ace3V - Boot Helper",
+                            dot = moduleDot(moduleInfo(ScriptInstaller.BOOT_MODULE_ID)),
                             summary = moduleState(ScriptInstaller.BOOT_MODULE_ID) +
                                 ". Áp cấu hình LSPosed đã khôi phục lúc khởi động. " +
                                 "Cập nhật ghi đè ngay, không cần khởi động lại.",
@@ -505,8 +563,9 @@ fun CompanionManagerScreen(
             ) {
                 CardListGroup {
                     item {
-                        BasicComponent(
+                        CompanionStatusRow(
                             title = "OnePlus Ace3V - Coogle Companion",
+                            dot = moduleDot(moduleInfo("coogle_companion")),
                             summary = moduleState("coogle_companion") +
                                 ". Hỗ trợ Hey Google và Android Auto cho Coogle. " +
                                 "Cài hoặc xoá xong khởi động lại máy.",
@@ -536,8 +595,9 @@ fun CompanionManagerScreen(
             ) {
                 CardListGroup {
                     item {
-                        BasicComponent(
+                        CompanionStatusRow(
                             title = "OnePlus Ace3V - Chặn quảng cáo",
+                            dot = moduleDot(moduleInfo("reminminguard_zygisk")),
                             summary = moduleState("reminminguard_zygisk") +
                                 ". Cần một trình Zygisk đang bật (KernelSU/APatch/Magisk). " +
                                 "Cài hoặc xoá xong khởi động lại máy.",
