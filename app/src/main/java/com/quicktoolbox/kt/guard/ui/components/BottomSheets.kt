@@ -453,9 +453,8 @@ fun PartitionPickerBottomSheet(
 fun ConfirmFlashBottomSheet(
     jobs: List<FlashJobItem>?,
     onDismiss: () -> Unit,
-    // Boolean = người dùng đã tick xác nhận cứng riêng cho ARB chưa đọc
-    // được (chỉ có ý nghĩa khi có job arbUnknown).
-    onConfirm: (Boolean) -> Unit
+    // Hai xác nhận độc lập: ARB chưa đọc được và ghi trực tiếp khe đang chạy.
+    onConfirm: (Boolean, Boolean) -> Unit
 ) {
     val colors = AquamorphicTheme.colors
     val strings = AppI18n.strings
@@ -467,10 +466,13 @@ fun ConfirmFlashBottomSheet(
     val shownJobs = jobs ?: lastJobs
     val hasDangerous = shownJobs.any { it.isDangerous }
     val hasArbUnknown = shownJobs.any { it.arbUnknown }
-    // Xác nhận cứng riêng cho ARB chưa đọc được: mặc định chưa tick,
-    // reset mỗi lần mở hộp xác nhận mới, nút Flash khoá tới khi tick.
+    val hasActiveSlot = shownJobs.any { it.isActiveSlotTarget }
+    // Hai xác nhận luôn reset khi mở hộp thoại mới.
     var arbAck by remember { mutableStateOf(false) }
-    LaunchedEffect(jobs) { if (jobs != null) arbAck = false }
+    var activeSlotAck by remember { mutableStateOf(false) }
+    LaunchedEffect(jobs) {
+        if (jobs != null) { arbAck = false; activeSlotAck = false }
+    }
 
     GuardSheet(onDismiss = onDismiss, show = jobs != null) {
         Column(
@@ -573,6 +575,39 @@ fun ConfirmFlashBottomSheet(
                             )
                         }
                     }
+                }
+            }
+
+            if (hasActiveSlot) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.danger.copy(alpha = 0.16f))
+                        .clickable { activeSlotAck = !activeSlotAck }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        state = if (activeSlotAck) ToggleableState.On else ToggleableState.Off,
+                        onClick = { activeSlotAck = !activeSlotAck },
+                        colors = CheckboxDefaults.checkboxColors(
+                            checkedBackgroundColor = colors.danger,
+                            checkedForegroundColor = Color.White
+                        )
+                    )
+                    Text(
+                        text = if (strings.close == "Đóng") {
+                            "Tôi hiểu đang ghi đè khe đang chạy. File sai hoặc không tương thích có thể khiến điện thoại không khởi động được; tôi vẫn muốn tiếp tục."
+                        } else {
+                            "I understand this overwrites the active slot. An incorrect or incompatible image may make the phone unbootable; I still want to continue."
+                        },
+                        fontSize = 13.sp,
+                        color = colors.danger,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
