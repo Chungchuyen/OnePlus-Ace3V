@@ -93,6 +93,33 @@ class BackupCryptoTest {
     }
 
     @Test
+    fun `malformed header and trailing bytes are rejected`() {
+        val dir = tempDir()
+        val plain = File(dir, "plain.bin").apply { writeBytes(ByteArray(1200) { it.toByte() }) }
+        val enc = File(dir, "plain.bin.enc")
+        encrypt(plain, enc, "mat-khau-123")
+        val valid = enc.readBytes()
+
+        val malformed = File(dir, "malformed.enc")
+        malformed.writeBytes(valid.copyOf(12))
+        try {
+            BackupCrypto.verify(malformed, "mat-khau-123".toCharArray())
+            fail("Header thiếu phải bị từ chối")
+        } catch (_: IOException) {
+            // expected
+        }
+
+        val trailing = File(dir, "trailing.enc")
+        trailing.writeBytes(valid + byteArrayOf(1, 2, 3))
+        try {
+            BackupCrypto.verify(trailing, "mat-khau-123".toCharArray())
+            fail("Dữ liệu thừa cuối file phải bị từ chối")
+        } catch (_: IOException) {
+            // expected
+        }
+    }
+
+    @Test
     fun `refuses to overwrite existing destination`() {
         val dir = tempDir()
         val plain = File(dir, "plain.bin").apply { writeBytes(byteArrayOf(1, 2, 3)) }
