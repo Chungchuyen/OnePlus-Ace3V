@@ -169,6 +169,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectTab(tab: MainTab) {
         _uiState.update { it.copy(selectedTab = tab) }
+        if (tab == MainTab.BACKUP) {
+            val current = _uiState.value
+            // The device probe may have completed before this tab was opened.
+            // Start the first scan lazily, only when its results are needed.
+            if (current.deviceInfo.isRooted &&
+                current.backupPartitions.isEmpty() &&
+                !current.isScanningPartitions
+            ) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    scanBackupPartitionsInternal(current.deviceInfo.activeSlot)
+                }
+            }
+        }
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -212,7 +225,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val info = RootUtils.fetchDeviceInfo(getApplication())
                 _uiState.update { state -> state.copy(deviceInfo = info) }
-                if (info.isRooted) {
+                // Defer the partition scan (including full-device SHA-256 reads)
+                // until the Backup tab is actually opened. This keeps Guard startup
+                // responsive and avoids unnecessary UFS reads for users who only
+                // use OTA extraction or post-OTA tools.
+                val current = _uiState.value
+                if (info.isRooted &&
+                    current.selectedTab == MainTab.BACKUP &&
+                    current.backupPartitions.isEmpty() &&
+                    !current.isScanningPartitions
+                ) {
                     scanBackupPartitionsInternal(info.activeSlot)
                 }
             } finally {
@@ -337,13 +359,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!info.isRooted) return
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isLoadingExtraPartitions = true) }
-            val existingBases = _uiState.value.backupPartitions.map { it.baseName }.toSet()
-            val extras = RootUtils.scanExtraDevicePartitions(info.activeSlot, existingBases)
-            _uiState.update {
-                it.copy(
-                    extraPartitions = extras,
-                    isLoadingExtraPartitions = false
-                )
+            try {
+                val existingBases = _uiState.value.backupPartitions.map { it.baseName }.toSet()
+                val extras = RootUtils.scanExtraDevicePartitions(info.activeSlot, existingBases)
+                _uiState.update { it.copy(extraPartitions = extras) }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        snackbarMessage = if (it.language == AppLanguage.VI) {
+                            "Không thể quét thêm phân vùng: ${e.message ?: "lỗi không xác định"}"
+                        } else {
+                            "Could not scan extra partitions: ${e.message ?: "unknown error"}"
+                        }
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isLoadingExtraPartitions = false) }
             }
         }
     }
