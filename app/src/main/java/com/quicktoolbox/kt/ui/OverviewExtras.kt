@@ -497,7 +497,7 @@ fun PremiumSheet(
         ) {
             OvMenuRow(
                 Icons.Rounded.Backup, "Sao lưu và khôi phục",
-                "Sao lưu/khôi phục ứng dụng và module root"
+                "Sao lưu và khôi phục dữ liệu ứng dụng"
             ) { onDismiss(); onOpenBackup() }
             OvMenuRow(
                 Icons.Rounded.Tune, "ColorTweaks",
