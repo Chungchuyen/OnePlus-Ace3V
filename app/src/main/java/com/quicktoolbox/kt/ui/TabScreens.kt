@@ -96,6 +96,7 @@ import java.net.URL
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.exp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -438,6 +439,10 @@ private suspend fun runItems(
     set: (RunUi?) -> Unit
 ): Pair<Int, Int> {
     val n = items.size
+    if (n == 0) {
+        set(null)
+        return 0 to 0
+    }
     val log = ArrayList<LogLine>()
     var doneCount = 0
     var okN = 0
@@ -497,10 +502,16 @@ private suspend fun runItems(
                 delay(400)
                 tick++
                 if (probeBk && tick % 5 == 0) {
-                    val p = parseBkRun(tb("bk log").out)
-                    if (p != null && p.start >= itemT0 - 4000) {
-                        if (stage == null || p.f != stage!!.f) stageT = System.currentTimeMillis()
-                        stage = p
+                    try {
+                        val p = parseBkRun(tb("bk log").out)
+                        if (p != null && p.start >= itemT0 - 4000) {
+                            if (stage == null || p.f != stage!!.f) stageT = System.currentTimeMillis()
+                            stage = p
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Loi doc log tien do khong duoc lam dung lenh chinh.
                     }
                 }
                 if (!finished) publish(calcPct())
@@ -510,31 +521,33 @@ private suspend fun runItems(
             for (item in items) {
                 log.add(LogLine("› ${item.label}", 0))
                 publish(calcPct())
-                val preErr = item.pre?.invoke()
-                if (preErr != null) {
-                    // vd sai mật khẩu giải mã: chưa chạy lệnh khôi phục,
-                    // dữ liệu hiện tại giữ nguyên.
+                try {
+                    val preErr = item.pre?.invoke()
+                    if (preErr != null) {
+                        errN++
+                        log.add(LogLine(preErr, 2))
+                    } else {
+                        val r = tb(item.cmd)
+                        val txt = (r.out + if (r.err.isNotBlank()) "\n" + r.err else "").trim()
+                            .ifBlank { "(không có kết quả)" }
+                        var good = r.code == 0 && Regex("^OK", RegexOption.MULTILINE).containsMatchIn(txt)
+                        log.add(LogLine(txt, if (good) 1 else 2))
+                        val postMsg = item.post?.invoke(r)
+                        if (postMsg != null) {
+                            val postGood = !postMsg.startsWith("ERR:")
+                            log.add(LogLine(postMsg, if (postGood) 1 else 2))
+                            if (!postGood) good = false
+                        }
+                        if (good) okN++ else errN++
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
                     errN++
-                    log.add(LogLine(preErr, 2))
-                    doneCount++
-                    itemT0 = System.currentTimeMillis()
-                    stage = null
-                    lastPct = maxOf(lastPct, minOf(99, doneCount * 100 / n))
-                    if (doneCount < n) publish(calcPct())
-                    continue
+                    val detail = e.message?.take(240)?.takeIf { it.isNotBlank() }
+                    log.add(LogLine("Lỗi khi ${item.label}: ${e.javaClass.simpleName}" +
+                        (detail?.let { " — $it" } ?: ""), 2))
                 }
-                val r = tb(item.cmd)
-                val txt = (r.out + if (r.err.isNotBlank()) "\n" + r.err else "").trim()
-                    .ifBlank { "(không có kết quả)" }
-                var good = r.code == 0 && Regex("^OK", RegexOption.MULTILINE).containsMatchIn(txt)
-                log.add(LogLine(txt, if (good) 1 else 2))
-                val postMsg = item.post?.invoke(r)
-                if (postMsg != null) {
-                    val postGood = !postMsg.startsWith("ERR:")
-                    log.add(LogLine(postMsg, if (postGood) 1 else 2))
-                    if (!postGood) good = false
-                }
-                if (good) okN++ else errN++
                 doneCount++
                 itemT0 = System.currentTimeMillis()
                 stage = null
