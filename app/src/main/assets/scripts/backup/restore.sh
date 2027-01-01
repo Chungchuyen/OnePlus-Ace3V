@@ -102,6 +102,20 @@ fi
 case "$BK" in
   *.enc) die "Ban backup nay ma hoa bang mat khau: hay khoi phuc trong app OnePlus Ace3V va nhap mat khau (script dong lenh khong giai ma duoc). Chua co du lieu nao bi cham toi." ;;
 esac
+# Xác minh checksum trước khi đọc/giải nén archive hoặc chạm dữ liệu thật.
+if [ -f "$BK" ]; then
+  [ ! -L "$BK" ] || die "File backup la symlink"
+  _side="$BK.sha256"
+  [ -f "$_side" ] && [ ! -L "$_side" ] || die "Thieu file SHA-256 — tu choi khoi phuc ban backup cu/chua duoc xac minh"
+  IFS=' ' read -r _expected _filename _extra < "$_side"
+  case "$_expected" in *[!0-9a-fA-F]*|'') die "File SHA-256 khong hop le" ;; esac
+  [ "${#_expected}" = 64 ] && [ "$_filename" = "${BK##*/}" ] && [ -z "$_extra" ] || die "Noi dung file SHA-256 khong hop le"
+  _actual=$(sha256sum "$BK" 2>/dev/null | awk '{print $1}')
+  [ -n "$_actual" ] || _actual=$(toybox sha256sum "$BK" 2>/dev/null | awk '{print $1}')
+  [ "$_actual" = "$_expected" ] || die "SHA-256 khong khop — file backup da bi thay doi/hong"
+else
+  die "Ban backup dang la thu muc cu, khong co SHA-256 — tu choi khoi phuc de dam bao an toan"
+fi
 echo ">> Dung ban: $BK"
 
 # ---- 2. Chon thanh phan ----
