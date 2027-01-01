@@ -106,10 +106,8 @@ if t tar -czf "$ARC.tmp" -C "$DEST" "$STAMP" 2>>"$LOG" && t tar -tzf "$ARC.tmp" 
   # Ghi SHA-256 riêng, chỉ coi backup thành công khi cả archive và checksum
   # đã được tạo nguyên vẹn. Sidecar có tên file để tránh ghép nhầm bản.
   HASH=$(sha256sum "$ARC" 2>/dev/null | awk '{print $1}')
-  case "$HASH" in
-    [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]*) ;;
-    *) HASH="" ;;
-  esac
+  [ -n "$HASH" ] || HASH=$(toybox sha256sum "$ARC" 2>/dev/null | awk '{print $1}')
+  case "$HASH" in *[!0-9a-fA-F]*|'') HASH="" ;; esac
   if [ "${#HASH}" = 64 ] && printf '%s  %s\n' "$HASH" "$(basename "$ARC")" > "$ARC.sha256.tmp" && mv "$ARC.sha256.tmp" "$ARC.sha256"; then
     rm -rf "$OUT"; FINAL="$ARC"; log "OK nen + SHA-256 $STAMP.tar.gz"
   else
@@ -136,7 +134,7 @@ if [ "$OK" = 1 ]; then
   while [ "$KEEP" -gt 0 ] && [ "$n" -gt "$KEEP" ]; do
     old=$(list | head -n1)
     [ -n "$old" ] || break
-    rm -rf "$old"; log "Xoa ban cu: $old"; n=$((n-1))
+    rm -rf "$old" "$old.sha256"; log "Xoa ban cu: $old"; n=$((n-1))
   done
 else
   log "Backup loi: khong xoay vong, giu nguyen cac ban cu"
