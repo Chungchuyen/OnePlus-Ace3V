@@ -242,6 +242,15 @@ stamp3 = "2026-01-03_000000"
 with tarfile.open(os.path.join(dest, stamp3 + ".tar.gz"), "w:gz") as t:
     ti = tarfile.TarInfo(f"{stamp3}/adb_root.tar"); ti.size = len(adb2)
     t.addfile(ti, io.BytesIO(adb2))
+# Tạo sidecar SHA-256 cho các bản backup fixture.
+import hashlib
+for filename in os.listdir(dest):
+    if filename.endswith(".tar.gz"):
+        path = os.path.join(dest, filename)
+        with open(path, "rb") as src:
+            digest = hashlib.sha256(src.read()).hexdigest()
+        with open(path + ".sha256", "w") as side:
+            side.write(f"{digest}  {filename}\\n")
 PY
 
 restore() { ROOT="$ROOTD" TMPBASE="$TMP" sh "$MOD/backup/restore.sh" "$@"; }
@@ -250,6 +259,18 @@ out=$(restore -b 2026-01-01_000000 -c s -y 2>&1); rc=$?
 expect "restore s hợp lệ" 0 "$rc"
 [ -f "$ROOTD/data/adb/service.d/10-test.sh" ] \
   && ok "script khởi động đã khôi phục" || bad "script khởi động đã khôi phục"
+
+# Archive bị sửa nhưng giữ sidecar cũ phải bị chặn trước khi ghi đè.
+cp "$DEST/2026-01-01_000000.tar.gz" "$DEST/2026-01-04_000000.tar.gz"
+sed 's/2026-01-01_000000/2026-01-04_000000/' \
+  "$DEST/2026-01-01_000000.tar.gz.sha256" > "$DEST/2026-01-04_000000.tar.gz.sha256"
+echo "tamper" >> "$DEST/2026-01-04_000000.tar.gz"
+echo "ban-cu" > "$ROOTD/data/adb/service.d/10-test.sh"
+out=$(restore -b 2026-01-04_000000 -c s -y 2>&1); rc=$?
+expect "restore archive sai SHA-256 bị chặn" 1 "$rc"
+[ "$(cat "$ROOTD/data/adb/service.d/10-test.sh")" = "ban-cu" ] \
+  && ok "SHA-256 sai không ghi đè dữ liệu hiện tại" || bad "SHA-256 sai không ghi đè dữ liệu hiện tại"
+rm -f "$DEST/2026-01-04_000000.tar.gz" "$DEST/2026-01-04_000000.tar.gz.sha256"
 
 # Archive appdata độc: s không được ghi đè trước khi kiểm appdata
 echo "ban-cu" > "$ROOTD/data/adb/service.d/10-test.sh"
@@ -298,6 +319,9 @@ ROOT="$ROOTD" sh "$MOD/backup/backup.sh" >/dev/null 2>&1; rc=$?
 expect "backup module thành công" 0 "$rc"
 n=$(ls "$DEST"/20*.tar.gz 2>/dev/null | wc -l)
 [ "$n" = 2 ] && ok "xoay vòng giữ đúng KEEP=2" || bad "xoay vòng giữ đúng KEEP=2 (n=$n)"
+latest=$(ls -1 "$DEST"/20*.tar.gz | sort | tail -n1)
+[ -s "$latest.sha256" ] && sha256sum -c "$latest.sha256" >/dev/null 2>&1 \
+  && ok "backup mới có SHA-256 hợp lệ" || bad "backup mới có SHA-256 hợp lệ"
 
 if [ "$FAIL" = 0 ]; then echo "TẤT CẢ TEST SCRIPT ĐẠT"; else echo "CÓ TEST SCRIPT HỎNG"; fi
 exit "$FAIL"
