@@ -544,10 +544,20 @@ object RootUtils {
         // thái cũ để khôi phục RO sau khi flash xong/thất bại.
         val realTarget = runSingleLine("readlink -f $quotedTarget 2>/dev/null").ifBlank { targetDevice }
         val roBefore = runSingleLine("blockdev --getro $quotedTarget 2>/dev/null")
+        // Không được suy đoán trạng thái bảo vệ. Nếu không đọc được RO,
+        // dừng trước mọi lệnh có thể thay đổi hoặc ghi vào phân vùng.
+        if (roBefore != "0" && roBefore != "1") {
+            onLog(
+                "LỖI AN TOÀN: Không xác định được trạng thái chỉ đọc của $targetLabel " +
+                    "(blockdev --getro trả về '${roBefore.ifBlank { "trống" }}'). Đã huỷ trước khi ghi.",
+                LogLevel.ERROR
+            )
+            return false
+        }
         val wasReadOnly = roBefore == "1"
         val devNode = realTarget.substringAfterLast('/')
-        if (roBefore == "1" || roBefore.isBlank()) {
-            onLog("Phân vùng $targetLabel đang ở trạng thái chỉ đọc (RO=${roBefore.ifBlank { "?" }}) — đang mở khóa ghi...", LogLevel.WARNING)
+        if (wasReadOnly) {
+            onLog("Phân vùng $targetLabel đang ở trạng thái chỉ đọc (RO=1) — đang mở khóa ghi...", LogLevel.WARNING)
             Shell.cmd("blockdev --setrw $quotedTarget 2>/dev/null || true").exec()
             if (realTarget != targetDevice) {
                 Shell.cmd("blockdev --setrw ${shellQuote(realTarget)} 2>/dev/null || true").exec()
@@ -558,11 +568,20 @@ object RootUtils {
                 ).exec()
             }
             val roAfter = runSingleLine("blockdev --getro $quotedTarget 2>/dev/null")
-            if (roAfter == "0") {
-                onLog("✓ Đã mở khóa quyền ghi block device (RO=0)", LogLevel.INFO)
-            } else {
-                onLog("⚠ Cảnh báo: blockdev --getro vẫn trả về '${roAfter.ifBlank { "?" }}' — kernel/update_engine có thể đang khóa phân vùng.", LogLevel.WARNING)
+            if (roAfter != "0") {
+                // Khôi phục ngay nếu kernel không cho mở khóa ghi.
+                Shell.cmd("blockdev --setro $quotedTarget 2>/dev/null || true").exec()
+                if (realTarget != targetDevice) {
+                    Shell.cmd("blockdev --setro ${shellQuote(realTarget)} 2>/dev/null || true").exec()
+                }
+                onLog(
+                    "LỖI AN TOÀN: Không mở được quyền ghi cho $targetLabel " +
+                        "(RO sau mở khóa='${roAfter.ifBlank { "trống" }}'). Đã huỷ flash.",
+                    LogLevel.ERROR
+                )
+                return false
             }
+            onLog("✓ Đã mở khóa quyền ghi block device (RO=0)", LogLevel.INFO)
         }
 
         try {
