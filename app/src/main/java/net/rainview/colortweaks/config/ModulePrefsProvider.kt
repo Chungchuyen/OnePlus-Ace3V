@@ -4,6 +4,7 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
+import android.os.Binder
 import android.os.Bundle
 
 class ModulePrefsProvider : ContentProvider() {
@@ -18,9 +19,14 @@ class ModulePrefsProvider : ContentProvider() {
         // Fail-closed: caller không xác định (null) hoặc ngoài app chính /
         // app Cài đặt nhúng đều bị từ chối.
         val callerPkg = callingPackage
-        if (callerPkg == null ||
-            (callerPkg != ctx.packageName && callerPkg != PrefKeys.SETTINGS_PKG)
-        ) {
+        val callerUid = Binder.getCallingUid()
+        val allowedPackage = callerPkg == ctx.packageName ||
+            callerPkg == PrefKeys.SETTINGS_PKG
+        // A package name alone is not an identity. Verify that the Binder
+        // UID actually owns the claimed package before accepting writes.
+        val uidOwnsPackage = callerPkg != null &&
+            ctx.packageManager.getPackagesForUid(callerUid)?.contains(callerPkg) == true
+        if (!allowedPackage || !uidOwnsPackage) {
             return result.apply { putBoolean(KEY_OK, false) }
         }
 
