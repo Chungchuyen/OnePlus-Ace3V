@@ -26,13 +26,23 @@ class RangeHttpClient(
     private class NonRetryableException(message: String) : IOException(message)
 
     companion object {
-        private val TRUSTED_HOST_MARKERS = listOf(
-            "oplus", "oppo", "realme", "coloros", "allawnofs", "gauss"
+        // Match complete DNS suffixes only. A hostname such as
+        // "oppo.attacker.example" must never be treated as an OPlus host.
+        private val TRUSTED_HOST_SUFFIXES = setOf(
+            "oplus.com",
+            "oppo.com",
+            "realme.com",
+            "coloros.com",
+            "allawnofs.com",
+            "gauss.com"
         )
 
         fun isTrustedOplusHost(host: String?): Boolean {
-            val lower = host?.lowercase().orEmpty()
-            return lower.isNotBlank() && TRUSTED_HOST_MARKERS.any { lower.contains(it) }
+            val normalized = host?.trim()?.trimEnd('.')?.lowercase().orEmpty()
+            if (normalized.isBlank() || normalized.any { it.isWhitespace() }) return false
+            return TRUSTED_HOST_SUFFIXES.any { suffix ->
+                normalized == suffix || normalized.endsWith(".$suffix")
+            }
         }
 
         fun requireHttps(urlStr: String): URL {
@@ -54,7 +64,9 @@ class RangeHttpClient(
     private fun openConnection(urlStr: String, method: String = "GET"): HttpURLConnection {
         val url = requireHttps(urlStr)
         return (url.openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = true
+            // Redirects are resolved by OtaResolver one hop at a time. Do not
+            // let HttpURLConnection forward custom headers without validation.
+            instanceFollowRedirects = false
             connectTimeout = connectTimeoutMillis
             readTimeout = readTimeoutMillis
             requestMethod = method
@@ -70,6 +82,11 @@ class RangeHttpClient(
     private fun checkFinalProtocol(conn: HttpURLConnection) {
         if (!conn.url.protocol.equals("https", ignoreCase = true)) {
             throw NonRetryableException("Máy chủ chuyển hướng sang kết nối không phải https — đã chặn.")
+        }
+        if (conn.responseCode in 300..399) {
+            throw NonRetryableException(
+                "Máy chủ còn yêu cầu chuyển hướng. Hãy resolve lại link OTA trước khi tải."
+            )
         }
     }
 
