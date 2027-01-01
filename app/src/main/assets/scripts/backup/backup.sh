@@ -84,7 +84,11 @@ log "Module LSPosed: $(wc -l < "$OUT/lsposed_modules.txt") (APK trong apks/)"
 if [ "$BACKUP_APPDATA" = "1" ] && [ -s "$OUT/lsposed_modules.txt" ]; then
   DPATHS=""
   while read -r pkg; do
-    printf '%s' "$pkg" | grep -Eq '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+
+    printf '%s' "$pkg" | grep -Eq '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$' || continue
+    # Khong sao luu data cua chinh Toolbox.
+    [ "$pkg" = "com.oneplus.ace3v" ] && continue
+    [ -d "$ROOT/data/data/$pkg" ] && [ ! -L "$ROOT/data/data/$pkg" ] && DPATHS="$DPATHS data/data/$pkg"
+  done < "$OUT/lsposed_modules.txt"
   if [ -n "$DPATHS" ]; then
     if { t tar -cf "$OUT/lsposed_appdata.tar" --exclude='cache' --exclude='code_cache' \
         -C "${ROOT:-/}" $DPATHS 2>>"$LOG" \
