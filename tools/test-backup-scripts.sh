@@ -323,7 +323,13 @@ expect "restore d bo qua data Toolbox" 0 "$rc"
   && ok "data module khac van duoc khoi phuc" || bad "data module khac van duoc khoi phuc"
 [ "$(cat "$ROOTD/data/data/com.oneplus.ace3v/files/settings.xml")" = "toolbox-hien-tai" ] \
   && ok "data Toolbox duoc giu nguyen" || bad "data Toolbox duoc giu nguyen"
-if grep -q '^force-stop com.oneplus.ace3v
+if grep -q '^force-stop com.oneplus.ace3v$' "$TMP/am.log"; then
+  bad "khong force-stop Toolbox"
+else
+  ok "khong force-stop Toolbox"
+fi
+
+out=$(restore -b 2026-01-03_000000 -c l -y 2>&1); rc=$?
 expect "restore l thiếu config exit lỗi" 1 "$rc"
 echo "$out" | grep -q ">> Xong" && bad "không in Xong giả" || ok "không in Xong giả"
 
