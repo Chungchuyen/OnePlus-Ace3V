@@ -610,14 +610,14 @@ fun ConfirmFlashBottomSheet(
                 negative = io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(strings.cancel) { onDismiss() },
                 neutral = if (hasDangerous) {
                     io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
-                        strings.confirmAndFlash, enabled = !hasArbUnknown || arbAck
-                    ) { onConfirm(arbAck) }
+                        strings.confirmAndFlash, enabled = (!hasArbUnknown || arbAck) && (!hasActiveSlot || activeSlotAck)
+                    ) { onConfirm(arbAck, activeSlotAck) }
                 } else null,
                 positive = if (hasDangerous) null else {
                     io.github.suqi8.coui.kmp.layout.DialogButtonBarAction(
                         strings.confirmAndFlash, recommended = true,
-                        enabled = !hasArbUnknown || arbAck
-                    ) { onConfirm(arbAck) }
+                        enabled = (!hasArbUnknown || arbAck) && (!hasActiveSlot || activeSlotAck)
+                    ) { onConfirm(arbAck, activeSlotAck) }
                 }
             )
         }
