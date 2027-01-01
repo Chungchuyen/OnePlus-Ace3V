@@ -634,7 +634,7 @@ bk_rm_plain() {
   case "$1" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz) ;; *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;; esac
   d=$(bk_dest)
   [ -f "$d/$1" ] && [ ! -L "$d/$1" ] || { echo "ERR: không thấy bản trần $1"; return 1; }
-  rm -f "$d/$1" || { echo "ERR: không xoá được bản trần $1"; return 1; }
+  rm -f "$d/$1" "$d/$1.sha256" || { echo "ERR: không xoá được bản trần $1"; return 1; }
   echo "OK: đã xoá bản trần $1"
 }
 # Mở thư mục chứa backup bằng trình quản lý tệp (DocumentsUI/ColorOS Files)
