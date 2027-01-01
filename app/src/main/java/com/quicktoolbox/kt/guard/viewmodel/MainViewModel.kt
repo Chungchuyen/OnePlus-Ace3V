@@ -754,12 +754,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "so the inactive slot cannot be told apart from the running one. Flash blocked."
             )
         }
-        if (slotSuffix.isNotBlank() && slotSuffix == activeSlotSuffix.trim()) {
-            fail(
-                "Không flash khe đang chạy. Chỉ flash khe chờ để máy còn đường khôi phục.",
-                "Refusing to flash the active slot. Flash the inactive slot only."
-            )
-        }
+        val isActiveSlotTarget = slotSuffix.isNotBlank() && slotSuffix == activeSlotSuffix.trim()
         if (slotSuffix.isBlank() && slotted) {
             fail(
                 "Phân vùng '$partition' có khe _a/_b trên máy này — hãy chọn khe chờ.",
@@ -801,6 +796,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "'$partition' thuộc chuỗi firmware khởi động: flash sai phiên bản/model có thể hard-brick (9008)."
                 } else {
                     "'$partition' is boot firmware: a mismatched image can hard-brick the device."
+                }
+            )
+        }
+        if (isActiveSlotTarget) {
+            warnings.add(
+                if (isVi) {
+                    "ĐÍCH LÀ KHE ĐANG CHẠY: ghi đè có thể khiến thiết bị không khởi động được. Phải tick xác nhận riêng trước khi flash."
+                } else {
+                    "TARGET IS THE ACTIVE SLOT: overwriting it may make the device unbootable. A separate acknowledgement is required."
                 }
             )
         }
@@ -877,7 +881,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isTemporaryFile = isTemporaryFile,
             warnings = warnings,
             arbSummary = arbSummary,
-            arbUnknown = arbUnknown
+            arbUnknown = arbUnknown,
+            isActiveSlotTarget = isActiveSlotTarget
         )
     }
 
@@ -901,15 +906,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectManualSlotTarget(target: SlotTarget) {
-        if (target == SlotTarget.ACTIVE) {
+        if (target == SlotTarget.ACTIVE && _uiState.value.deviceInfo.activeSlot !in listOf("_a", "_b")) {
             showSnackbar(
-                if (_uiState.value.language == AppLanguage.VI) {
-                    "Không flash khe đang chạy — chỉ flash khe chờ để máy còn đường khôi phục."
-                } else {
-                    "Flashing the active slot is blocked."
-                }
+                if (_uiState.value.language == AppLanguage.VI) "Không xác định được khe đang chạy."
+                else "Cannot determine the active slot."
             )
-            _uiState.update { it.copy(manualSlotTarget = SlotTarget.INACTIVE) }
             return
         }
         _uiState.update { it.copy(manualSlotTarget = target) }
@@ -981,8 +982,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 showSnackbar("Không xác định được Inactive Slot.")
                 return
             }
-            SlotTarget.ACTIVE -> {
-                showSnackbar("Không flash khe đang chạy — chỉ flash khe chờ.")
+            SlotTarget.ACTIVE -> state.deviceInfo.activeSlot.ifBlank {
+                showSnackbar("Không xác định được Active Slot.")
                 return
             }
             SlotTarget.NO_SUFFIX -> ""
@@ -1019,10 +1020,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(pendingConfirmJobs = null) }
     }
 
-    fun executeConfirmedJobs(arbUnknownConfirmed: Boolean = false) {
+    fun executeConfirmedJobs(
+        arbUnknownConfirmed: Boolean = false,
+        activeSlotConfirmed: Boolean = false
+    ) {
         val jobs = _uiState.value.pendingConfirmJobs ?: return
         // Fail-closed ngay ở cổng vào: có job ARB chưa đọc được mà sheet
         // chưa ghi nhận tick xác nhận cứng riêng thì không chạy job nào.
+        if (jobs.any { it.isActiveSlotTarget } && !activeSlotConfirmed) {
+            showSnackbar(
+                if (_uiState.value.language == AppLanguage.VI) {
+                    "Đích là khe đang chạy — hãy tick xác nhận riêng trước khi flash."
+                } else {
+                    "The target is the active slot — tick the separate acknowledgement before flashing."
+                }
+            )
+            return
+        }
         if (jobs.any { it.arbUnknown } && !arbUnknownConfirmed) {
             showSnackbar(
                 if (_uiState.value.language == AppLanguage.VI) {
@@ -1073,6 +1087,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         // nhận cứng riêng cho job ARB chưa đọc được; cờ này
                         // là bằng chứng xác nhận đó cho cổng fail-closed.
                         arbUnknownConfirmed = arbUnknownConfirmed,
+                        activeSlotConfirmed = activeSlotConfirmed,
                         onStepProgress = { subProgress, label ->
                             updateLogProgress(baseProgress + subProgress * stepWeight, label)
                         },
