@@ -556,6 +556,12 @@ object RootUtils {
         }
         val wasReadOnly = roBefore == "1"
         val devNode = realTarget.substringAfterLast('/')
+        val forceRoPath = "/sys/class/block/$devNode/force_ro"
+        val forceRoBefore = if (wasReadOnly && Regex("^[a-zA-Z0-9_]+$").matches(devNode)) {
+            runSingleLine("cat ${shellQuote(forceRoPath)} 2>/dev/null")
+        } else {
+            ""
+        }
         if (wasReadOnly) {
             onLog("Phân vùng $targetLabel đang ở trạng thái chỉ đọc (RO=1) — đang mở khóa ghi...", LogLevel.WARNING)
             Shell.cmd("blockdev --setrw $quotedTarget 2>/dev/null || true").exec()
@@ -640,16 +646,27 @@ object RootUtils {
         } finally {
             // Khôi phục RO như trước khi flash (mức an toàn: chỉ khi trước đó RO).
             if (wasReadOnly) {
+                // Restore the sysfs force_ro value exactly as observed before
+                // unlocking; do not assume it was 1 merely because blockdev said RO.
+                if (forceRoBefore == "0" || forceRoBefore == "1") {
+                    Shell.cmd(
+                        "if [ -w ${shellQuote(forceRoPath)} ]; then echo $forceRoBefore > ${shellQuote(forceRoPath)} 2>/dev/null; fi"
+                    ).exec()
+                }
                 Shell.cmd("blockdev --setro $quotedTarget 2>/dev/null || true").exec()
                 if (realTarget != targetDevice) {
                     Shell.cmd("blockdev --setro ${shellQuote(realTarget)} 2>/dev/null || true").exec()
                 }
-                if (Regex("^[a-zA-Z0-9_]+$").matches(devNode)) {
-                    Shell.cmd(
-                        "if [ -w /sys/class/block/$devNode/force_ro ]; then echo 1 > /sys/class/block/$devNode/force_ro 2>/dev/null || true; fi"
-                    ).exec()
+                val restoredRo = runSingleLine("blockdev --getro $quotedTarget 2>/dev/null")
+                if (restoredRo == "1") {
+                    onLog("✓ Đã xác minh khôi phục trạng thái chỉ đọc (RO) cho $targetLabel.", LogLevel.INFO)
+                } else {
+                    onLog(
+                        "LỖI NGHIÊM TRỌNG: Không xác minh được việc khôi phục RO cho $targetLabel " +
+                            "(RO='$restoredRo'). Không khởi động lại; cần kiểm tra trạng thái phân vùng.",
+                        LogLevel.ERROR
+                    )
                 }
-                onLog("✓ Đã khôi phục trạng thái chỉ đọc (RO) cho $targetLabel.", LogLevel.INFO)
             }
         }
     }
