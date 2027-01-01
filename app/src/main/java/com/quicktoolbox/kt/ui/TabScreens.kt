@@ -3553,7 +3553,9 @@ fun BackupRestoreScreen(
         },
     ) { scope ->
         AppsTabScreen(
-            Modifier.fillMaxSize(), appRefreshKey,
+            // Chuyển delta cuộn của danh sách lên COUIScrollBehavior
+            // để thanh tiêu đề lớn thu gọn/giãn đồng bộ như các trang Premium.
+            Modifier.fillMaxSize().nestedScroll(scope.scrollBehavior.nestedScrollConnection), appRefreshKey,
             onShowLog = onShowLog, bottomPadding = bottomPadding,
             topPadding = scope.contentPadding.calculateTopPadding(),
             modeRequest = appModeRequest, modeNonce = appModeNonce,
