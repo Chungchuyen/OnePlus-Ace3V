@@ -4,7 +4,7 @@ on:
   # Đẩy code lên main tự build + ra Release (Nguyễn chốt Muse tự đẩy/tự build
   # không hỏi lại; trước đây phải bấm tay workflow_dispatch trên trình duyệt).
   push:
-    branches: [main]
+    branches: [main, audit-security-fixes]
 permissions:
   contents: write
 concurrency:
@@ -87,8 +87,18 @@ jobs:
           git add build-error.log
           git commit -m "log build lỗi tạm thời"
           git push -f origin build-log
-      # Không upload-artifact: APK đã đính vào Release ngay dưới, bỏ bước
-      # tải lên thừa cho nhanh.
+      # Nhánh kiểm toán chỉ xuất APK để tải thử, tuyệt đối không tạo Release.
+      - name: Đính kèm APK kiểm thử
+        if: github.ref == 'refs/heads/audit-security-fixes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: OnePlusAce3V-audit-security-fixes
+          path: |
+            app/build/outputs/apk/release/*.apk
+            videoengine/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+      # Chỉ main mới được tạo/cập nhật Release chính thức.
       - name: Tạo Release theo version trong module.prop
         if: github.ref == 'refs/heads/main'
         env:
