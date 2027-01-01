@@ -453,9 +453,14 @@ do_net() {
       echo "wifi_std=$(wf_val 'Wi-Fi standard: ' "$wi")"
       # Chỉ đọc mật khẩu của mạng ĐANG KẾT NỐI, đối chiếu networkId để
       # không vô tình hiện mật khẩu của một mạng Wi-Fi đã lưu khác.
-      wifi_id=$(printf '%s' "$wi" | sed -nE 's/.*networkId[:= ]+(-?[0-9]+).*/\1/p' | head -n1)
+      # WifiInfo.toString() trên nhiều bản Android/ColorOS không có networkId,
+      # vì vậy luôn có phương án đối chiếu SSID với WifiConfigStore.xml.
+      wifi_id=$(printf '%s' "$wi" | sed -nE 's/.*[Nn]etwork[Ii]d[=: ]+(-?[0-9]+).*/\1/p' | head -n1)
+      wifi_ssid=$(printf '%s' "$wi" | sed -nE 's/.*SSID: "([^"]*)".*/\1/p' | head -n1)
       wifi_pw=""
       wifi_sec=$(wf_val 'Security type: ' "$wi")
+      # Một số bản dumpsys có in preSharedKey cùng networkId; dùng làm
+      # phương án nhanh, nhưng không phụ thuộc vào phần này để tìm mạng.
       if [ -n "$wifi_id" ] && [ "$wifi_id" -ge 0 ] 2>/dev/null; then
         wifi_pw=$(printf '%s\n' "$wifi_dump" | awk -v id="$wifi_id" '
           /Configured networks|mConfiguredNetworks/ { in_cfg=1 }
@@ -471,31 +476,44 @@ do_net() {
             if (line != "" && line != "*" && line != "null" && line != "<omitted>") print line
             exit
           }')
-        if [ -z "$wifi_pw" ]; then
-          for cfg in /data/misc/apexdata/com.android.wifi/WifiConfigStore.xml /data/misc/wifi/WifiConfigStore.xml; do
-            [ -r "$cfg" ] || continue
-            wifi_pw=$(awk -v id="$wifi_id" '
-              /<Network>/ { block=""; active=1 }
-              active { block=block $0 "\n" }
-              /<\/Network>/ && active {
-                if (block ~ ("name=\"NetworkId\" value=\"" id "\"")) {
-                  n=split(block, rows, "\n")
-                  for (i=1; i<=n; i++) if (rows[i] ~ /name="PreSharedKey"/) {
-                    line=rows[i]
-                    sub(/^.*<string[^>]*>/, "", line)
-                    sub(/<\/string>.*/, "", line)
-                    if (line ~ /^".*"$/) { sub(/^"/, "", line); sub(/"$/, "", line) }
-                    gsub(/&quot;/, "\"", line); gsub(/&amp;/, "\\&", line)
-                    gsub(/&lt;/, "<", line); gsub(/&gt;/, ">", line)
-                    if (line != "" && line != "*" && line != "null") print line
-                    exit
-                  }
+      fi
+      if [ -z "$wifi_pw" ]; then
+        for cfg in /data/misc/apexdata/com.android.wifi/WifiConfigStore.xml /data/misc/wifi/WifiConfigStore.xml; do
+          [ -r "$cfg" ] || continue
+          wifi_pw=$(awk -v ssid="$wifi_ssid" -v id="$wifi_id" '
+            /<Network>/ { block=""; active=1 }
+            active { block=block $0 "\n" }
+            /<\/Network>/ && active {
+              matched=0
+              if (id != "" && id ~ /^[0-9]+$/ && block ~ ("name=\"NetworkId\" value=\"" id "\"")) matched=1
+              n=split(block, rows, "\n")
+              for (i=1; i<=n; i++) {
+                if (rows[i] ~ /name="SSID"/) {
+                  name=rows[i]
+                  sub(/^.*<string[^>]*>/, "", name)
+                  sub(/<\/string>.*/, "", name)
+                  if (name ~ /^".*"$/) { sub(/^"/, "", name); sub(/"$/, "", name) }
+                  gsub(/&quot;/, "\"", name); gsub(/&amp;/, "\\&", name)
+                  gsub(/&lt;/, "<", name); gsub(/&gt;/, ">", name)
+                  if (ssid != "" && name == ssid) matched=1
                 }
-                active=0
-              }' "$cfg")
-            [ -n "$wifi_pw" ] && break
-          done
-        fi
+              }
+              if (matched) {
+                for (i=1; i<=n; i++) if (rows[i] ~ /name="PreSharedKey"/) {
+                  line=rows[i]
+                  sub(/^.*<string[^>]*>/, "", line)
+                  sub(/<\/string>.*/, "", line)
+                  if (line ~ /^".*"$/) { sub(/^"/, "", line); sub(/"$/, "", line) }
+                  gsub(/&quot;/, "\"", line); gsub(/&amp;/, "\\&", line)
+                  gsub(/&lt;/, "<", line); gsub(/&gt;/, ">", line)
+                  if (line != "" && line != "*" && line != "null" && line != "<omitted>") print line
+                  exit
+                }
+              }
+              active=0
+            }' "$cfg")
+          [ -n "$wifi_pw" ] && break
+        done
       fi
       if [ -n "$wifi_pw" ]; then
         echo "wifi_password=$wifi_pw"
