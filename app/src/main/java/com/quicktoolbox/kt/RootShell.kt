@@ -11,9 +11,29 @@ object RootShell {
 
     class Result(val code: Int, val out: String, val err: String)
 
-    // Mặc định chờ tối đa 60s: lệnh root treo (su chờ cấp quyền, script kẹt)
-    // không treo luồng gọi vô hạn. Việc dài (backup/restore) phải truyền
-    // timeoutMs lớn hơn rõ ràng; timeoutMs <= 0 vẫn chờ vô hạn như cũ.
+    private class CappedOutputStream(private val limit: Int) : ByteArrayOutputStream() {
+        @Volatile var truncated: Boolean = false
+            private set
+
+        @Synchronized
+        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            val remaining = (limit - count).coerceAtLeast(0)
+            if (remaining > 0) super.write(bytes, offset, minOf(length, remaining))
+            if (length > remaining) truncated = true
+        }
+
+        @Synchronized
+        override fun write(value: Int) {
+            if (count < limit) super.write(value) else truncated = true
+        }
+
+        @Synchronized
+        fun text(): String = toString("UTF-8") +
+            if (truncated) "\\n[output truncated]" else ""
+    }
+
+    // Mặc định chờ tối đa 60s và giới hạn output để lệnh lỗi không làm đầy RAM.
+    // Việc dài (backup/restore) phải truyền timeoutMs lớn hơn rõ ràng.
     fun run(cmd: String, timeoutMs: Long = 60_000L): Result {
         val p = try {
             ProcessBuilder("su", "-c", cmd).start()
@@ -21,18 +41,35 @@ object RootShell {
             return Result(NO_SU, "", e.message ?: "")
         }
         try { p.outputStream.close() } catch (_: IOException) {}
-        val out = ByteArrayOutputStream()
-        val err = ByteArrayOutputStream()
+        val out = CappedOutputStream(MAX_OUTPUT_BYTES)
+        val err = CappedOutputStream(MAX_OUTPUT_BYTES)
         val to = Thread { try { p.inputStream.copyTo(out) } catch (_: IOException) {} }
         val te = Thread { try { p.errorStream.copyTo(err) } catch (_: IOException) {} }
-        to.start(); te.start()
-        val done = if (timeoutMs > 0) p.waitFor(timeoutMs, TimeUnit.MILLISECONDS) else { p.waitFor(); true }
-        if (!done) {
-            p.destroyForcibly()
-            to.join(500); te.join(500)
-            return Result(TIMEOUT, out.toString("UTF-8"), err.toString("UTF-8"))
+        to.isDaemon = true
+        te.isDaemon = true
+        to.start()
+        te.start()
+
+        val done = if (timeoutMs > 0) {
+            p.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+        } else {
+            p.waitFor()
+            true
         }
-        to.join(2000); te.join(2000)
-        return Result(p.exitValue(), out.toString("UTF-8"), err.toString("UTF-8"))
+        if (!done) {
+            p.destroy()
+            if (p.isAlive) p.destroyForcibly()
+            try { p.inputStream.close() } catch (_: IOException) {}
+            try { p.errorStream.close() } catch (_: IOException) {}
+            to.join(500)
+            te.join(500)
+            return Result(TIMEOUT, out.text(), err.text())
+        }
+
+        to.join(2000)
+        te.join(2000)
+        return Result(p.exitValue(), out.text(), err.text())
     }
+
+    private const val MAX_OUTPUT_BYTES = 1024 * 1024
 }
