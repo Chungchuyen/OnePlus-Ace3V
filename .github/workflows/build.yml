@@ -87,17 +87,8 @@ jobs:
           git add build-error.log
           git commit -m "log build lỗi tạm thời"
           git push -f origin build-log
-      # Nhánh kiểm toán chỉ xuất APK để tải thử, tuyệt đối không tạo Release.
-      - name: Đính kèm APK kiểm thử
-        if: github.ref == 'refs/heads/audit-security-fixes'
-        uses: actions/upload-artifact@v4
-        with:
-          name: OnePlusAce3V-audit-security-fixes
-          path: |
-            app/build/outputs/apk/release/*.apk
-            videoengine/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 14
+      # Không upload APK lên Actions Artifacts để tránh tốn quota lưu trữ.
+      # APK chỉ được tạo trong runner và tự mất khi job kết thúc.
       # Chỉ main mới được tạo/cập nhật Release chính thức.
       - name: Tạo Release theo version trong module.prop
         if: github.ref == 'refs/heads/main'
