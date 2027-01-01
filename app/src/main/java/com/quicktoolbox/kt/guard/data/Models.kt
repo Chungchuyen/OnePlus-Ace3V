@@ -234,7 +234,9 @@ data class FlashJobItem(
      * fail-closed nếu chưa có xác nhận đó (không khoá hẳn: file/máy
      * không parse được OEM metadata vẫn flash được sau xác nhận riêng).
      */
-    val arbUnknown: Boolean = false
+    val arbUnknown: Boolean = false,
+    /** True khi đích flash là khe đang chạy; bắt buộc xác nhận riêng ở sheet. */
+    val isActiveSlotTarget: Boolean = false
 )
 
 enum class LogLevel {
