@@ -443,13 +443,67 @@ do_net() {
       ifc=$(ip route get 1.1.1.1 2>/dev/null | sed -nE 's/.* dev ([^ ]+).*/\1/p' | head -n1)
       case "$ifc" in wlan*) t=wifi;; '') t=none;; *) t=mobile;; esac
       echo "net_if=$ifc"; echo "net_type=$t"
-      wi=$(dumpsys wifi 2>/dev/null | grep -m1 'mWifiInfo')
+      wifi_dump=$(dumpsys wifi 2>/dev/null)
+      wi=$(printf '%s\n' "$wifi_dump" | grep -m1 'mWifiInfo')
       [ -n "$wi" ] || wi=$(cmd wifi status 2>/dev/null | grep -m1 'RSSI')
       echo "wifi_ssid=$(printf '%s' "$wi" | sed -nE 's/.*SSID: "([^"]*)".*/\1/p' | head -n1)"
       echo "wifi_rssi=$(wf_val 'RSSI: ' "$wi")"
       echo "wifi_link=$(wf_val 'Link speed: ' "$wi" | tr -cd '0-9')"
       echo "wifi_freq=$(wf_val 'Frequency: ' "$wi" | tr -cd '0-9')"
       echo "wifi_std=$(wf_val 'Wi-Fi standard: ' "$wi")"
+      # Chỉ đọc mật khẩu của mạng ĐANG KẾT NỐI, đối chiếu networkId để
+      # không vô tình hiện mật khẩu của một mạng Wi-Fi đã lưu khác.
+      wifi_id=$(printf '%s' "$wi" | sed -nE 's/.*networkId[:= ]+(-?[0-9]+).*/\1/p' | head -n1)
+      wifi_pw=""
+      wifi_sec=$(wf_val 'Security type: ' "$wi")
+      if [ -n "$wifi_id" ] && [ "$wifi_id" -ge 0 ] 2>/dev/null; then
+        wifi_pw=$(printf '%s\n' "$wifi_dump" | awk -v id="$wifi_id" '
+          /Configured networks|mConfiguredNetworks/ { in_cfg=1 }
+          in_cfg && /networkId[=: ]/ {
+            if ($0 ~ ("networkId[=: ]+" id "([^0-9]|$)")) selected=1
+            else if (selected) exit
+          }
+          in_cfg && selected && /preSharedKey[=:]/ {
+            line=$0
+            sub(/^.*preSharedKey[=:][[:space:]]*/, "", line)
+            sub(/[[:space:],]+$/, "", line)
+            if (line ~ /^"[^"]*"$/) { sub(/^"/, "", line); sub(/"$/, "", line) }
+            if (line != "" && line != "*" && line != "null" && line != "<omitted>") print line
+            exit
+          }')
+        if [ -z "$wifi_pw" ]; then
+          for cfg in /data/misc/apexdata/com.android.wifi/WifiConfigStore.xml /data/misc/wifi/WifiConfigStore.xml; do
+            [ -r "$cfg" ] || continue
+            wifi_pw=$(awk -v id="$wifi_id" '
+              /<Network>/ { block=""; active=1 }
+              active { block=block $0 "\n" }
+              /<\/Network>/ && active {
+                if (block ~ ("name=\"NetworkId\" value=\"" id "\"")) {
+                  n=split(block, rows, "\n")
+                  for (i=1; i<=n; i++) if (rows[i] ~ /name="PreSharedKey"/) {
+                    line=rows[i]
+                    sub(/^.*<string[^>]*>/, "", line)
+                    sub(/<\/string>.*/, "", line)
+                    if (line ~ /^".*"$/) { sub(/^"/, "", line); sub(/"$/, "", line) }
+                    gsub(/&quot;/, "\"", line); gsub(/&amp;/, "\\&", line)
+                    gsub(/&lt;/, "<", line); gsub(/&gt;/, ">", line)
+                    if (line != "" && line != "*" && line != "null") print line
+                    exit
+                  }
+                }
+                active=0
+              }' "$cfg")
+            [ -n "$wifi_pw" ] && break
+          done
+        fi
+      fi
+      if [ -n "$wifi_pw" ]; then
+        echo "wifi_password=$wifi_pw"
+      elif [ "$wifi_sec" = "0" ]; then
+        echo "wifi_password_state=open"
+      else
+        echo "wifi_password_state=unavailable"
+      fi
       tr=$(dumpsys telephony.registry 2>/dev/null | grep 'mSignalStrength')
       nr_rsrp=$(sig_val ssRsrp "$tr"); [ -n "$nr_rsrp" ] || nr_rsrp=$(sig_val csiRsrp "$tr")
       nr_rsrq=$(sig_val ssRsrq "$tr"); [ -n "$nr_rsrq" ] || nr_rsrq=$(sig_val csiRsrq "$tr")

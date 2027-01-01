@@ -129,6 +129,9 @@ fun CouiPage(
     // ghi backdrop như cũ.
     isRefreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
+    // Cho phép trang nhúng đặt vòng chỉ báo thấp hơn header cố định của
+    // khung chính dù embeddedTopInset của danh sách đang là 0.
+    refreshIndicatorTopPadding: Dp? = null,
     // Nội dung pager (v1.5.4, tab Tải xuống): segmented tabs + pager
     // không lồng được trong LazyColumn của trang (chiều cao vô hạn),
     // nên trang nhận nguyên khối composable thay cho danh sách chung.
@@ -271,8 +274,8 @@ fun CouiPage(
                     topAppBarScrollBehavior = scrollBehavior,
                     // Vòng kéo-làm-mới dưới cả thẻ tên app của khung lẫn
                     // thanh tiêu đề riêng (nếu hiện), không chui sau kính.
-                    indicatorTopPadding = embeddedTopInset +
-                        (if (topBarVisible) headerHeight else 0.dp),
+                    indicatorTopPadding = refreshIndicatorTopPadding
+                        ?: (embeddedTopInset + (if (topBarVisible) headerHeight else 0.dp)),
                 ) { embeddedList() }
             } else {
                 embeddedList()
@@ -479,7 +482,8 @@ fun CouiPage(
                         onRefresh = onRefresh,
                         modifier = Modifier.fillMaxSize(),
                         topAppBarScrollBehavior = scrollBehavior,
-                        indicatorTopPadding = padding.calculateTopPadding(),
+                        indicatorTopPadding = refreshIndicatorTopPadding
+                            ?: padding.calculateTopPadding(),
                     ) { pageList() }
                 } else {
                     pageList()

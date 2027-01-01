@@ -311,6 +311,7 @@ fun CompanionManagerScreen(
         embeddedBottomInset = bottomPadding,
         snackbarHostState = snackbarHostState,
         isRefreshing = refreshState.isRefreshing,
+        refreshIndicatorTopPadding = if (embedded) topPadding else null,
         onRefresh = {
             scope.launch {
                 refreshState.run {

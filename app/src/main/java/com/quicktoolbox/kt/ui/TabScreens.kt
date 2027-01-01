@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,6 +77,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -2050,14 +2052,24 @@ fun NetworkTabScreen(
                     "Đang dùng",
                     when {
                         !hasNet -> if (d.isEmpty()) "—" else "Không có mạng"
-                        wifi -> "Wi-Fi" + (d["wifi_ssid"]?.takeIf {
-                            it.isNotBlank() && !it.contains("unknown", ignoreCase = true)
-                        }?.let { " · $it" } ?: "")
+                        wifi -> {
+                            val ssid = d["wifi_ssid"]?.takeIf {
+                                it.isNotBlank() && !it.contains("unknown", ignoreCase = true)
+                            }
+                            val password = d["wifi_password"]?.takeIf { it.isNotBlank() }
+                            val passwordInfo = when {
+                                password != null -> "Mật khẩu: $password"
+                                d["wifi_password_state"] == "open" -> "Mạng mở"
+                                else -> "Mật khẩu: chưa đọc được"
+                            }
+                            "Wi-Fi" + (ssid?.let { " · $it" } ?: "") + " · $passwordInfo"
+                        }
                         else -> "Dữ liệu di động" +
                             (d["mob_op"]?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") +
                             (d["mob_tech"]?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
                     },
-                    Modifier.fillMaxWidth()
+                    Modifier.fillMaxWidth(),
+                    singleLine = true
                 )
                 Spacer(Modifier.height(8.dp))
                 val tiles: List<Pair<String, String>> = when {
@@ -2289,7 +2301,13 @@ private fun DnsChip(
 }
 
 @Composable
-private fun NetTile(label: String, value: String, modifier: Modifier = Modifier, big: Boolean = false) {
+private fun NetTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    big: Boolean = false,
+    singleLine: Boolean = false
+) {
     val colors = AquamorphicTheme.colors
     Column(
         modifier.clip(RoundedCornerShape(colors.innerRadius))
@@ -2298,8 +2316,16 @@ private fun NetTile(label: String, value: String, modifier: Modifier = Modifier,
     ) {
         Text(label, fontSize = 11.5.sp, color = colors.textSecondary)
         Text(
-            value, fontSize = if (big) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold,
-            color = colors.textPrimary, modifier = Modifier.padding(top = 2.dp)
+            value,
+            fontSize = if (big) 17.sp else 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.textPrimary,
+            maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+            softWrap = !singleLine,
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.padding(top = 2.dp).then(
+                if (singleLine) Modifier.horizontalScroll(rememberScrollState()) else Modifier
+            )
         )
     }
 }
