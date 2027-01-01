@@ -103,7 +103,19 @@ fi
 NMOD=$(wc -l < "$OUT/lsposed_modules.txt" 2>/dev/null)
 ARC="$DEST/$STAMP.tar.gz"
 if t tar -czf "$ARC.tmp" -C "$DEST" "$STAMP" 2>>"$LOG" && t tar -tzf "$ARC.tmp" >/dev/null 2>&1 && mv "$ARC.tmp" "$ARC"; then
-  rm -rf "$OUT"; FINAL="$ARC"; log "OK nen $STAMP.tar.gz"
+  # Ghi SHA-256 riêng, chỉ coi backup thành công khi cả archive và checksum
+  # đã được tạo nguyên vẹn. Sidecar có tên file để tránh ghép nhầm bản.
+  HASH=$(sha256sum "$ARC" 2>/dev/null | awk '{print $1}')
+  case "$HASH" in
+    [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]*) ;;
+    *) HASH="" ;;
+  esac
+  if [ "${#HASH}" = 64 ] && printf '%s  %s\n' "$HASH" "$(basename "$ARC")" > "$ARC.sha256.tmp" && mv "$ARC.sha256.tmp" "$ARC.sha256"; then
+    rm -rf "$OUT"; FINAL="$ARC"; log "OK nen + SHA-256 $STAMP.tar.gz"
+  else
+    rm -f "$ARC.sha256.tmp"; FINAL="$ARC"; OK=0
+    log "LOI tao SHA-256 cho $STAMP.tar.gz (giu archive, danh dau partial)"
+  fi
 else
   rm -f "$ARC.tmp"; FINAL="$OUT"; OK=0; log "LOI khi nen $STAMP.tar.gz (giu lai thu muc $OUT)"
 fi
@@ -112,6 +124,7 @@ fi
 # thuong trong danh sach khoi phuc (giu lai de xem log/xoa tay).
 if [ "$OK" != 1 ]; then
   if [ -e "$FINAL" ] && mv "$FINAL" "$FINAL.partial" 2>/dev/null; then
+    [ -f "$FINAL.sha256" ] && mv "$FINAL.sha256" "$FINAL.partial.sha256" 2>/dev/null
     FINAL="$FINAL.partial"; log "Ban backup loi da danh dau: $FINAL"
   fi
 fi
