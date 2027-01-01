@@ -7,6 +7,7 @@ import android.provider.OpenableColumns
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 
 class GuardProfileManager(private val context: Context) {
 
@@ -100,11 +101,7 @@ class GuardProfileManager(private val context: Context) {
             }
 
             val sha256 = RootUtils.computeFileSha256(tempFile)
-            if (targetFile.exists()) targetFile.delete()
-            if (!tempFile.renameTo(targetFile)) {
-                tempFile.copyTo(targetFile, overwrite = true)
-                tempFile.delete()
-            }
+            replacePreservingPrevious(tempFile, targetFile)
 
             val meta = PartitionFileMeta(
                 partitionName = partition.partitionName,
@@ -218,11 +215,7 @@ class GuardProfileManager(private val context: Context) {
                 rejected.add(part.defaultFileName)
                 continue
             }
-            if (targetFile.exists()) targetFile.delete()
-            if (!tempFile.renameTo(targetFile)) {
-                tempFile.copyTo(targetFile, overwrite = true)
-                tempFile.delete()
-            }
+            replacePreservingPrevious(tempFile, targetFile)
 
             val meta = PartitionFileMeta(
                 partitionName = part.partitionName,
@@ -302,7 +295,43 @@ class GuardProfileManager(private val context: Context) {
             }
             root.put(partition.partitionName, obj)
         }
-        metaFile.writeText(root.toString(2))
+        val temp = File(profileDir, ".profile_meta.tmp-${System.nanoTime()}")
+        try {
+            FileOutputStream(temp).use { stream ->
+                stream.write(root.toString(2).toByteArray(Charsets.UTF_8))
+                stream.flush()
+                stream.fd.sync()
+            }
+            replacePreservingPrevious(temp, metaFile)
+        } catch (e: Exception) {
+            temp.delete()
+            throw e
+        }
+    }
+
+    /**
+     * Replace a file without deleting the previous good copy first.
+     * If installing the staged file fails, restore the old file.
+     */
+    private fun replacePreservingPrevious(staged: File, target: File) {
+        if (!staged.isFile || staged.length() <= 0L) {
+            throw IOException("File tạm không hợp lệ: ${staged.name}")
+        }
+        val backup = File(target.parentFile, ".${target.name}.previous-${System.nanoTime()}")
+        val hadTarget = target.exists()
+        if (hadTarget && !target.renameTo(backup)) {
+            throw IOException("Không thể giữ bản cũ của ${target.name}")
+        }
+        if (!staged.renameTo(target)) {
+            val restored = !hadTarget || backup.renameTo(target)
+            if (!restored) {
+                throw IOException("Không cài được file mới; bản cũ vẫn được giữ tại ${backup.name}")
+            }
+            throw IOException("Không thể cài file mới ${target.name}; đã khôi phục bản cũ")
+        }
+        if (hadTarget && backup.exists() && !backup.delete()) {
+            android.util.Log.w("GuardProfileManager", "Không xoá được file dự phòng ${backup.name}")
+        }
     }
 }
 
