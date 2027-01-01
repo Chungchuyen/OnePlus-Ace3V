@@ -108,6 +108,7 @@ if t tar -czf "$ARC.tmp" -C "$DEST" "$STAMP" 2>>"$LOG" && t tar -tzf "$ARC.tmp" 
   HASH=$(sha256sum "$ARC" 2>/dev/null | awk '{print $1}')
   [ -n "$HASH" ] || HASH=$(toybox sha256sum "$ARC" 2>/dev/null | awk '{print $1}')
   case "$HASH" in *[!0-9a-fA-F]*|'') HASH="" ;; esac
+  rm -f "$ARC.sha256.tmp"
   if [ "${#HASH}" = 64 ] && printf '%s  %s\n' "$HASH" "$(basename "$ARC")" > "$ARC.sha256.tmp" && mv "$ARC.sha256.tmp" "$ARC.sha256"; then
     rm -rf "$OUT"; FINAL="$ARC"; log "OK nen + SHA-256 $STAMP.tar.gz"
   else
