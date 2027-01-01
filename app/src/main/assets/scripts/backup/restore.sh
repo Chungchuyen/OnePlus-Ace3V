@@ -107,6 +107,7 @@ esac
 echo ">> Dung ban: $BK"
 
 # ---- 2. Chon thanh phan ----
+if [ "$VERIFY_ONLY" != 1 ]; then
 if [ -z "$COMP" ]; then
   cat <<'MENU'
 Chon thanh phan can khoi phuc (go cac chu cai, a = tat ca):
@@ -119,6 +120,7 @@ MENU
 fi
 [ "$COMP" = a ] && COMP=skld
 [ -n "$COMP" ] || die "Chua chon gi"
+fi
 
 # ---- 3. Giai nen ra thu muc tam ----
 TMP="$TMPBASE/rootbackup_restore_$$"
