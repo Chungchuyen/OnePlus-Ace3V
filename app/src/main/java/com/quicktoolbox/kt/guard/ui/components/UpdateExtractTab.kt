@@ -160,7 +160,12 @@ fun UpdateAndExtractTabContent(
                 }
 
                 com.quicktoolbox.kt.guard.ui.components.AppButton(
-                    label = if (isVi) "Đang đọc bảng phân vùng..." else "Reading payload manifest...",
+                    label = when {
+                        isScanningPayload && isVi -> "Đang đọc bảng phân vùng…"
+                        isScanningPayload -> "Reading partition table…"
+                        isVi -> "Đọc bảng phân vùng"
+                        else -> "Read partition table"
+                    },
                     onClick = {
                         val trimmed = payloadUrlInput.trim()
                         if (trimmed.isNotBlank()) {
