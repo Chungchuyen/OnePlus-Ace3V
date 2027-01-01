@@ -270,6 +270,12 @@ expect "restore s hợp lệ" 0 "$rc"
 [ -f "$ROOTD/data/adb/service.d/10-test.sh" ] \
   && ok "script khởi động đã khôi phục" || bad "script khởi động đã khôi phục"
 
+# Chế độ chỉ kiểm tra manifest không được ghi dữ liệu.
+out=$(restore -b 2026-01-01_000000 -v 2>&1); rc=$?
+expect "verify-only manifest hợp lệ" 0 "$rc"
+echo "$out" | grep -q "SHA-256 manifest hop le" \
+  && ok "verify-only báo manifest hợp lệ" || bad "verify-only báo manifest hợp lệ"
+
 # Archive bị sửa: manifest bên trong phải phát hiện sai lệch trước khi ghi đè.
 cp "$DEST/2026-01-01_000000.tar.gz" "$DEST/2026-01-04_000000.tar.gz"
 python3 - "$DEST/2026-01-04_000000.tar.gz" <<'PY'
@@ -332,7 +338,7 @@ ls "$DEST"/*.partial >/dev/null 2>&1 \
   && ok "bản backup lỗi đánh dấu .partial" || bad "bản backup lỗi đánh dấu .partial"
 
 # backup thành công: tạo .tar.gz đọc được + xoay vòng giữ KEEP=2
-rm -f "$DEST"/*.partial "$DEST"/2026-*.tar.gz
+rm -rf "$DEST"/*.partial "$DEST"/2026-*.tar.gz
 ROOT="$ROOTD" sh "$MOD/backup/backup.sh" >/dev/null 2>&1; rc=$?
 expect "backup module thành công" 0 "$rc"
 n=$(ls "$DEST"/20*.tar.gz 2>/dev/null | wc -l)
