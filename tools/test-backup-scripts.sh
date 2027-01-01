@@ -320,7 +320,7 @@ expect "backup module thành công" 0 "$rc"
 n=$(ls "$DEST"/20*.tar.gz 2>/dev/null | wc -l)
 [ "$n" = 2 ] && ok "xoay vòng giữ đúng KEEP=2" || bad "xoay vòng giữ đúng KEEP=2 (n=$n)"
 latest=$(ls -1 "$DEST"/20*.tar.gz | sort | tail -n1)
-[ -s "$latest.sha256" ] && sha256sum -c "$latest.sha256" >/dev/null 2>&1 \
+[ -s "$latest.sha256" ] && (cd "$DEST" && sha256sum -c "$(basename "$latest").sha256") >/dev/null 2>&1 \
   && ok "backup mới có SHA-256 hợp lệ" || bad "backup mới có SHA-256 hợp lệ"
 
 if [ "$FAIL" = 0 ]; then echo "TẤT CẢ TEST SCRIPT ĐẠT"; else echo "CÓ TEST SCRIPT HỎNG"; fi
