@@ -3980,6 +3980,22 @@ fun ModuleTabScreen(
                                         },
                                         fontSize = 12.sp, color = colors.textSecondary
                                     )
+                                    Spacer(Modifier.height(6.dp))
+                                    PillButton("Kiểm tra SHA-256", enabled = busyKey == null) {
+                                        busyKey = "mrverify"
+                                        scope.launch {
+                                            val result = tb("bk verify $name")
+                                            val detail = (result.out + "\n" + result.err).trim()
+                                            toast(
+                                                ctx,
+                                                if (result.code == 0) "Đã xác minh: SHA-256 khớp"
+                                                else "Không xác minh được: " +
+                                                    detail.lineSequence().lastOrNull { it.isNotBlank() }
+                                                        .orEmpty().take(140)
+                                            )
+                                            busyKey = null
+                                        }
+                                    }
                                 }
                             }
                             }
