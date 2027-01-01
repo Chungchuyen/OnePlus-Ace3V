@@ -53,7 +53,7 @@
     </queries>
 
     <application
-        android:name=".QuickToolboxApp"
+        android:name=".OnePlusAce3VApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"

@@ -3,8 +3,8 @@ package com.quicktoolbox.kt
 import android.app.Application
 import com.topjohnwu.superuser.Shell
 
-/** Cấu hình libsu cho phần OnePlus Guard (phần QuickToolbox gốc vẫn dùng RootShell `su -c`). */
-class QuickToolboxApp : Application() {
+/** Cấu hình libsu cho phần OnePlus Guard (phần lõi OnePlus Ace3V vẫn dùng RootShell `su -c`). */
+class OnePlusAce3VApp : Application() {
     override fun onCreate() {
         super.onCreate()
         // Nhật ký hoạt động toàn app: chỉ giữ context để ghi sự kiện quan trọng.
