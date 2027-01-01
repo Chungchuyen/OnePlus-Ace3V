@@ -279,6 +279,13 @@ fun PartitionExtractPickerSheet(
         else shownPicker.partitions.filter { it.name.contains(searchQuery.trim(), ignoreCase = true) }
     }
 
+    // Ưu tiên hiển thị các phân vùng đã chọn ở đầu danh sách.
+    // sortedByDescending giữ nguyên thứ tự gốc trong từng nhóm.
+    val selectedSnapshot = selectedNames.toSet()
+    val orderedPartitions = remember(filtered, selectedSnapshot) {
+        filtered.sortedByDescending { it.name in selectedSnapshot }
+    }
+
     GuardSheet(onDismiss = onDismiss, show = picker != null) {
 
         Column(
@@ -344,7 +351,7 @@ fun PartitionExtractPickerSheet(
                     .heightIn(max = 220.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(filtered, key = { it.name }) { part ->
+                items(orderedPartitions, key = { it.name }) { part ->
                     val checked = part.name in selectedNames
                     Row(
                         modifier = Modifier
