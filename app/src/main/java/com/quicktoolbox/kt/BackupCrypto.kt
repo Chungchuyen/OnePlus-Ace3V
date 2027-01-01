@@ -19,7 +19,7 @@ import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.SecretKeySpec
+import javax.crypto.SecretKey
 
 /**
  * Mã hoá file backup bằng mật khẩu người dùng tự đặt (Nguyễn chốt
@@ -374,15 +374,36 @@ object BackupCrypto {
         }
     }
 
-    private fun deriveKey(password: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {
+    /**
+     * Key bytes owned by this class can be wiped deterministically. JCE may
+     * still make provider-internal copies while a Cipher is initialized.
+     */
+    private class WipeableAesKey(private val material: ByteArray) : SecretKey {
+        @Volatile private var destroyed = false
+
+        override fun getAlgorithm(): String = "AES"
+        override fun getFormat(): String = "RAW"
+        override fun getEncoded(): ByteArray = material.copyOf()
+
+        fun wipe() {
+            material.fill(0)
+            destroyed = true
+        }
+
+        fun isWiped(): Boolean = destroyed
+    }
+
+    private fun deriveKey(password: CharArray, salt: ByteArray, iterations: Int): WipeableAesKey {
         val spec = PBEKeySpec(password, salt, iterations, KEY_BITS)
         try {
             val encoded = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
                 .generateSecret(spec).encoded
                 ?: throw IOException("Không suy được khoá từ mật khẩu")
-            val key = SecretKeySpec(encoded, "AES")
-            encoded.fill(0)
-            return key
+            return try {
+                WipeableAesKey(encoded.copyOf())
+            } finally {
+                encoded.fill(0)
+            }
         } finally {
             spec.clearPassword()
         }
@@ -424,11 +445,7 @@ object BackupCrypto {
         }
     }
 
-    private fun wipeKey(key: SecretKeySpec) {
-        try {
-            key.encoded?.fill(0)
-        } catch (_: Exception) {
-            // SecretKeySpec có thể trả bản sao; bỏ qua nếu provider chặn.
-        }
+    private fun wipeKey(key: WipeableAesKey) {
+        key.wipe()
     }
 }
