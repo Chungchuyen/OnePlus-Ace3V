@@ -286,6 +286,9 @@ if has d; then
     while read -r pkg; do
       [ -n "$pkg" ] || continue
       okpkg "$pkg" || { fail_comp d "$pkg: ten goi khong hop le"; continue; }
+      # Bao ve chinh Toolbox, ke ca backup cu co ten package nay.
+      # Khong force-stop hoac ghi de data cua app dang thuc hien restore.
+      [ "$pkg" = "com.oneplus.ace3v" ] && { echo "   = $pkg (bo qua data cua Toolbox)"; continue; }
       if ! pm path "$pkg" >/dev/null 2>&1; then fail_comp d "$pkg chua cai (khoi phuc k truoc)"; continue; fi
       { [ -d "$TMP/ad/data/data/$pkg" ] && [ ! -L "$TMP/ad/data/data/$pkg" ]; } || { fail_comp d "$pkg: ban backup khong co du lieu"; continue; }
       { [ -d "$ROOT/data/data/$pkg" ] && [ ! -L "$ROOT/data/data/$pkg" ]; } || { fail_comp d "$pkg: khong co thu muc du lieu tren may"; continue; }
