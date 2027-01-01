@@ -351,7 +351,7 @@ object RootUtils {
 
     /**
      * Flash một phân vùng với cổng an toàn đầy đủ (kiểm toán v1.3.3 G-C1/G-C2/G-T2/G-T12):
-     * cấm phân vùng nhạy cảm, cấm khe đang chạy, kiểm magic, tính lại SHA-256
+     * cấm phân vùng nhạy cảm, yêu cầu xác nhận riêng khi ghi khe đang chạy, kiểm magic, tính lại SHA-256
      * trước khi ghi và chặn nếu lệch SHA đã lưu, cổng ARB cho abl/xbl/xbl_config
      * (chặn hạ ARB), zero-fill đuôi phân vùng, verify đọc lại toàn phân vùng,
      * khôi phục trạng thái RO sau khi xong.
@@ -363,6 +363,7 @@ object RootUtils {
         // chưa đọc được ở sheet xác nhận flash. Mặc định false =
         // fail-closed: ARB không đọc được thì chặn trước khi ghi.
         arbUnknownConfirmed: Boolean = false,
+        activeSlotConfirmed: Boolean = false,
         onStepProgress: (Float, String) -> Unit,
         onLog: (String, LogLevel) -> Unit
     ): Boolean {
@@ -403,14 +404,18 @@ object RootUtils {
             )
             return false
         }
-        if (item.slotSuffix.isNotBlank() &&
-            item.slotSuffix == activeSlotSuffix.trim()
-        ) {
+        if (item.slotSuffix.isNotBlank() && item.slotSuffix == activeSlotSuffix.trim()) {
+            if (!activeSlotConfirmed) {
+                onLog(
+                    "LỖI AN TOÀN: $targetLabel là khe đang chạy. Cần xác nhận riêng trong hộp thoại trước khi ghi.",
+                    LogLevel.ERROR
+                )
+                return false
+            }
             onLog(
-                "LỖI AN TOÀN: $targetLabel là khe đang chạy. Chỉ flash khe chờ để máy còn đường khôi phục.",
-                LogLevel.ERROR
+                "⚠ ĐÃ XÁC NHẬN: đang ghi trực tiếp vào khe đang chạy $targetLabel. Lỗi ảnh có thể khiến máy không khởi động được.",
+                LogLevel.WARNING
             )
-            return false
         }
         if (item.slotSuffix.isBlank() && slotted) {
             onLog(
