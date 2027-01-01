@@ -30,7 +30,11 @@ case "$1 $2" in
 esac
 exit 0
 EOF
-printf '#!/bin/sh\nexit 0\n' > "$BIN/am"
+cat > "$BIN/am" <<EOF
+#!/bin/sh
+echo "\$*" >> "$TMP/am.log"
+exit 0
+EOF
 printf '#!/bin/sh\necho "versionName=1.0"; echo "versionCode=1"; echo "userId=10123"\n' > "$BIN/dumpsys"
 printf '#!/bin/sh\necho 34\n' > "$BIN/getprop"
 printf '#!/bin/sh\nexit 0\n' > "$BIN/restorecon"
@@ -215,12 +219,15 @@ adb = tar_bytes([
     ("data/adb/service.d/10-test.sh", b"echo hi\n"),
     ("data/adb/lspd/config/modules_config.db", b"db"),
 ])
-appdata = tar_bytes([("data/data/com.example.app/files/x.txt", b"x")])
+appdata = tar_bytes([
+    ("data/data/com.example.app/files/x.txt", b"x"),
+    ("data/data/com.oneplus.ace3v/files/settings.xml", b"old-toolbox-settings"),
+])
 stamp = "2026-01-01_000000"
 with tarfile.open(os.path.join(dest, stamp + ".tar.gz"), "w:gz") as t:
     for name, data in [(f"{stamp}/adb_root.tar", adb),
                        (f"{stamp}/lsposed_appdata.tar", appdata),
-                       (f"{stamp}/lsposed_modules.txt", b"com.example.app\n")]:
+                       (f"{stamp}/lsposed_modules.txt", b"com.example.app\ncom.oneplus.ace3v\n")]:
         ti = tarfile.TarInfo(name); ti.size = len(data)
         t.addfile(ti, io.BytesIO(data))
 # Bản có appdata độc (symlink đích chứa ' -> ') + s hợp lệ
@@ -302,6 +309,68 @@ out=$(restore -b 2026-01-02_000000 -c sd -y 2>&1); rc=$?
 expect "appdata độc bị từ chối" 1 "$rc"
 [ "$(cat "$ROOTD/data/adb/service.d/10-test.sh")" = "ban-cu" ] \
   && ok "kiểm toàn archive trước mọi ghi đè" || bad "kiểm toàn archive trước mọi ghi đè"
+
+
+# Restore data: khong duoc force-stop hay ghi de data cua chinh Toolbox,
+# nhung van phai khoi phuc data cua module khac trong cung backup.
+mkdir -p "$ROOTD/data/data/com.example.app/files" "$ROOTD/data/data/com.oneplus.ace3v/files"
+echo "data-cu" > "$ROOTD/data/data/com.example.app/files/x.txt"
+echo "toolbox-hien-tai" > "$ROOTD/data/data/com.oneplus.ace3v/files/settings.xml"
+: > "$TMP/am.log"
+out=$(restore -b 2026-01-01_000000 -c d -y 2>&1); rc=$?
+expect "restore d bo qua data Toolbox" 0 "$rc"
+[ "$(cat "$ROOTD/data/data/com.example.app/files/x.txt")" = "x" ] \
+  && ok "data module khac van duoc khoi phuc" || bad "data module khac van duoc khoi phuc"
+[ "$(cat "$ROOTD/data/data/com.oneplus.ace3v/files/settings.xml")" = "toolbox-hien-tai" ] \
+  && ok "data Toolbox duoc giu nguyen" || bad "data Toolbox duoc giu nguyen"
+grep -q '^force-stop com.oneplus.ace3v
+out=$(restore -b 2026-01-03_000000 -c l -y 2>&1); rc=$?
+expect "restore l thiếu config exit lỗi" 1 "$rc"
+echo "$out" | grep -q ">> Xong" && bad "không in Xong giả" || ok "không in Xong giả"
+
+# Boot Helper thiếu -> tự cài + xếp hàng đợi
+out=$(restore -b 2026-01-01_000000 -c l -y 2>&1); rc=$?
+expect "restore l tự cài Boot Helper" 0 "$rc"
+[ -f "$ROOTD/data/adb/modules/quick_toolbox_boot/post-fs-data.sh" ] \
+  && [ -f "$ROOTD/data/adb/rootbackup_pending/lspd_config/modules_config.db" ] \
+  && ok "Boot Helper + hàng đợi config sẵn sàng" \
+  || bad "Boot Helper + hàng đợi config sẵn sàng"
+
+# Boot Helper bị disable -> báo rõ, exit lỗi
+touch "$ROOTD/data/adb/modules/quick_toolbox_boot/disable"
+out=$(restore -b 2026-01-01_000000 -c l -y 2>&1); rc=$?
+expect "Boot Helper disable exit lỗi" 1 "$rc"
+echo "$out" | grep -q "Boot Helper" && ok "báo rõ Boot Helper bị tắt" || bad "báo rõ Boot Helper bị tắt"
+rm -f "$ROOTD/data/adb/modules/quick_toolbox_boot/disable"
+
+# backup.sh: lỗi không xoay vòng xoá bản cũ tốt
+mkdir -p "$ROOTD/data/adb/lspd/config"
+echo db > "$ROOTD/data/adb/lspd/config/modules_config.db"
+echo old1 > "$DEST/2020-01-01_000000.tar.gz"
+echo old2 > "$DEST/2020-01-02_000000.tar.gz"
+# ROOT rỗng -> không có thành phần root nào -> backup lỗi
+mkdir -p "$TMP/emptyroot"
+ROOT="$TMP/emptyroot" sh "$MOD/backup/backup.sh" >/dev/null 2>&1; rc=$?
+expect "backup thiếu thành phần exit lỗi" 1 "$rc"
+[ -f "$DEST/2020-01-01_000000.tar.gz" ] && [ -f "$DEST/2020-01-02_000000.tar.gz" ] \
+  && ok "backup lỗi không xoá bản cũ tốt" || bad "backup lỗi không xoá bản cũ tốt"
+ls "$DEST"/*.partial >/dev/null 2>&1 \
+  && ok "bản backup lỗi đánh dấu .partial" || bad "bản backup lỗi đánh dấu .partial"
+
+# backup thành công: tạo .tar.gz đọc được + xoay vòng giữ KEEP=2
+rm -rf "$DEST"/*.partial "$DEST"/2026-*.tar.gz
+ROOT="$ROOTD" sh "$MOD/backup/backup.sh" >/dev/null 2>&1; rc=$?
+expect "backup module thành công" 0 "$rc"
+n=$(ls "$DEST"/20*.tar.gz 2>/dev/null | wc -l)
+[ "$n" = 2 ] && ok "xoay vòng giữ đúng KEEP=2" || bad "xoay vòng giữ đúng KEEP=2 (n=$n)"
+latest=$(ls -1 "$DEST"/20*.tar.gz | sort | tail -n1)
+tar -xOf "$latest" "$(basename "$latest" .tar.gz)/SHA256SUMS" 2>/dev/null | grep -q '^[0-9a-fA-F]\{64\}  ' \
+  && ok "backup mới chứa manifest SHA-256" || bad "backup mới chứa manifest SHA-256"
+
+if [ "$FAIL" = 0 ]; then echo "TẤT CẢ TEST SCRIPT ĐẠT"; else echo "CÓ TEST SCRIPT HỎNG"; fi
+exit "$FAIL"
+ "$TMP/am.log" \
+  && bad "khong force-stop Toolbox" || ok "khong force-stop Toolbox"
 
 # Lỗi thành phần: thiếu config LSPosed -> exit 1, không 'Xong' giả
 out=$(restore -b 2026-01-03_000000 -c l -y 2>&1); rc=$?
