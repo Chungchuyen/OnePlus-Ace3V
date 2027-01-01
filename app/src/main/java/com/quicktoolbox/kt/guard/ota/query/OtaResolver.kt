@@ -29,7 +29,11 @@ object OtaResolver {
             while (redirectCount < MAX_REDIRECTS) {
                 val url = URL(currentUrl)
                 if (!url.protocol.equals("https", ignoreCase = true)) {
-                    Log.w(TAG, "Redirect sang kết nối không phải https — dừng resolve.")
+                    Log.w(TAG, "URL không dùng HTTPS — dừng resolve.")
+                    break
+                }
+                if (!RangeHttpClient.isTrustedOplusHost(url.host)) {
+                    Log.w(TAG, "Từ chối resolve máy chủ OTA không nằm trong allowlist: ${url.host}")
                     break
                 }
                 connection = openConnection(url, "HEAD")
@@ -58,20 +62,22 @@ object OtaResolver {
                     val location = connection.getHeaderField("Location")
                     if (!location.isNullOrBlank()) {
                         redirectCount++
-                        currentUrl = try {
-                            URL(url, location).toString()
+                        val nextUrl = try {
+                            URL(url, location)
                         } catch (e: Exception) {
-                            Log.w(TAG, "Failed to resolve redirect URL with base $url and location $location", e)
-                            if (location.startsWith("/")) {
-                                val protocol = url.protocol
-                                val host = url.host
-                                "$protocol://$host$location"
-                            } else {
-                                location
-                            }
+                            Log.w(TAG, "Không phân tích được URL chuyển hướng OTA", e)
+                            break
                         }
-                        Log.i(TAG, "Redirecting to: $currentUrl")
+                        if (!nextUrl.protocol.equals("https", ignoreCase = true) ||
+                            !RangeHttpClient.isTrustedOplusHost(nextUrl.host)
+                        ) {
+                            Log.w(TAG, "Từ chối chuyển hướng OTA tới máy chủ ngoài allowlist: ${nextUrl.host}")
+                            break
+                        }
+                        currentUrl = nextUrl.toString()
+                        Log.i(TAG, "Đã chấp nhận chuyển hướng OTA tới: ${nextUrl.host}")
                         connection.disconnect()
+                        connection = null
                         continue
                     }
                 }
