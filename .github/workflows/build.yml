@@ -27,15 +27,11 @@ jobs:
       # trước khi tốn thời gian setup/build.
       - name: Kiểm tra tĩnh Kotlin
         run: python3 tools/check-kotlin.py
-      # Test script sao lưu/khôi phục (round-trip + archive độc + thiếu
-      # root/Boot Helper): đỏ thì dừng sớm như kiểm tra tĩnh.
       - name: Kiểm tra cú pháp shell
         run: |
-          sh -n app/src/main/assets/scripts/backup/backup.sh
-          sh -n app/src/main/assets/scripts/backup/restore.sh
-          sh -n tools/test-backup-scripts.sh
-      - name: Test script sao lưu/khôi phục
-        run: sh tools/test-backup-scripts.sh
+          sh -n app/src/main/assets/scripts/tb.sh
+          sh -n app/src/main/assets/scripts/boot.sh
+          sh -n app/src/main/assets/scripts/fw.sh
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with: { distribution: temurin, java-version: 17 }
       # Cache Gradle User Home (dependency + wrapper + build cache) giữa các lần build:

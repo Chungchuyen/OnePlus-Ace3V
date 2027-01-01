@@ -492,8 +492,6 @@ private fun MainShell(
     // mode bằng rememberSaveable nên chỉ đổi tab là chưa đủ).
     var appModeRequest by rememberSaveable { mutableStateOf("bk") }
     var appModeNonce by rememberSaveable { mutableIntStateOf(0) }
-    var moduleModeRequest by rememberSaveable { mutableStateOf("bk") }
-    var moduleModeNonce by rememberSaveable { mutableIntStateOf(0) }
     var firewallNonce by rememberSaveable { mutableIntStateOf(0) }
     // Switch LOCAL của tìm kiếm (extSw/sysSw) do shell sở hữu để cả ô tìm
     // kiếm lẫn phần sao lưu ứng dụng thấy cùng trạng thái thật ngay từ đầu.
@@ -587,22 +585,12 @@ private fun MainShell(
                 request.downloadsTab, request.downloadsSettings, request.sharedText
             )
             "ab", "mr", "backup" -> {
-                val part = when {
-                    request.backupPart == "module" || request.tab == "mr" -> "module"
-                    else -> "app"
-                }
                 if (request.backupMode.isNotBlank()) {
-                    if (part == "module") {
-                        moduleModeRequest =
-                            if (request.backupMode == "rs") "rs" else "bk"
-                        moduleModeNonce++
-                    } else {
-                        appModeRequest =
-                            if (request.backupMode == "rs") "rs" else "bk"
-                        appModeNonce++
-                    }
+                    appModeRequest = if (request.backupMode == "rs") "rs" else "bk"
+                    appModeNonce++
                 }
-                openBackup(part)
+                // Chuyển hướng liên kết cũ của backup module sang backup ứng dụng.
+                openBackup("app")
             }
             else -> openTab(request.tab)
         }
@@ -623,9 +611,9 @@ private fun MainShell(
             openBackup("app")
         },
         onOpenModuleBackup = { mode ->
-            moduleModeRequest = if (mode == "rs") "rs" else "bk"
-            moduleModeNonce++
-            openBackup("module")
+            appModeRequest = if (mode == "rs") "rs" else "bk"
+            appModeNonce++
+            openBackup("app")
         },
         onOpenFirewall = { firewallNonce++; openTab("net") },
         onOpenLog = { showLog(it) },
@@ -907,19 +895,14 @@ private fun MainShell(
                     // (CouiPageScaffold); khung không vẽ header nữa.
                     onBack = { backupOpen = false },
                     onRefresh = {
-                        triggerRefresh(if (backupPart == "module") "mr" else "ab")
+                        triggerRefresh("ab")
                     },
-                    refreshing = refreshingPane == "ab" || refreshingPane == "mr",
-                    part = backupPart,
+                    refreshing = refreshingPane == "ab",
                     appRefreshKey = refreshKeyFor("ab"),
-                    moduleRefreshKey = refreshKeyFor("mr"),
                     onShowLog = { showLog(it) },
                     appModeRequest = appModeRequest, appModeNonce = appModeNonce,
-                    moduleModeRequest = moduleModeRequest,
-                    moduleModeNonce = moduleModeNonce,
                     extOn = extSw, sysOn = sysSw,
-                    onExtChange = { extSw = it }, onSysChange = { sysSw = it },
-                    onPartChange = { backupPart = it }
+                    onExtChange = { extSw = it }, onSysChange = { sysSw = it }
                 )
             }
             Pane("search") {
@@ -1013,7 +996,7 @@ private fun MainShell(
                     onRefresh = {
                         triggerRefresh(
                             when {
-                                backupOpen -> if (backupPart == "module") "mr" else "ab"
+                                backupOpen -> "ab"
                                 settingsOpen -> "settings"
                                 searchOpen -> "search"
                                 else -> tab

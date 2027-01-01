@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Quick Root Toolbox - lõi lệnh (pin/hệ thống + Private DNS + mạng + chặn mạng theo app + backup module root + backup/restore app).
+# Quick Root Toolbox - lõi lệnh (pin/hệ thống + Private DNS + mạng + chặn mạng theo app + backup/restore app).
 # Tác giả: Nguyễn Chung. Mỗi lần gọi chạy xong là thoát.
 export PATH="/system/bin:/system/xbin:/vendor/bin:$PATH:/data/adb/ksu/bin"
 
@@ -241,8 +241,8 @@ do_state() {
   pdm=$(settings get global private_dns_mode 2>/dev/null); case "$pdm" in ''|null) pdm=opportunistic;; esac
   pdh=$(settings get global private_dns_specifier 2>/dev/null); case "$pdh" in null) pdh="";; esac
   echo "keepon=$(keepon_state)"
+  echo "fw_persist=$([ -f "$CONF/fw_persist" ] && echo 1 || echo 0)"
   echo "dns_mode=$pdm"; echo "dns_host=$pdh"; echo "dns_saved=$(dns_saved | tr '\n' ',' | sed 's/,$//')"
-  bk_state
 }
 
 do_set() {
@@ -259,7 +259,6 @@ do_set() {
     touches) settings put system show_touches "$v" ;;
     pointer) settings put system pointer_location "$v" ;;
     keepon)  do_keepon "$v" ;;
-    bk_auto) bk_auto_set "$v" ;;
     fw_persist) sh "$MODDIR/fw.sh" persist "$([ "$v" = 1 ] && echo on || echo off)" ;;
     *) echo "Khoá không hợp lệ"; return 1 ;;
   esac
@@ -517,178 +516,6 @@ do_net() {
         rm -f "$f".*; echo "up_err=$info"
       fi ;;
     *) echo "Tác vụ mạng không hợp lệ"; return 1 ;;
-  esac
-}
-
-# ---------------- Backup module root (chạy trực tiếp, không nền, không tự chạy khi boot) ----------------
-bk_dest()    { ( . "$MODDIR/backup/config.sh" 2>/dev/null; echo "$DEST" ); }
-# Tự backup khi khởi động: chỉ là một cờ; service.sh chạy backup.sh MỘT lần sau boot rồi thoát (không daemon)
-AUTO_FLAG="$CONF/auto_backup"
-# Số bản backup giữ lại: lưu ở $CONF/backup_keep (không bị ghi đè khi cập nhật module); 0 = không giới hạn
-KEEP_CONF="$CONF/backup_keep"
-bk_keep_get() { k=$(cat "$KEEP_CONF" 2>/dev/null); case "$k" in ''|*[!0-9]*) k=$( . "$MODDIR/backup/config.sh" 2>/dev/null; echo "${KEEP:-2}" ) ;; esac; echo "$k"; }
-bk_keep_set() { case "$1" in ''|*[!0-9]*) echo "ERR: số không hợp lệ"; return 1;; esac; [ "$1" -le 999 ] || { echo "ERR: tối đa 999"; return 1; }
-  mkdir -p "$CONF"; echo "$1" > "$KEEP_CONF" && echo "OK" || echo "ERR: không ghi được"; }
-bk_auto_set() {
-  if [ "$1" = 1 ]; then : > "$AUTO_FLAG" && chmod 600 "$AUTO_FLAG"; echo "OK"
-  else rm -f "$AUTO_FLAG"; echo "OK"; fi
-}
-# Bản backup: file <thời-gian>.tar.gz, bản mã hoá mật khẩu
-# <thời-gian>.tar.gz.enc, hoặc thư mục <thời-gian>/ (bản cũ), cũ → mới.
-# Bản .enc chỉ khôi phục được trong app bằng mật khẩu (app giải mã ra
-# bản trần tạm rồi mới gọi restore.sh); backup tự động sau khởi động
-# không có mật khẩu nên vẫn là .tar.gz chưa mã hoá.
-bk_list() { d=$(bk_dest); ls -1d "$d"/20*.tar.gz "$d"/20*.tar.gz.enc "$d"/20*/ 2>/dev/null | sed 's#/$##' | sort; }
-# Đường dẫn staging mã hoá: chỉ trong filesDir riêng của app, tên file
-# đơn giản, không .. — app mã hoá/giải mã ở đó, script root chỉ chép.
-ok_stage_path() {
-  case "$1" in
-    /data/data/com.oneplus.ace3v/files/backup-enc/*|/data/user/0/com.oneplus.ace3v/files/backup-enc/*) ;;
-    *) return 1 ;;
-  esac
-  case "$1" in *..*|*[!A-Za-z0-9._/-]*) return 1 ;; esac
-  case "${1##*/}" in ''|.*) return 1 ;; esac
-  return 0
-}
-app_uid_of() {
-  u=$(stat -c %u /data/data/com.oneplus.ace3v 2>/dev/null)
-  case "$u" in ''|*[!0-9]*|0) u=$(stat -c %u /data/user/0/com.oneplus.ace3v 2>/dev/null) ;; esac
-  echo "$u"
-}
-# Xác minh manifest SHA-256 nằm bên trong archive (không dùng sidecar).
-bk_verify_hash() {
-  _f=$1
-  [ -f "$_f" ] && [ ! -L "$_f" ] || { echo "ERR: không thấy file backup hợp lệ"; return 1; }
-  case "$_f" in
-    *.enc) echo "ERR: backup mã hoá cần mật khẩu; AES-GCM sẽ xác minh khi giải mã trong app"; return 1 ;;
-    *.tar.gz) ;;
-    *) echo "ERR: định dạng backup không hỗ trợ"; return 1 ;;
-  esac
-  [ -f "$MODDIR/backup/restore.sh" ] || { echo "ERR: thiếu script xác minh"; return 1; }
-  sh "$MODDIR/backup/restore.sh" -b "${_f##*/}" -v
-}
-# bk enc-stage-in <tên-bản.tar.gz[.enc]> <staging>: chép bản backup vào
-# staging của app (chown về uid app, 600) để app mã hoá/giải mã.
-bk_enc_stage_in() {
-  case "$1" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz|20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz.enc) ;; *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;; esac
-  ok_stage_path "$2" || { echo "ERR: đường dẫn staging không hợp lệ"; return 1; }
-  d=$(bk_dest); src="$d/$1"
-  { [ -f "$src" ] && [ ! -L "$src" ]; } || { echo "ERR: không thấy bản backup $1"; return 1; }
-  case "$src" in *.enc) [ "$(head -c 8 "$src" 2>/dev/null)" = "OPA3VENC" ] || { echo "ERR: header backup mã hoá không hợp lệ"; return 1; } ;; *) bk_verify_hash "$src" >/dev/null || { echo "ERR: manifest SHA-256 không hợp lệ"; return 1; } ;; esac
-  mkdir -p "${2%/*}" || { echo "ERR: không tạo được thư mục staging"; return 1; }
-  cp "$src" "$2" || { echo "ERR: không chép được bản backup vào staging"; return 1; }
-  u=$(app_uid_of); case "$u" in ''|*[!0-9]*) ;; *) chown "$u:$u" "$2" 2>/dev/null ;; esac
-  chmod 600 "$2" 2>/dev/null
-  restorecon "$2" 2>/dev/null
-  echo "OK: $1 -> staging"
-}
-# bk enc-stage-out <staging> <tên-bản.tar.gz[.enc]>: đặt file từ staging
-# vào thư mục backup, KHÔNG ghi đè bản đã có; chép qua file tạm + mv.
-bk_enc_stage_out() {
-  ok_stage_path "$1" || { echo "ERR: đường dẫn staging không hợp lệ"; return 1; }
-  case "$2" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz|20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz.enc) ;; *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;; esac
-  [ -s "$1" ] || { echo "ERR: file staging rỗng/không có"; return 1; }
-  case "$2" in *.enc)
-    [ "$(head -c 8 "$1" 2>/dev/null)" = "OPA3VENC" ] || { echo "ERR: file staging không phải backup mã hoá"; return 1; } ;;
-  esac
-  d=$(bk_dest); mkdir -p "$d" || { echo "ERR: không tạo được thư mục backup"; return 1; }
-  [ ! -e "$d/$2" ] || { echo "ERR: bản backup $2 đã tồn tại, không ghi đè"; return 1; }
-  cp "$1" "$d/.$2.tmp" || { rm -f "$d/.$2.tmp"; echo "ERR: không chép được vào thư mục backup"; return 1; }
-  [ "$(stat -c %s "$d/.$2.tmp" 2>/dev/null)" = "$(stat -c %s "$1" 2>/dev/null)" ] || { rm -f "$d/.$2.tmp"; echo "ERR: chép vào thư mục backup bị thiếu dữ liệu"; return 1; }
-  _tmp="$d/.$2.tmp"
-  mv "$_tmp" "$d/$2" || { rm -f "$_tmp"; echo "ERR: không đổi tên được bản backup"; return 1; }
-  case "$2" in
-    *.enc) echo "OK: staging -> $2 (AES-GCM bảo vệ tính toàn vẹn)" ;;
-    *) bk_verify_hash "$d/$2" || { rm -f "$d/$2"; echo "ERR: manifest SHA-256 không hợp lệ"; return 1; }
-       echo "OK: staging -> $2 (manifest SHA-256 hợp lệ)" ;;
-  esac
-}
-# bk enc-rm-plain <tên-bản.tar.gz>: xoá bản trần CHỈ khi bản .enc cùng
-# tên còn tồn tại (bản trần tạm sau giải mã, hoặc bản trần vừa mã hoá
-# xong) — không bao giờ xoá bản duy nhất qua lệnh này.
-bk_enc_rm_plain() {
-  case "$1" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz) ;; *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;; esac
-  d=$(bk_dest)
-  [ -f "$d/$1.enc" ] || { echo "ERR: không có bản mã hoá $1.enc, giữ nguyên bản trần"; return 1; }
-  rm -f "$d/$1" && echo "OK: đã xoá bản trần $1" || { echo "ERR: không xoá được $1"; return 1; }
-}
-# bk rm-plain <tên-bản.tar.gz>: xoá CHỈ bản trần (mã hoá lỗi, không để
-# bản trần); không đụng bản .enc cùng tên nếu có.
-bk_rm_plain() {
-  case "$1" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz) ;; *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;; esac
-  d=$(bk_dest)
-  [ -f "$d/$1" ] && [ ! -L "$d/$1" ] || { echo "ERR: không thấy bản trần $1"; return 1; }
-  rm -f "$d/$1" || { echo "ERR: không xoá được bản trần $1"; return 1; }
-  echo "OK: đã xoá bản trần $1"
-}
-# Mở thư mục chứa backup bằng trình quản lý tệp (DocumentsUI/ColorOS Files)
-bk_open() {
-  d=$(bk_dest); mkdir -p "$d" 2>/dev/null
-  case "$d" in /sdcard/*) rel=${d#/sdcard/} ;; /storage/emulated/0/*) rel=${d#/storage/emulated/0/} ;; *) echo "ERR: $d không nằm trong bộ nhớ trong"; return 1 ;; esac
-  case "$rel" in *[!A-Za-z0-9._/\ -]*|*..*) echo "ERR: đường dẫn có ký tự lạ: $d"; return 1 ;; esac
-  enc=$(echo "$rel" | sed 's#/#%2F#g; s# #%20#g')
-  uri="content://com.android.externalstorage.documents/document/primary%3A$enc"
-  for tryc in \
-    "-a android.intent.action.VIEW -d $uri -t vnd.android.document/directory" \
-    "-a android.intent.action.VIEW -d $uri -t resource/folder" \
-    "-n com.android.documentsui/.files.FilesActivity -a android.intent.action.VIEW -d $uri" \
-    "-n com.google.android.documentsui/com.android.documentsui.files.FilesActivity -a android.intent.action.VIEW -d $uri"; do
-    o=$(am start --user 0 $tryc 2>&1)
-    case "$o" in *Error*|*Exception*|*"unable to resolve"*|*"does not exist"*) ;; *) echo "OK: đã mở $d"; return 0 ;; esac
-  done
-  echo "ERR: không mở được trình quản lý tệp. Thư mục backup: $d"; return 1
-}
-bk_state() {
-  [ -f "$AUTO_FLAG" ] && echo "bk_auto=1" || echo "bk_auto=0"
-  [ -f "$CONF/fw_persist" ] && echo "fw_persist=1" || echo "fw_persist=0"
-  d=$(bk_dest); echo "bk_dest=$d"; echo "bk_keep=$(bk_keep_get)"
-  list=$(bk_list)
-  last=$(echo "$list" | tail -n1 | sed 's#.*/##')
-  cnt=0; [ -n "$list" ] && cnt=$(echo "$list" | wc -l)
-  echo "bk_last=$last"; echo "bk_count=$cnt"
-  [ -n "$last" ] && echo "bk_size=$(du -sh "$d/$last" 2>/dev/null | cut -f1)" || echo "bk_size="
-}
-do_bk() {
-  case "$1" in
-    run)
-      [ -f "$MODDIR/backup/backup.sh" ] || { echo "ERR: thiếu backup/backup.sh"; return 1; }
-      d=$(bk_dest); before=$(bk_list | tail -n1)
-      # chạy ngay trong tiến trình này (foreground); xong là thoát, không để lại gì
-      nice -n 19 sh "$MODDIR/backup/backup.sh" >/dev/null 2>&1
-      after=$(bk_list | tail -n1)
-      if [ -z "$after" ] || [ "$after" = "$before" ]; then echo "ERR: không tạo được bản backup mới (xem log)"; return 1; fi
-      if awk '/=== Bat dau backup/{buf=""} {buf=buf $0 "\n"} END{printf "%s",buf}' "$d/backup.log" 2>/dev/null | grep -q 'LOI'; then
-        echo "ERR: backup có lỗi, xem log"; return 1
-      fi
-      echo "OK: backup xong, đã nén -> ${after%/} ($(du -sh "$after" 2>/dev/null | cut -f1))" ;;
-    open) bk_open ;;
-    keep) if [ -n "$2" ]; then bk_keep_set "$2"; else bk_keep_get; fi ;;
-    snaps) bk_list | while read -r f; do echo "${f##*/}|$(du -sh "$f" 2>/dev/null | cut -f1)"; done | sort -r ;;
-    verify) # bk verify <tên-bản>
-      case "$2" in
-        20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz|20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz.enc) ;;
-        *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;;
-      esac
-      d=$(bk_dest); bk_verify_hash "$d/$2" ;;
-
-    enc-stage-in) bk_enc_stage_in "$2" "$3" ;;
-    enc-stage-out) bk_enc_stage_out "$2" "$3" ;;
-    enc-rm-plain) bk_enc_rm_plain "$2" ;;
-    rm-plain) bk_rm_plain "$2" ;;
-    restore) # bk restore <tên-bản> <thành-phần: s|k|l|d>   (không còn khôi phục module KernelSU)
-      case "$2" in *.enc) echo "ERR: bản backup mã hoá bằng mật khẩu — hãy khôi phục trong app và nhập mật khẩu"; return 1 ;; esac
-      case "$2" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]|20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz) ;; *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;; esac
-      case "$3" in ''|*[!skld]*) echo "ERR: thành phần không hợp lệ"; return 1 ;; esac
-      [ -f "$MODDIR/backup/restore.sh" ] || { echo "ERR: thiếu backup/restore.sh"; return 1; }
-      d=$(bk_dest)
-      case "$2" in *.tar.gz) bk_verify_hash "$d/$2" >/dev/null || { echo "ERR: từ chối khôi phục vì SHA-256 không hợp lệ"; return 1; } ;; esac
-      out=$(sh "$MODDIR/backup/restore.sh" -b "$2" -c "$3" -y 2>&1); rc=$?
-      echo "$out"
-      if [ $rc -eq 0 ]; then echo "OK: khôi phục module root xong — hãy khởi động lại máy"; else echo "ERR: khôi phục lỗi (mã $rc)"; fi
-      return $rc ;;
-    log) d=$(bk_dest); tail -n 30 "$d/backup.log" 2>/dev/null || echo "(chưa có log)" ;;
-    auto) case "$2" in on) bk_auto_set 1 ;; off) bk_auto_set 0 ;; *) [ -f "$AUTO_FLAG" ] && echo on || echo off ;; esac ;;
-    *) echo "Lệnh backup không hợp lệ"; return 1 ;;
   esac
 }
 
@@ -1702,7 +1529,7 @@ do_ui() {
   esac
 }
 
-# Gom log của module (chặn mạng fw.log, backup module root backup.log, sao lưu ứng dụng ab.log) vào MỘT luồng, cũ -> mới.
+# Gom log chặn mạng và sao lưu ứng dụng vào MỘT luồng, cũ -> mới.
 # Mỗi dòng: "YYYY-MM-DD HH:MM:SS|nguồn|nội dung" (nguồn: fw | bk | ab). `logs clear [fw|bk|ab]` làm rỗng log của nguồn đó (không đối số = cả 3 file). Chạy xong là thoát.
 logfmt() { # logfmt <nguồn> <năm> <tháng>: đọc stdin; dòng không có mốc giờ (vd lỗi của tar) dùng lại mốc dòng trước
   awk -v s="$1" -v y="$2" -v m="$3" '
@@ -1711,14 +1538,12 @@ logfmt() { # logfmt <nguồn> <năm> <tháng>: đọc stdin; dòng không có m�
     ts != "" && $0 != "" { print ts "|" s "|" $0 }'
 }
 do_logs() {
-  _bl="$(bk_dest)/backup.log"
   case "$1" in
-    clear) case "$2" in # logs clear [fw|bk|ab|all]: không đối số = cả ba; có đối số = chỉ log của nguồn đó
-             fw) _fl="$CONF/fw.log" ;; bk) _fl="$_bl" ;; ab) _fl="$ABLOG" ;;
+    clear) case "$2" in
+             fw) _fl="$CONF/fw.log" ;; ab) _fl="$ABLOG" ;;
              ""|all) _fl="$CONF/fw.log
-$_bl
 $ABLOG" ;;
-             *) echo "Dùng: logs clear [fw|bk|ab|all]"; return 1 ;;
+             *) echo "Dùng: logs clear [fw|ab|all]"; return 1 ;;
            esac
            echo "$_fl" | while IFS= read -r _f; do [ -n "$_f" ] && [ -f "$_f" ] && : > "$_f"; done; echo "OK"; return 0 ;;
     ""|show) ;;
@@ -1726,7 +1551,6 @@ $ABLOG" ;;
   esac
   _y=$(date +%Y); _m=$(date +%m)
   { tail -n 150 "$CONF/fw.log" 2>/dev/null | logfmt fw "$_y" "$_m"
-    tail -n 150 "$_bl" 2>/dev/null | logfmt bk "$_y" "$_m"
     tail -n 150 "$ABLOG" 2>/dev/null | logfmt ab "$_y" "$_m"
   } | sort -s -t'|' -k1,1
 }
@@ -1741,7 +1565,6 @@ case "$1" in
   act)    do_act "$2" ;;
   dns)    shift; do_dns "$@" ;;
   net)    do_net "$2" ;;
-  bk)     shift; do_bk "$@" ;;
   ab)     shift; do_ab "$@" ;;
   cache)  do_cache "$2" "$3" ;;
   ui)     do_ui "$2" "$3" "$4" ;;
@@ -1749,6 +1572,6 @@ case "$1" in
   logs)   do_logs "$2" "$3" ;;
   ver)    sed -n 's/^version=//p' "$MODDIR/module.prop" | head -n1 ;;
   fw)     shift; sh "$MODDIR/fw.sh" "$@" ;;
-  *) echo "Dùng: tb.sh {info|report|unplug|state|set KEY VAL|act NAME|dns ...|net signal|ping|down|up|bk ...|ab ...|cache size|clean|ui get|ui set coui|logs [clear [fw|bk|ab]]|fw ...}"; exit 1 ;;
+  *) echo "Dùng: tb.sh {info|report|unplug|state|set KEY VAL|act NAME|dns ...|net signal|ping|down|up|ab ...|cache size|clean|ui get|ui set coui|logs [clear [fw|ab]]|fw ...}"; exit 1 ;;
 esac
 exit $?

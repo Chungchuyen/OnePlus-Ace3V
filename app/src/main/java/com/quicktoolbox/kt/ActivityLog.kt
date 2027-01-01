@@ -40,14 +40,12 @@ object ActivityLog {
 
     const val SRC_APP = "ui"
     const val SRC_NETWORK = "fw"
-    const val SRC_ROOT_BACKUP = "bk"
     const val SRC_APP_BACKUP = "ab"
 
     /** Nhãn nguồn tiếng Việt, đúng thứ tự chip lọc ở Tổng quan. */
     val LABELS: Map<String, String> = linkedMapOf(
         SRC_APP to "Ứng dụng",
         SRC_NETWORK to "Chặn mạng",
-        SRC_ROOT_BACKUP to "Backup root",
         SRC_APP_BACKUP to "Sao lưu app"
     )
 
@@ -147,7 +145,6 @@ object ActivityLog {
         if (line.isEmpty()) return null
         val normalized = when (source) {
             SRC_NETWORK -> normalizeNetwork(line)
-            SRC_ROOT_BACKUP -> normalizeRootBackup(line)
             SRC_APP_BACKUP -> normalizeAppBackup(line)
             else -> null
         } ?: return null
@@ -194,26 +191,6 @@ object ActivityLog {
         msg = msg.replace("Không có backend nào dùng được.", "Không có cách nào chặn mạng dùng được trên máy này")
         if (!err && (msg.contains("LỖI") || msg.contains("thất bại"))) err = true
         return msg to err
-    }
-
-    private fun normalizeRootBackup(line: String): Pair<String, Boolean>? {
-        return when {
-            line.startsWith("=== Bat dau backup") ->
-                "Bắt đầu backup module root" to false
-            line.startsWith("=== Xong") -> {
-                val size = Regex("\\(([^)]+)\\)").find(line)?.groupValues?.get(1).orEmpty()
-                ("Backup module root xong" + if (size.isNotEmpty()) " ($size)" else "") to false
-            }
-            line.startsWith("LOI khi nen adb_root") ->
-                "Lỗi nén dữ liệu root (cấu hình LSPosed, script khởi động)" to true
-            line.startsWith("LOI khi nen") ->
-                "Lỗi nén file backup module root, đã giữ lại thư mục tạm" to true
-            line.startsWith("Xoa ban cu:") ->
-                "Đã xoá bản backup module root cũ " + line.substringAfterLast('/').trim() to false
-            line.contains("LOI") -> "Lỗi backup module root" to true
-            // OK từng phần, số module, notify, lỗi tar thô: chi tiết, bỏ qua.
-            else -> null
-        }
     }
 
     private fun normalizeAppBackup(line: String): Pair<String, Boolean>? {
