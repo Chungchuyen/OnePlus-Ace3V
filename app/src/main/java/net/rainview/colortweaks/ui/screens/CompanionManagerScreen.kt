@@ -94,8 +94,7 @@ private fun moduleDot(info: KernelModuleManager.ModuleInfo?): CompanionDot = whe
 
 /**
  * Quản lý mọi companion đi kèm tại một chỗ: Video Engine (APK riêng tải
- * video) và 3 module KernelSU (Boot Helper, Coogle Companion, lõi chặn
- * quảng cáo). Module đều mang tên "OnePlus Ace3V - <chức năng 2 từ>" và
+ * video) và 2 module KernelSU (Coogle Companion và lõi chặn quảng cáo). Module đều mang tên "OnePlus Ace3V - <chức năng 2 từ>" và
  * version theo app. Cài/cập nhật/xoá từng cái hoặc tất cả, xoá hỏi trước.
  */
 @Composable
@@ -190,8 +189,8 @@ fun CompanionManagerScreen(
     fun deleteZygisk(thenDeleteVideo: Boolean = false) {
         if (busy) return
         busy = true
-        // Ghi co "da xoa" nhu 2 module kia: tu cap nhat khong duoc dong vao
-        // nua ke ca khi sau nay ban cu duoc cai tay qua KernelSU.
+        // Ghi cờ "đã xoá" để tự cập nhật không cài lại module này,
+        // kể cả khi sau này người dùng cài tay qua KernelSU.
         KernelModuleManager.setModuleDisabled(context, "reminminguard_zygisk", true)
         ZygiskBackendInstaller.uninstall(context) { result ->
             busy = false
@@ -402,7 +401,7 @@ fun CompanionManagerScreen(
                     item {
                         ArrowPreference(
                             title = if (busy) "Đang xử lý…" else "Cài / cập nhật tất cả",
-                            summary = "3 module KernelSU qua root, sau đó chọn file Video Engine",
+                            summary = "2 module KernelSU qua root, sau đó chọn file Video Engine",
                             endActions = if (busy) {
                                 {
                                     com.quicktoolbox.kt.guard.ui.components
@@ -417,7 +416,7 @@ fun CompanionManagerScreen(
                     item {
                         ArrowPreference(
                             title = "Xoá tất cả companion",
-                            summary = "Gỡ Video Engine và đánh dấu xoá cả 3 module KernelSU, " +
+                            summary = "Gỡ Video Engine và đánh dấu xoá cả 2 module KernelSU, " +
                                 "xong khởi động lại máy",
                             onClick = { if (!busy) confirm = CompanionConfirm.ALL },
                         )
@@ -429,7 +428,7 @@ fun CompanionManagerScreen(
                             } else {
                                 "Kiểm tra lại trạng thái"
                             },
-                            summary = "Đọc lại trạng thái Video Engine và 3 module KernelSU",
+                            summary = "Đọc lại trạng thái Video Engine và 2 module KernelSU",
                             endActions = if (refreshState.isRefreshing) {
                                 {
                                     com.quicktoolbox.kt.guard.ui.components

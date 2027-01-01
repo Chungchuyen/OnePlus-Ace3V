@@ -54,15 +54,6 @@ jobs:
         run: |
           mkdir -p app/keystore
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > app/keystore/qt.p12
-      # Unit test JVM thuần chạy trước assemble, cùng job với build để dùng
-      # chung cache Gradle/configuration-cache (AppPatcher tách job test
-      # riêng; ở đây giữ một job cho khỏi tải/biên dịch lại). Test đỏ thì
-      # dừng, không build/Release. Log ghi vào /tmp/build.log để bước ghi
-      # log lỗi lên nhánh tạm ở dưới đọc được cả khi test đỏ.
-      - name: Unit test
-        run: |
-          set -o pipefail
-          chmod +x gradlew && ./gradlew :app:testDebugUnitTest --console=plain 2>&1 | tee /tmp/build.log
       # Companion Coogle Rev 15: tải file zip chính thức từ Release của Coogle
       # (không lưu binary trong repo), kiểm tra SHA-256 rồi ghi đè file zip
       # cũ (Rev 11) mà restore-binaries.py vừa giải ra. Tải lỗi hoặc sai
@@ -72,20 +63,22 @@ jobs:
           curl -fL -o /tmp/Coogle-Companion-1.6.1.zip https://github.com/zopulus/coogle/releases/download/v1.6.1/Coogle-Companion-1.6.1.zip
           echo "da3c032546c921816b198f84c7402d8c7cdb7862b56779ea31897e4404528000  /tmp/Coogle-Companion-1.6.1.zip" | sha256sum -c -
           cp /tmp/Coogle-Companion-1.6.1.zip app/src/main/assets/coogle-companion.zip
-      # Nguyễn chốt 2026-12-19: v1.0.4 tạm ổn, từ v1.0.5 build cả companion
-      # Video Engine đi kèm, Release hai APK.
-      # Pre-release trên nhánh audit chỉ build APK app chính.
-      - name: Build app chính (Pre-release)
-        if: github.ref == 'refs/heads/audit-security-fixes'
+      # Kiểm thử bằng biến thể Release để dùng chung compileReleaseKotlin
+      # với assembleRelease; chạy tất cả trong một Gradle invocation giúp
+      # tránh cấu hình task graph và biên dịch lại biến thể Debug riêng.
+      # Pre-release chỉ build APK app chính; main build thêm Video Engine.
+      # Các nhánh khác chỉ chạy unit test, giống hành vi cũ.
+      - name: Kiểm thử và build APK
         run: |
           set -o pipefail
-          chmod +x gradlew && ./gradlew :app:assembleRelease --console=plain 2>&1 | tee /tmp/build.log
-      # Release chính thức trên main mới build cả app chính và Video Engine.
-      - name: Build đầy đủ (Release)
-        if: github.ref == 'refs/heads/main'
-        run: |
-          set -o pipefail
-          chmod +x gradlew && ./gradlew :app:assembleRelease :videoengine:assembleRelease --console=plain 2>&1 | tee /tmp/build.log
+          chmod +x gradlew
+          TASKS=(":app:testReleaseUnitTest")
+          if [ "$GITHUB_REF" = "refs/heads/audit-security-fixes" ]; then
+            TASKS+=(":app:assembleRelease")
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            TASKS+=(":app:assembleRelease" ":videoengine:assembleRelease")
+          fi
+          ./gradlew "${TASKS[@]}" --console=plain 2>&1 | tee /tmp/build.log
       # Build đỏ: đẩy đuôi log lên nhánh tạm build-log để Muse đọc lỗi
       # qua git (API GitHub hay hết hạn mức IP dùng chung), sửa xong xoá nhánh.
       - name: Ghi log lỗi lên nhánh tạm
