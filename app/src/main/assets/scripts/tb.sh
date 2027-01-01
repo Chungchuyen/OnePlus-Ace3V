@@ -567,6 +567,7 @@ bk_write_hash() {
   _h=$(bk_sha256 "$_f")
   case "$_h" in *[!0-9a-fA-F]*|'') return 1 ;; esac
   [ "${#_h}" = 64 ] || return 1
+  rm -f "$_f.sha256.tmp"
   printf '%s  %s\n' "$_h" "${_f##*/}" > "$_f.sha256.tmp" || return 1
   chmod 600 "$_f.sha256.tmp" 2>/dev/null
   mv "$_f.sha256.tmp" "$_f.sha256" || { rm -f "$_f.sha256.tmp"; return 1; }
