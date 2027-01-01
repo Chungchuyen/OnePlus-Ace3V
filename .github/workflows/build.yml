@@ -72,7 +72,8 @@ jobs:
         run: |
           set -o pipefail
           chmod +x gradlew
-          TASKS=(":app:testReleaseUnitTest")
+          # AGP 9.1 không tạo task testReleaseUnitTest cho app này; testDebugUnitTest là task đã được xác minh ở các build trước.
+          TASKS=(":app:testDebugUnitTest")
           if [ "$GITHUB_REF" = "refs/heads/audit-security-fixes" ]; then
             TASKS+=(":app:assembleRelease")
           elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
