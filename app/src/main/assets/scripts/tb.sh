@@ -481,36 +481,20 @@ do_net() {
         for cfg in /data/misc/apexdata/com.android.wifi/WifiConfigStore.xml /data/misc/wifi/WifiConfigStore.xml; do
           [ -r "$cfg" ] || continue
           wifi_pw=$(awk -v ssid="$wifi_ssid" -v id="$wifi_id" '
-            /<Network>/ { block=""; active=1 }
-            active { block=block $0 "\n" }
-            /<\/Network>/ && active {
-              matched=0
-              if (id != "" && id ~ /^[0-9]+$/ && block ~ ("name=\"NetworkId\" value=\"" id "\"")) matched=1
-              n=split(block, rows, "\n")
-              for (i=1; i<=n; i++) {
-                if (rows[i] ~ /name="SSID"/) {
-                  name=rows[i]
-                  sub(/^.*<string[^>]*>/, "", name)
-                  sub(/<\/string>.*/, "", name)
-                  if (name ~ /^".*"$/) { sub(/^"/, "", name); sub(/"$/, "", name) }
-                  gsub(/&quot;/, "\"", name); gsub(/&amp;/, "\\&", name)
-                  gsub(/&lt;/, "<", name); gsub(/&gt;/, ">", name)
-                  if (ssid != "" && name == ssid) matched=1
-                }
+            BEGIN { RS="</Network>"; FS="\n" }
+            {
+              if (ssid == "" || index($0, "&quot;" ssid "&quot;") == 0) next
+              if (match($0, /<string name="PreSharedKey">[^<]*/)) {
+                value = substr($0, RSTART, RLENGTH)
+                sub(/^<string name="PreSharedKey">/, "", value)
+                gsub(/&quot;/, "\"", value)
+                gsub(/&amp;/, "\\&", value)
+                gsub(/&lt;/, "<", value)
+                gsub(/&gt;/, ">", value)
+                if (value != "" && value != "*" && value != "null" && value != "<omitted>")
+                  print value
+                exit
               }
-              if (matched) {
-                for (i=1; i<=n; i++) if (rows[i] ~ /name="PreSharedKey"/) {
-                  line=rows[i]
-                  sub(/^.*<string[^>]*>/, "", line)
-                  sub(/<\/string>.*/, "", line)
-                  if (line ~ /^".*"$/) { sub(/^"/, "", line); sub(/"$/, "", line) }
-                  gsub(/&quot;/, "\"", line); gsub(/&amp;/, "\\&", line)
-                  gsub(/&lt;/, "<", line); gsub(/&gt;/, ">", line)
-                  if (line != "" && line != "*" && line != "null" && line != "<omitted>") print line
-                  exit
-                }
-              }
-              active=0
             }' "$cfg")
           [ -n "$wifi_pw" ] && break
         done
