@@ -89,6 +89,35 @@ jobs:
           git push -f origin build-log
       # Không upload APK lên Actions Artifacts để tránh tốn quota lưu trữ.
       # APK chỉ được tạo trong runner và tự mất khi job kết thúc.
+      # Nhánh audit dùng một Pre-release cố định để tải APK mà không lưu Actions Artifact.
+      # Mỗi lần build sẽ thay thế hai APK và SHA256SUMS của bản thử nghiệm trước.
+      - name: Đăng APK thử nghiệm lên Pre-release
+        if: github.ref == 'refs/heads/audit-security-fixes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="audit-latest"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          mapfile -t MAIN_APKS < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | sort)
+          mapfile -t ENGINE_APKS < <(find videoengine/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | sort)
+          if [ "${#MAIN_APKS[@]}" -ne 1 ]; then
+            echo "Cần đúng 1 APK app chính, tìm thấy ${#MAIN_APKS[@]}: ${MAIN_APKS[*]}"
+            exit 1
+          fi
+          if [ "${#ENGINE_APKS[@]}" -ne 1 ]; then
+            echo "Cần đúng 1 APK Video Engine, tìm thấy ${#ENGINE_APKS[@]}: ${ENGINE_APKS[*]}"
+            exit 1
+          fi
+          cp "${MAIN_APKS[0]}" OnePlusAce3V-audit.apk
+          cp "${ENGINE_APKS[0]}" OnePlusAce3V-VideoEngine-audit.apk
+          sha256sum OnePlusAce3V-audit.apk OnePlusAce3V-VideoEngine-audit.apk > SHA256SUMS
+          NOTES="Bản kiểm thử nhánh audit-security-fixes. Commit: ${GITHUB_SHA}. Không phải bản phát hành chính thức. APK được cập nhật theo mỗi lần build thành công."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" OnePlusAce3V-audit.apk OnePlusAce3V-VideoEngine-audit.apk SHA256SUMS --clobber
+            gh release edit "$TAG" --title "OnePlus Ace3V - bản kiểm thử (${SHORT_SHA})" --notes "$NOTES" --prerelease
+          else
+            gh release create "$TAG" OnePlusAce3V-audit.apk OnePlusAce3V-VideoEngine-audit.apk SHA256SUMS --target "$GITHUB_SHA" --title "OnePlus Ace3V - bản kiểm thử (${SHORT_SHA})" --notes "$NOTES" --prerelease
+          fi
       # Chỉ main mới được tạo/cập nhật Release chính thức.
       - name: Tạo Release theo version trong module.prop
         if: github.ref == 'refs/heads/main'
