@@ -2343,7 +2343,10 @@ private fun WifiPasswordTile(
     var revealed by rememberSaveable { mutableStateOf(false) }
     val safeSsid = ssid.takeIf { it.isNotBlank() && !it.contains("unknown", ignoreCase = true) }
         ?: "Chưa xác định"
-    val hasPassword = password.isNotBlank()
+    // Android lưu PreSharedKey dưới dạng chuỗi có dấu nháy bao ngoài.
+    // Bỏ đúng cặp dấu nháy này để hiển thị và sao chép mật khẩu thuần.
+    val cleanPassword = password.removeSurrounding("\"")
+    val hasPassword = cleanPassword.isNotBlank()
 
     Row(
         modifier.clip(RoundedCornerShape(colors.innerRadius))
@@ -2367,7 +2370,7 @@ private fun WifiPasswordTile(
                 Text("Mật khẩu:", fontSize = 13.sp, color = colors.textSecondary, maxLines = 1)
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    if (revealed) password else "••••••••",
+                    if (revealed) cleanPassword else "••••••••",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = colors.textPrimary,
@@ -2386,7 +2389,7 @@ private fun WifiPasswordTile(
                     "Sao chép",
                     modifier = Modifier.clickable {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Mật khẩu Wi-Fi", password))
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Mật khẩu Wi-Fi", cleanPassword))
                         Toast.makeText(context, "Đã sao chép mật khẩu Wi-Fi", Toast.LENGTH_SHORT).show()
                     },
                     fontSize = 13.sp,
