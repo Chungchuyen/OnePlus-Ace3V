@@ -118,11 +118,7 @@ object CorePartitionCatalog {
 
     fun describe(baseName: String, language: AppLanguage): String {
         val def = byName[baseName]
-        return if (def != null) {
-            if (language == AppLanguage.VI) def.descriptionVi else def.descriptionEn
-        } else {
-            if (language == AppLanguage.VI) "Phân vùng hệ thống ($baseName)" else "System partition ($baseName)"
-        }
+        return def?.descriptionVi ?: "Phân vùng hệ thống ($baseName)"
     }
 
     fun isDangerous(baseName: String): Boolean =
@@ -193,7 +189,7 @@ data class DeviceInfo(
     fun formatSlotName(suffix: String, language: AppLanguage): String {
         val letter = suffix.trim().removePrefix("_").uppercase()
         if (letter.isBlank()) return "—"
-        return if (language == AppLanguage.VI) "Khe $letter" else "Slot $letter"
+        return "Khe $letter"
     }
 }
 

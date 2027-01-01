@@ -597,11 +597,7 @@ fun ConfirmFlashBottomSheet(
                         )
                     )
                     Text(
-                        text = if (strings.close == "Đóng") {
-                            "Tôi hiểu đang ghi đè khe đang chạy. File sai hoặc không tương thích có thể khiến điện thoại không khởi động được; tôi vẫn muốn tiếp tục."
-                        } else {
-                            "I understand this overwrites the active slot. An incorrect or incompatible image may make the phone unbootable; I still want to continue."
-                        },
+                        text = "Tôi hiểu đang ghi đè khe đang chạy. Tệp sai hoặc không tương thích có thể khiến điện thoại không khởi động được; tôi vẫn muốn tiếp tục.",
                         fontSize = 13.sp,
                         color = colors.danger,
                         lineHeight = 18.sp,
@@ -742,7 +738,6 @@ fun FlashLogBottomSheet(
 
             if (showDiagnosis) {
                 val diagnosis = state.errorDiagnosis!!
-                val isVi = strings.close == "Đóng"
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = colors.danger.copy(alpha = 0.10f),
@@ -758,14 +753,14 @@ fun FlashLogBottomSheet(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = (if (isVi) "Nguyên nhân: " else "Cause: ") + diagnosis.cause,
+                            text = "Nguyên nhân: " + diagnosis.cause,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.danger,
                             lineHeight = 17.sp
                         )
                         Text(
-                            text = (if (isVi) "Đề xuất xử lý:\n" else "Suggested fix:\n") + diagnosis.suggestion,
+                            text = "Đề xuất xử lý:\n" + diagnosis.suggestion,
                             fontSize = 12.sp,
                             color = colors.textPrimary,
                             lineHeight = 17.sp

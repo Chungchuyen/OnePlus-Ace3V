@@ -424,8 +424,8 @@ fun MainScreen(viewModel: MainViewModel, onBackToMain: () -> Unit = {}) {
                                                 SwitchPreference(
                                                     checked = state.autoArbDetection,
                                                     onCheckedChange = { viewModel.setAutoArbDetection(it) },
-                                                    title = if (state.language == AppLanguage.VI) "Tự động kiểm tra ARB" else "Auto ARB Detection",
-                                                    summary = if (state.language == AppLanguage.VI) "Quét gói OTA: đọc xbl_config so ARB với máy. Flash abl/xbl luôn chặn hạ ARB" else "On OTA scan: compare package ARB with device. abl/xbl downgrade is always blocked",
+                                                    title = "Tự động kiểm tra ARB",
+                                                    summary = "Quét gói OTA: đọc xbl_config và so sánh ARB với máy. Flash abl/xbl luôn chặn hạ ARB",
                                                 )
                                             }
                                         }

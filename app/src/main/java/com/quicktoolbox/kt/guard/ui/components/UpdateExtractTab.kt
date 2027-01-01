@@ -72,7 +72,6 @@ fun UpdateAndExtractTabContent(
     modifier: Modifier = Modifier
 ) {
     val colors = AquamorphicTheme.colors
-    val isVi = language == AppLanguage.VI
 
     var payloadUrlInput by rememberSaveable { mutableStateOf("") }
 
@@ -105,15 +104,14 @@ fun UpdateAndExtractTabContent(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isVi) "TRÍCH XUẤT PHÂN VÙNG" else "PARTITION EXTRACTOR",
+                            text = "TRÍCH XUẤT PHÂN VÙNG",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.3.sp,
                             color = colors.textPrimary
                         )
                         Text(
-                            text = if (isVi) "Trích init_boot, recovery, abl trực tiếp từ URL OTA hoặc tệp ZIP"
-                            else "Extract partitions directly from remote OTA URL or local ZIP",
+                            text = "Trích init_boot, recovery, abl trực tiếp từ URL OTA hoặc tệp ZIP",
                             fontSize = 12.sp,
                             color = colors.textSecondary
                         )
@@ -128,7 +126,7 @@ fun UpdateAndExtractTabContent(
                     AppTextField(
                         value = payloadUrlInput,
                         onValueChange = { payloadUrlInput = it },
-                        label = if (isVi) "Đường dẫn URL gói OTA (.zip)" else "Direct OTA ZIP URL",
+                        label = "Đường dẫn URL gói OTA (.zip)",
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -148,11 +146,7 @@ fun UpdateAndExtractTabContent(
 
                 if (payloadUrlInput.trim().startsWith("http://", ignoreCase = true)) {
                     Text(
-                        text = if (isVi) {
-                            "Link http không an toàn (gói OTA có thể bị sửa giữa đường) — chỉ nhận link https."
-                        } else {
-                            "http links are not accepted — use an https OTA link."
-                        },
+                        text = "Link http không an toàn (gói OTA có thể bị sửa giữa đường) — chỉ nhận link https.",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.danger
@@ -160,12 +154,7 @@ fun UpdateAndExtractTabContent(
                 }
 
                 com.quicktoolbox.kt.guard.ui.components.AppButton(
-                    label = when {
-                        isScanningPayload && isVi -> "Đang đọc bảng phân vùng…"
-                        isScanningPayload -> "Reading partition table…"
-                        isVi -> "Đọc bảng phân vùng"
-                        else -> "Read partition table"
-                    },
+                    label = if (isScanningPayload) "Đang đọc bảng phân vùng…" else "Đọc bảng phân vùng",
                     onClick = {
                         val trimmed = payloadUrlInput.trim()
                         if (trimmed.isNotBlank()) {
@@ -204,7 +193,7 @@ fun UpdateAndExtractTabContent(
                         )
                         Text(
                             text = if (hasLocalZip) localZipName
-                            else if (isVi) "Chọn tệp OTA .zip trên máy" else "Pick local OTA .zip file",
+                            else "Chọn tệp OTA .zip trên máy",
                             fontSize = 13.sp,
                             fontWeight = if (hasLocalZip) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (hasLocalZip) colors.textPrimary else colors.textSecondary,
@@ -221,7 +210,7 @@ fun UpdateAndExtractTabContent(
                             .clickable(enabled = !isScanningPayload) { onPickLocalZip() }
                     ) {
                         Text(
-                            text = if (isVi) "Chọn tệp" else "Browse",
+                            text = "Chọn tệp",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.primary,
@@ -238,12 +227,7 @@ fun UpdateAndExtractTabContent(
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         com.quicktoolbox.kt.guard.ui.components.AppButton(
-                            label = when {
-                                isScanningPayload && isVi -> "Đang quét phân vùng…"
-                                isScanningPayload -> "Scanning partitions…"
-                                isVi -> "Quét phân vùng từ tệp ZIP"
-                                else -> "Scan Partitions from Local ZIP"
-                            },
+                            label = if (isScanningPayload) "Đang quét phân vùng…" else "Quét phân vùng từ tệp ZIP",
                             onClick = onScanLocalZip,
                             modifier = Modifier.fillMaxWidth().height(46.dp),
                             kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
@@ -308,13 +292,13 @@ fun PartitionExtractPickerSheet(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = if (isVi) "Chọn phân vùng cần trích xuất" else "Select Partitions to Extract",
+                    text = "Chọn phân vùng cần trích xuất",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = colors.textPrimary
                 )
                 Text(
-                    text = "${shownPicker.versionLabel} • ${shownPicker.partitions.size} ${if (isVi) "phân vùng" else "partitions"}",
+                    text = "${shownPicker.versionLabel} • ${shownPicker.partitions.size} phân vùng",
                     fontSize = 12.sp,
                     color = colors.textSecondary
                 )
@@ -331,7 +315,7 @@ fun PartitionExtractPickerSheet(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 com.quicktoolbox.kt.guard.ui.components.AppButton(
-                    label = if (isVi) "Chọn nhanh 3 phân vùng OTA" else "Quick: 3 Post-OTA",
+                    label = "Chọn nhanh 3 phân vùng OTA",
                     onClick = {
                         selectedNames.clear()
                         val otaSet = setOf("init_boot", "recovery", "abl")
@@ -341,7 +325,7 @@ fun PartitionExtractPickerSheet(
                 )
 
                 com.quicktoolbox.kt.guard.ui.components.AppButton(
-                    label = if (isVi) "Bỏ chọn" else "Clear",
+                    label = "Bỏ chọn",
                     onClick = { selectedNames.clear() },
                     kind = com.quicktoolbox.kt.guard.ui.components.AppButtonKind.SECONDARY,
                 )
@@ -350,7 +334,7 @@ fun PartitionExtractPickerSheet(
             AppSearchField(
                 query = searchQuery,
                 onQueryChange = { searchQuery = it },
-                placeholder = if (isVi) "Tìm tên phân vùng (vd: init_boot, abl)..." else "Filter partitions...",
+                placeholder = "Tìm tên phân vùng (vd: init_boot, abl)...",
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -405,7 +389,7 @@ fun PartitionExtractPickerSheet(
             }
 
             com.quicktoolbox.kt.guard.ui.components.AppButton(
-                label = if (isVi) "Trích xuất ${selectedNames.size} phân vùng" else "Extract ${selectedNames.size} Partition(s)",
+                label = "Trích xuất ${selectedNames.size} phân vùng",
                 onClick = { onConfirmExtract(selectedNames.toList()) },
                 modifier = Modifier
                     .fillMaxWidth()

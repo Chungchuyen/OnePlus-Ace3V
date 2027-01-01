@@ -253,7 +253,7 @@ fun PostOtaFlashCard(
                     val meta = profile[part]
                     val isConfigured = meta != null
                     val isChecked = selection[part] == true && isConfigured
-                    val partDesc = if (language == AppLanguage.VI) part.descriptionVi else part.descriptionEn
+                    val partDesc = part.descriptionVi
 
                     Column(
                         modifier = Modifier
@@ -923,7 +923,7 @@ fun ManualFlashCard(
                     }
                     if (target == SlotTarget.ACTIVE) {
                         AppLongPressTooltip(
-                            text = if (language == AppLanguage.VI) "Ghi vào khe đang chạy có rủi ro không khởi động được; cần xác nhận riêng." else "Writing the active slot may prevent boot; separate confirmation required.",
+                            text = "Ghi vào khe đang chạy có rủi ro không khởi động được; cần xác nhận riêng.",
                             modifier = Modifier.weight(1f),
                         ) {
                             segment(Modifier.fillMaxWidth())
