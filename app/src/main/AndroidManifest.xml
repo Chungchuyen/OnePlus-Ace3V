@@ -272,7 +272,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Chạy MỘT lần sau khi khởi động, chỉ khi người dùng đã bật "Giữ quy tắc chặn mạng" hoặc "Tự backup sau khởi động". -->
+        <!-- Chạy sau khởi động để áp dụng lại quy tắc chặn mạng nếu người dùng bật lưu trạng thái. -->
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

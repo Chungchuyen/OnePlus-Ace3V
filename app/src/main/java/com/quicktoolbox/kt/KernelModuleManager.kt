@@ -2,12 +2,7 @@ package com.quicktoolbox.kt
 
 import android.content.Context
 
-/**
- * Trạng thái/cài/xoá 3 module KernelSU cài kèm. Cả ba đều mang tên
- * "OnePlus Ace3V - <chức năng 2 từ>" và version theo app; id giữ nguyên
- * (quick_toolbox_boot / coogle_companion / reminminguard_zygisk) để cài đè
- * đúng module cũ. Xoá = đánh dấu remove (KernelSU gỡ hẳn khi khởi động lại).
- */
+/** Trạng thái/cài/xoá hai module KernelSU cài kèm. */
 object KernelModuleManager {
     data class ModuleInfo(
         val id: String,
@@ -40,7 +35,6 @@ object KernelModuleManager {
     }
 
     val MODULES = listOf(
-        ScriptInstaller.BOOT_MODULE_ID to "OnePlus Ace3V - Boot Helper",
         "coogle_companion" to "OnePlus Ace3V - Coogle Companion",
         "reminminguard_zygisk" to "OnePlus Ace3V - Chặn quảng cáo",
     )
@@ -80,10 +74,6 @@ object KernelModuleManager {
 
     /** Đánh dấu xoá module; KernelSU gỡ hẳn sau khởi động lại. */
     fun remove(ctx: Context, id: String): Boolean {
-        if (id == ScriptInstaller.BOOT_MODULE_ID) {
-            // App tự tạo lại Boot Helper khi mở; ghi nhớ lựa chọn xoá để không tạo lại.
-            ScriptInstaller.setBootHelperDisabled(ctx, true)
-        }
         if (id == "coogle_companion" || id == "reminminguard_zygisk") {
             // Hai module này app chỉ tự cập nhật khi đã cài (không tự tạo lại),
             // nhưng vẫn ghi nhớ lựa chọn xoá để auto-update không động vào nữa.
@@ -97,8 +87,7 @@ object KernelModuleManager {
         return r.out.trim() == "ok"
     }
 
-    // ----- Cờ "người dùng đã xoá" cho auto-update (chung prefs kernel_modules
-    // với cờ Boot Helper của ScriptInstaller) -----
+    // ----- Cờ người dùng đã xoá cho auto-update -----
     private const val PREFS = "kernel_modules"
     private const val KEY_COOGLE_DISABLED = "coogle_disabled"
     private const val KEY_ZYGISK_DISABLED = "zygisk_disabled"
@@ -111,17 +100,12 @@ object KernelModuleManager {
 
     /** Module đã bị người dùng xoá thì auto-update không tự tạo lại/cập nhật. */
     fun moduleDisabled(ctx: Context, id: String): Boolean {
-        if (id == ScriptInstaller.BOOT_MODULE_ID) return ScriptInstaller.bootHelperDisabled(ctx)
         val key = disabledKey(id) ?: return false
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, false)
     }
 
     /** Người dùng cài lại tay trong mục Companion thì xoá cờ đã xoá để auto-update sau này chạy lại. */
     fun setModuleDisabled(ctx: Context, id: String, disabled: Boolean) {
-        if (id == ScriptInstaller.BOOT_MODULE_ID) {
-            ScriptInstaller.setBootHelperDisabled(ctx, disabled)
-            return
-        }
         val key = disabledKey(id) ?: return
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(key, disabled).apply()
     }

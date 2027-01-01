@@ -4,7 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 
-/** Chạy MỘT lần sau khi khởi động rồi thoát; chỉ làm gì đó khi người dùng đã bật cờ trong app (xem ScriptInstaller.bootCmd). */
+/** Xoá trạng thái chờ khởi động lại và khôi phục quy tắc chặn mạng nếu người dùng đã bật lưu trạng thái. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
