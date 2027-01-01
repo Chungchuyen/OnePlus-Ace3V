@@ -74,10 +74,10 @@ FAIL=""
 fail_comp() { FAIL="$FAIL $1"; echo "   ! LOI thanh phan $1: $2" >&2; }
 [ -n "$ROOT" ] || [ "$(id -u)" = 0 ] || die "Can chay bang root (su)"
 
-BAK=""; COMP=""; YES=0
-while getopts "b:c:yh" o; do
+BAK=""; COMP=""; YES=0; VERIFY_ONLY=0
+while getopts "b:c:yvh" o; do
   case $o in
-    b) BAK=$OPTARG ;; c) COMP=$OPTARG ;; y) YES=1 ;;
+    b) BAK=$OPTARG ;; c) COMP=$OPTARG ;; y) YES=1 ;; v) VERIFY_ONLY=1 ;;
     *) echo "Dung: sh restore.sh [-b ban|latest|duong_dan] [-c skld|a] [-y]"; exit 1 ;;
   esac
 done
@@ -102,20 +102,8 @@ fi
 case "$BK" in
   *.enc) die "Ban backup nay ma hoa bang mat khau: hay khoi phuc trong app OnePlus Ace3V va nhap mat khau (script dong lenh khong giai ma duoc). Chua co du lieu nao bi cham toi." ;;
 esac
-# Xác minh checksum trước khi đọc/giải nén archive hoặc chạm dữ liệu thật.
-if [ -f "$BK" ]; then
-  [ ! -L "$BK" ] || die "File backup la symlink"
-  _side="$BK.sha256"
-  [ -f "$_side" ] && [ ! -L "$_side" ] || die "Thieu file SHA-256 — tu choi khoi phuc ban backup cu/chua duoc xac minh"
-  IFS=' ' read -r _expected _filename _extra < "$_side"
-  case "$_expected" in *[!0-9a-fA-F]*|'') die "File SHA-256 khong hop le" ;; esac
-  [ "${#_expected}" = 64 ] && [ "$_filename" = "${BK##*/}" ] && [ -z "$_extra" ] || die "Noi dung file SHA-256 khong hop le"
-  _actual=$(sha256sum "$BK" 2>/dev/null | awk '{print $1}')
-  [ -n "$_actual" ] || _actual=$(toybox sha256sum "$BK" 2>/dev/null | awk '{print $1}')
-  [ "$_actual" = "$_expected" ] || die "SHA-256 khong khop — file backup da bi thay doi/hong"
-else
-  die "Ban backup dang la thu muc cu, khong co SHA-256 — tu choi khoi phuc de dam bao an toan"
-fi
+# Chỉ chấp nhận archive file; thư mục backup cũ không có manifest nên bị từ chối.
+[ -f "$BK" ] && [ ! -L "$BK" ] || die "Ban backup cu/khong phai file nen — khong co manifest SHA-256"
 echo ">> Dung ban: $BK"
 
 # ---- 2. Chon thanh phan ----
@@ -142,6 +130,32 @@ if [ -f "$BK" ]; then
   mkdir -p "$TMP/bk" && t tar -xzf "$BK" -C "$TMP/bk" || die "Giai nen $BK that bai"
   BK=$(ls -1d "$TMP/bk"/*/ 2>/dev/null | head -n1); BK=${BK%/}
   { [ -d "$BK" ] && [ ! -L "$BK" ]; } || die "File backup rong hoac sai cau truc"
+  # Manifest bắt buộc, nằm ở gốc archive. Không giải nén tiếp/chạm dữ liệu
+  # thật trước khi mọi file dữ liệu được xác minh thành công.
+  MANIFEST="$BK/SHA256SUMS"
+  [ -f "$MANIFEST" ] && [ ! -L "$MANIFEST" ] || die "Thieu SHA256SUMS trong backup — tu choi khoi phuc ban cu/chua xac minh"
+  [ -s "$MANIFEST" ] || die "Manifest SHA-256 rong"
+  _manifest_count=0
+  while IFS= read -r _line || [ -n "$_line" ]; do
+    _expected=${_line%%  *}
+    _path=${_line#*  }
+    case "$_expected" in *[!0-9a-fA-F]*|'') die "Manifest SHA-256 khong hop le" ;; esac
+    [ "${#_expected}" = 64 ] && [ "$_path" != "$_line" ] || die "Dong manifest SHA-256 sai dinh dang"
+    case "$_path" in ./*) ;; *) die "Duong dan manifest khong an toan" ;; esac
+    case "$_path" in *..*|*\\*|*' '*|*'	'*) die "Duong dan manifest khong an toan: $_path" ;; esac
+    _file="$BK/$_path"
+    [ -f "$_file" ] && [ ! -L "$_file" ] || die "Thieu file/loai file khong hop le trong manifest: $_path"
+    _actual=$(sha256sum "$_file" 2>/dev/null | awk '{print $1}')
+    [ -n "$_actual" ] || _actual=$(toybox sha256sum "$_file" 2>/dev/null | awk '{print $1}')
+    [ "$_actual" = "$_expected" ] || die "SHA-256 khong khop: $_path"
+    _manifest_count=$((_manifest_count + 1))
+  done < "$MANIFEST"
+  _file_count=$(find "$BK" -type f ! -name SHA256SUMS 2>/dev/null | wc -l | tr -d ' ')
+  [ "$_file_count" = "$_manifest_count" ] || die "Manifest khong bao phu day du file backup"
+  _links=$(find "$BK" -type l 2>/dev/null)
+  [ -z "$_links" ] || die "Backup chua symlink — tu choi khoi phuc"
+  echo "OK: SHA-256 manifest hop le ($_manifest_count file)"
+  [ "$VERIFY_ONLY" = 1 ] && exit 0
 fi
 # archive ben trong: .tar (moi) hoac .tar.gz (ban cu)
 xt() { # xt <ten-khong-duoi> <dich>
