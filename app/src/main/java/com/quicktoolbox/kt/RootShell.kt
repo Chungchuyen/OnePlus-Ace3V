@@ -29,7 +29,7 @@ object RootShell {
 
         @Synchronized
         fun text(): String = toString("UTF-8") +
-            if (truncated) "\\n[output truncated]" else ""
+            if (truncated) "\n[output truncated]" else ""
     }
 
     // Mặc định chờ tối đa 60s và giới hạn output để lệnh lỗi không làm đầy RAM.
