@@ -207,6 +207,39 @@ fun CompanionManagerScreen(
         }
     }
 
+    fun installCoogle() {
+        if (busy) return
+        busy = true
+        // Người dùng cài lại tay thì xoá cờ đã xoá để auto-update sau này chạy lại.
+        KernelModuleManager.setModuleDisabled(context, "coogle_companion", false)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { CompanionInstaller.installPreservingFeatures(context) }
+            }
+            busy = false
+            message(
+                if (result.isSuccess) "Đã cài/cập nhật Coogle Companion, hãy khởi động lại máy"
+                else "Không cài được Coogle Companion: ${result.exceptionOrNull()?.message ?: "lỗi không rõ"}",
+            )
+            checkModules()
+        }
+    }
+
+    fun removeModule(id: String, label: String, thenDeleteVideo: Boolean = false) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { KernelModuleManager.remove(context, id) }
+            busy = false
+            message(
+                if (ok) "Đã đánh dấu xoá $label, khởi động lại máy để gỡ hẳn"
+                else "Không xoá được $label (cần quyền root)",
+            )
+            checkModules()
+            if (thenDeleteVideo) deleteVideo()
+        }
+    }
+
     // Cài tất cả: Coogle + lõi chặn quảng cáo, xong chọn file Video Engine.
     fun installAll() {
         if (busy) return
