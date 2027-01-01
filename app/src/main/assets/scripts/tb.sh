@@ -555,34 +555,17 @@ app_uid_of() {
   case "$u" in ''|*[!0-9]*|0) u=$(stat -c %u /data/user/0/com.oneplus.ace3v 2>/dev/null) ;; esac
   echo "$u"
 }
-# SHA-256 cho mọi file backup RootBackup. Thiếu/mismatch sidecar thì fail-closed.
-bk_sha256() {
-  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" 2>/dev/null | awk '{print $1}'
-  elif command -v toybox >/dev/null 2>&1; then toybox sha256sum "$1" 2>/dev/null | awk '{print $1}'
-  else return 1; fi
-}
-bk_write_hash() {
-  _f=$1
-  { [ -f "$_f" ] && [ ! -L "$_f" ]; } || return 1
-  _h=$(bk_sha256 "$_f")
-  case "$_h" in *[!0-9a-fA-F]*|'') return 1 ;; esac
-  [ "${#_h}" = 64 ] || return 1
-  rm -f "$_f.sha256.tmp"
-  printf '%s  %s\n' "$_h" "${_f##*/}" > "$_f.sha256.tmp" || return 1
-  chmod 600 "$_f.sha256.tmp" 2>/dev/null
-  mv "$_f.sha256.tmp" "$_f.sha256" || { rm -f "$_f.sha256.tmp"; return 1; }
-}
+# Xác minh manifest SHA-256 nằm bên trong archive (không dùng sidecar).
 bk_verify_hash() {
-  _f=$1; _side="$_f.sha256"
-  { [ -f "$_f" ] && [ ! -L "$_f" ] && [ -f "$_side" ] && [ ! -L "$_side" ]; } || {
-    echo "ERR: thiếu file backup hoặc SHA-256 sidecar"; return 1; }
-  IFS=' ' read -r _expected _filename _extra < "$_side"
-  case "$_expected" in *[!0-9a-fA-F]*|'') echo "ERR: file SHA-256 không hợp lệ"; return 1 ;; esac
-  [ "${#_expected}" = 64 ] && [ "$_filename" = "${_f##*/}" ] && [ -z "$_extra" ] || {
-    echo "ERR: nội dung file SHA-256 không hợp lệ"; return 1; }
-  _actual=$(bk_sha256 "$_f") || { echo "ERR: thiết bị không hỗ trợ SHA-256"; return 1; }
-  [ "$_actual" = "$_expected" ] || { echo "ERR: SHA-256 không khớp — file backup đã bị thay đổi/hỏng"; return 1; }
-  echo "OK: SHA-256 khớp ($_actual)"
+  _f=$1
+  [ -f "$_f" ] && [ ! -L "$_f" ] || { echo "ERR: không thấy file backup hợp lệ"; return 1; }
+  case "$_f" in
+    *.enc) echo "ERR: backup mã hoá cần mật khẩu; AES-GCM sẽ xác minh khi giải mã trong app"; return 1 ;;
+    *.tar.gz) ;;
+    *) echo "ERR: định dạng backup không hỗ trợ"; return 1 ;;
+  esac
+  [ -f "$MODDIR/backup/restore.sh" ] || { echo "ERR: thiếu script xác minh"; return 1; }
+  sh "$MODDIR/backup/restore.sh" -b "${_f##*/}" -v
 }
 # bk enc-stage-in <tên-bản.tar.gz[.enc]> <staging>: chép bản backup vào
 # staging của app (chown về uid app, 600) để app mã hoá/giải mã.
@@ -591,7 +574,7 @@ bk_enc_stage_in() {
   ok_stage_path "$2" || { echo "ERR: đường dẫn staging không hợp lệ"; return 1; }
   d=$(bk_dest); src="$d/$1"
   { [ -f "$src" ] && [ ! -L "$src" ]; } || { echo "ERR: không thấy bản backup $1"; return 1; }
-  bk_verify_hash "$src" >/dev/null || { echo "ERR: không xác minh được SHA-256 của $1"; return 1; }
+  case "$src" in *.enc) [ "$(head -c 8 "$src" 2>/dev/null)" = "OPA3VENC" ] || { echo "ERR: header backup mã hoá không hợp lệ"; return 1; } ;; *) bk_verify_hash "$src" >/dev/null || { echo "ERR: manifest SHA-256 không hợp lệ"; return 1; } ;; esac
   mkdir -p "${2%/*}" || { echo "ERR: không tạo được thư mục staging"; return 1; }
   cp "$src" "$2" || { echo "ERR: không chép được bản backup vào staging"; return 1; }
   u=$(app_uid_of); case "$u" in ''|*[!0-9]*) ;; *) chown "$u:$u" "$2" 2>/dev/null ;; esac
@@ -614,11 +597,11 @@ bk_enc_stage_out() {
   [ "$(stat -c %s "$d/.$2.tmp" 2>/dev/null)" = "$(stat -c %s "$1" 2>/dev/null)" ] || { rm -f "$d/.$2.tmp"; echo "ERR: chép vào thư mục backup bị thiếu dữ liệu"; return 1; }
   _tmp="$d/.$2.tmp"
   mv "$_tmp" "$d/$2" || { rm -f "$_tmp"; echo "ERR: không đổi tên được bản backup"; return 1; }
-  if ! bk_write_hash "$d/$2"; then
-    rm -f "$d/$2" "$d/$2.sha256"
-    echo "ERR: không tạo được SHA-256 cho bản backup"; return 1
-  fi
-  echo "OK: staging -> $2 (đã tạo SHA-256)"
+  case "$2" in
+    *.enc) echo "OK: staging -> $2 (AES-GCM bảo vệ tính toàn vẹn)" ;;
+    *) bk_verify_hash "$d/$2" || { rm -f "$d/$2"; echo "ERR: manifest SHA-256 không hợp lệ"; return 1; }
+       echo "OK: staging -> $2 (manifest SHA-256 hợp lệ)" ;;
+  esac
 }
 # bk enc-rm-plain <tên-bản.tar.gz>: xoá bản trần CHỈ khi bản .enc cùng
 # tên còn tồn tại (bản trần tạm sau giải mã, hoặc bản trần vừa mã hoá
@@ -627,7 +610,7 @@ bk_enc_rm_plain() {
   case "$1" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz) ;; *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;; esac
   d=$(bk_dest)
   [ -f "$d/$1.enc" ] || { echo "ERR: không có bản mã hoá $1.enc, giữ nguyên bản trần"; return 1; }
-  rm -f "$d/$1" "$d/$1.sha256" && echo "OK: đã xoá bản trần $1" || { echo "ERR: không xoá được $1"; return 1; }
+  rm -f "$d/$1" && echo "OK: đã xoá bản trần $1" || { echo "ERR: không xoá được $1"; return 1; }
 }
 # bk rm-plain <tên-bản.tar.gz>: xoá CHỈ bản trần (mã hoá lỗi, không để
 # bản trần); không đụng bản .enc cùng tên nếu có.
@@ -635,7 +618,7 @@ bk_rm_plain() {
   case "$1" in 20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9].tar.gz) ;; *) echo "ERR: tên bản backup không hợp lệ"; return 1 ;; esac
   d=$(bk_dest)
   [ -f "$d/$1" ] && [ ! -L "$d/$1" ] || { echo "ERR: không thấy bản trần $1"; return 1; }
-  rm -f "$d/$1" "$d/$1.sha256" || { echo "ERR: không xoá được bản trần $1"; return 1; }
+  rm -f "$d/$1" || { echo "ERR: không xoá được bản trần $1"; return 1; }
   echo "OK: đã xoá bản trần $1"
 }
 # Mở thư mục chứa backup bằng trình quản lý tệp (DocumentsUI/ColorOS Files)
