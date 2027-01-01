@@ -897,8 +897,8 @@ fun ManualFlashCard(
                         SlotTarget.NO_SUFFIX -> ""
                     }
 
-                    // Khe đang chạy bị cấm flash: chip vô hiệu, bấm vào ViewModel cũng chặn.
-                    val targetEnabled = !isBusy && target != SlotTarget.ACTIVE
+                    // Khe đang chạy cho phép chọn, nhưng sheet xác nhận sẽ yêu cầu tick cảnh báo riêng.
+                    val targetEnabled = !isBusy && (target != SlotTarget.ACTIVE || deviceInfo.activeSlot in listOf("_a", "_b"))
                     // Đoạn khe (v1.7.5): tách ra để đoạn ACTIVE bọc thêm
                     // tooltip nhấn giữ, các đoạn khác giữ nguyên.
                     val segment: @Composable (Modifier) -> Unit = { m ->
@@ -914,11 +914,7 @@ fun ManualFlashCard(
                                 text = "$baseLabel$suffixHint",
                                 fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (target == SlotTarget.ACTIVE) {
-                                    txtColor.copy(alpha = 0.35f)
-                                } else {
-                                    txtColor
-                                },
+                                color = txtColor,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
@@ -927,7 +923,7 @@ fun ManualFlashCard(
                     }
                     if (target == SlotTarget.ACTIVE) {
                         AppLongPressTooltip(
-                            text = strings.slotActiveCannotFlash,
+                            text = if (language == AppLanguage.VI) "Ghi vào khe đang chạy có rủi ro không khởi động được; cần xác nhận riêng." else "Writing the active slot may prevent boot; separate confirmation required.",
                             modifier = Modifier.weight(1f),
                         ) {
                             segment(Modifier.fillMaxWidth())
