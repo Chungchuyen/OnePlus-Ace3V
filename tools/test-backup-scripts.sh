@@ -250,7 +250,7 @@ for filename in os.listdir(dest):
         with open(path, "rb") as src:
             digest = hashlib.sha256(src.read()).hexdigest()
         with open(path + ".sha256", "w") as side:
-            side.write(f"{digest}  {filename}\\n")
+            side.write(f"{digest}  {filename}\n")
 PY
 
 restore() { ROOT="$ROOTD" TMPBASE="$TMP" sh "$MOD/backup/restore.sh" "$@"; }
