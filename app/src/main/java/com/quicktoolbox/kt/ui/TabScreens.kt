@@ -2048,29 +2048,26 @@ fun NetworkTabScreen(
                 val type = d["net_type"]
                 val wifi = type == "wifi"
                 val hasNet = type == "wifi" || type == "mobile"
-                NetTile(
-                    "Đang dùng",
-                    when {
-                        !hasNet -> if (d.isEmpty()) "—" else "Không có mạng"
-                        wifi -> {
-                            val ssid = d["wifi_ssid"]?.takeIf {
-                                it.isNotBlank() && !it.contains("unknown", ignoreCase = true)
-                            }
-                            val password = d["wifi_password"]?.takeIf { it.isNotBlank() }
-                            val passwordInfo = when {
-                                password != null -> "Mật khẩu: $password"
-                                d["wifi_password_state"] == "open" -> "Mạng mở"
-                                else -> "Mật khẩu: chưa đọc được"
-                            }
-                            "Wi-Fi" + (ssid?.let { " · $it" } ?: "") + " · $passwordInfo"
-                        }
-                        else -> "Dữ liệu di động" +
-                            (d["mob_op"]?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") +
-                            (d["mob_tech"]?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
-                    },
-                    Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
+                if (wifi) {
+                    WifiPasswordTile(
+                        ssid = d["wifi_ssid"].orEmpty(),
+                        password = d["wifi_password"].orEmpty(),
+                        openNetwork = d["wifi_password_state"] == "open",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    NetTile(
+                        "Đang dùng",
+                        when {
+                            !hasNet -> if (d.isEmpty()) "—" else "Không có mạng"
+                            else -> "Dữ liệu di động" +
+                                (d["mob_op"]?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") +
+                                (d["mob_tech"]?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+                        },
+                        Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 val tiles: List<Pair<String, String>> = when {
                     wifi && !d["wifi_rssi"].isNullOrBlank() -> {
@@ -2327,6 +2324,77 @@ private fun NetTile(
                 if (singleLine) Modifier.horizontalScroll(rememberScrollState()) else Modifier
             )
         )
+    }
+}
+
+/**
+ * Hiển thị Wi-Fi trên một dòng. Mật khẩu luôn được che mặc định;
+ * chỉ hiện khi người dùng chủ động chạm "Hiện". Sao chép qua clipboard.
+ */
+@Composable
+private fun WifiPasswordTile(
+    ssid: String,
+    password: String,
+    openNetwork: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = AquamorphicTheme.colors
+    val context = LocalContext.current
+    var revealed by rememberSaveable { mutableStateOf(false) }
+    val safeSsid = ssid.takeIf { it.isNotBlank() && !it.contains("unknown", ignoreCase = true) }
+        ?: "Chưa xác định"
+    val hasPassword = password.isNotBlank()
+
+    Row(
+        modifier.clip(RoundedCornerShape(colors.innerRadius))
+            .background(colors.background)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "Wi-Fi · $safeSsid",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.textPrimary,
+            maxLines = 1
+        )
+        Spacer(Modifier.width(8.dp))
+        when {
+            openNetwork -> Text("Mạng mở", fontSize = 13.sp, color = colors.textSecondary, maxLines = 1)
+            !hasPassword -> Text("Mật khẩu: chưa đọc được", fontSize = 13.sp, color = colors.textSecondary, maxLines = 1)
+            else -> {
+                Text("Mật khẩu:", fontSize = 13.sp, color = colors.textSecondary, maxLines = 1)
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    if (revealed) password else "••••••••",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.textPrimary,
+                    maxLines = 1
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    if (revealed) "Ẩn" else "Hiện",
+                    modifier = Modifier.clickable { revealed = !revealed },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primary
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    "Sao chép",
+                    modifier = Modifier.clickable {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Mật khẩu Wi-Fi", password))
+                        Toast.makeText(context, "Đã sao chép mật khẩu Wi-Fi", Toast.LENGTH_SHORT).show()
+                    },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primary
+                )
+            }
+        }
     }
 }
 
