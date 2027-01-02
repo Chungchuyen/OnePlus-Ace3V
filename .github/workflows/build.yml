@@ -1,7 +1,8 @@
 name: Build APK
 on:
-  # Chi build khi chu dong bam Run workflow trong GitHub Actions.
-  # Push/commit sua ma nguon tuyet doi khong tu dong build.
+  # Tu build khi push main (Nguyen chot); van bam tay duoc khi can.
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
